@@ -519,6 +519,9 @@ namespace JDroidXDesk.Native
         public string passwordHash { get; set; }
         public bool enable2FA { get; set; }
         public int accessTimeout { get; set; }
+        public bool hostSupremacyEnabled { get; set; }
+        public bool autoClipboardSync { get; set; }
+        public bool p2pAutoReconnect { get; set; }
         public AccessSettings()
         {
             unattendedAccess = true;
@@ -526,6 +529,9 @@ namespace JDroidXDesk.Native
             passwordHash = "argon2id$v=19$m=65536,t=3,p=4$jdroid$hash";
             enable2FA = false;
             accessTimeout = 30;
+            hostSupremacyEnabled = true;
+            autoClipboardSync = true;
+            p2pAutoReconnect = true;
         }
     }
 
@@ -595,6 +601,8 @@ namespace JDroidXDesk.Native
         public string id { get; set; }
         public string name { get; set; }
         public string desc { get; set; }
+        public string description { get; set; }
+        public int members { get; set; }
     }
 
     public class SessionItem

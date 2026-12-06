@@ -11,6 +11,8 @@ const express = require('express');
 const path = require('path');
 const fs = require('fs');
 const dbContext = require('./models/db-context');
+const { ProcessSupervisor } = require('./services/process-supervisor');
+const processSupervisor = new ProcessSupervisor(__dirname, dbContext);
 const ServerController = require('./controllers/server-controller');
 
 const app = express();
@@ -18,8 +20,20 @@ const app = express();
 const PORT = process.env.PORT || 7700;
 const FALLBACK_PORT = 12345;
 
-process.on('uncaughtException', (err) => { console.error('[SERVER ERROR] Uncaught Exception:', err.message); });
-process.on('unhandledRejection', (reason) => { console.error('[SERVER ERROR] Unhandled Rejection:', reason); });
+process.on('uncaughtException', (err) => { 
+    fs.appendFileSync(path.join(__dirname, 'exit_audit.log'), `[UNCAUGHT] ${err.stack || err}\n`);
+    console.error('[SERVER ERROR] Uncaught Exception:', err.message); 
+});
+process.on('unhandledRejection', (reason) => { 
+    fs.appendFileSync(path.join(__dirname, 'exit_audit.log'), `[REJECTION] ${reason && reason.stack ? reason.stack : reason}\n`);
+    console.error('[SERVER ERROR] Unhandled Rejection:', reason); 
+});
+process.on('exit', (code) => {
+    fs.appendFileSync(path.join(__dirname, 'exit_audit.log'), `[PROCESS_EXIT] code=${code} at ${new Date().toISOString()}\n`);
+});
+process.on('beforeExit', (code) => {
+    fs.appendFileSync(path.join(__dirname, 'exit_audit.log'), `[BEFORE_EXIT] code=${code} at ${new Date().toISOString()}\n`);
+});
 
 app.use(express.json({ limit: '15mb' }));
 app.use(express.raw({ type: ['image/jpeg', 'image/*', 'application/octet-stream'], limit: '15mb' }));
@@ -181,56 +195,15 @@ app.get(['/api/system/diagnostics', '/api/dependencies/status'], async (req, res
     });
 });
 
-// Automated Self-Healing / Autostart Dispatcher
+// Automated Self-Healing / Autostart Dispatcher (Unified ProcessSupervisor)
 app.post(['/api/system/heal', '/api/dependencies/heal'], (req, res) => {
-    const { spawn } = require('child_process');
-    const healedActions = [];
-
-    // Check & autostart cloudflared if offline
-    try {
-        const { execSync } = require('child_process');
-        const tasklist = execSync('tasklist /FI "IMAGENAME eq cloudflared.exe" 2>nul', { encoding: 'utf8' });
-        if (!tasklist.toLowerCase().includes('cloudflared.exe')) {
-            const startBat = path.join(__dirname, 'scripts', 'start-desk-cloud-tunnel.bat');
-            if (fs.existsSync(startBat)) {
-                spawn('cmd.exe', ['/c', startBat], {
-                    cwd: __dirname,
-                    detached: true,
-                    stdio: 'ignore'
-                }).unref();
-                healedActions.push('Started Cloudflare Tunnel via start-desk-cloud-tunnel.bat');
-            }
-        }
-    } catch (e) {
-        healedActions.push(`Cloudflare heal attempted: ${e.message}`);
-    }
-
-    // Check & autostart jDroid-X-Desk.exe (Port 8088 Embedded Relay) if offline
-    try {
-        const { execSync } = require('child_process');
-        const tasklistDesk = execSync('tasklist /FI "IMAGENAME eq jDroid-X-Desk.exe" 2>nul', { encoding: 'utf8' });
-        if (!tasklistDesk.toLowerCase().includes('jdroid-x-desk.exe')) {
-            const exePath = path.join(__dirname, 'jDroid-X-Desk.exe');
-            if (fs.existsSync(exePath)) {
-                spawn(exePath, [], {
-                    cwd: __dirname,
-                    detached: true,
-                    stdio: 'ignore'
-                }).unref();
-                const db = (dbContext && dbContext.readDB) ? dbContext.readDB() : {};
-        const companionPort = (db.settings && db.settings.connection && db.settings.connection.relayPort) || 8088;
-                healedActions.push(`Launched jDroid-X-Desk native client (Port ${companionPort})`);
-            }
-        }
-    } catch (e) {
-        healedActions.push(`Native app heal attempted: ${e.message}`);
-    }
-
-    res.status(200).json({
-        success: true,
-        healed: true,
-        actions: healedActions.length > 0 ? healedActions : ['All services are already active.'],
-        timestamp: new Date().toISOString()
+    processSupervisor.reconcileAll((err, healedActions) => {
+        res.status(200).json({
+            success: true,
+            healed: true,
+            actions: (healedActions && healedActions.length > 0) ? healedActions : ['All services are already active.'],
+            timestamp: new Date().toISOString()
+        });
     });
 });
 
@@ -282,6 +255,11 @@ setInterval(() => {
         if (dbContext.purgeOldLogs(db)) dbContext.writeDB(db);
     } catch (_) {}
 }, 3600000); // 1 Hour
+
+// Silent Cloudflare Tunnel & Headless Companion Watchdog (Every 15s, Single SSOT Supervisor)
+setInterval(() => {
+    processSupervisor.reconcileAll();
+}, 15000);
 
 // IN/OUT Request Logger Middleware for API Endpoints
 app.use((req, res, next) => {

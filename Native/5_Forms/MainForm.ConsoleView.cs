@@ -75,10 +75,22 @@ namespace JDroidXDesk.Native
                 ShowToast(isLocalInputBlockedByRemote ? "Local host input locked" : "Local host input unlocked");
             };
 
+            CheckBox chkPermHostSupremacy = new CheckBox { Text = "🛡️ Host Priority", Checked = InputInjectionService.Instance.HostSupremacyEnabled, AutoSize = true, ForeColor = ThemePalette.ColorTextPrimary, Font = new Font("Segoe UI", 7.8f, FontStyle.Bold), Cursor = Cursors.Hand, Margin = new Padding(4, 4, 6, 0) };
+            chkPermHostSupremacy.CheckedChanged += (s, e) => {
+                InputInjectionService.Instance.HostSupremacyEnabled = chkPermHostSupremacy.Checked;
+                if (db != null && db.Settings != null && db.Settings.access != null)
+                {
+                    db.Settings.access.hostSupremacyEnabled = chkPermHostSupremacy.Checked;
+                    db.Save();
+                }
+                ShowToast(chkPermHostSupremacy.Checked ? "Host Input Priority enabled (1.5s local override)" : "Host Input Priority disabled");
+            };
+
             pnlPerms.Controls.Add(chkPermInput);
             pnlPerms.Controls.Add(chkPermClip);
             pnlPerms.Controls.Add(chkPermFiles);
             pnlPerms.Controls.Add(chkPermBlockLocal);
+            pnlPerms.Controls.Add(chkPermHostSupremacy);
 
             FlowLayoutPanel pnlAlertActions = new FlowLayoutPanel {
                 Dock = DockStyle.Right,
@@ -1157,12 +1169,13 @@ namespace JDroidXDesk.Native
         private void ReleaseAllModifierKeys()
         {
             try {
-                // INP-05: Release stuck Ctrl, Alt, Shift, and Windows keys on focus loss or disconnect
-                keybd_event(0x11, 0, KEYEVENTF_KEYUP, 0); // VK_CONTROL
-                keybd_event(0x12, 0, KEYEVENTF_KEYUP, 0); // VK_MENU (Alt)
-                keybd_event(0x10, 0, KEYEVENTF_KEYUP, 0); // VK_SHIFT
-                keybd_event(0x5B, 0, KEYEVENTF_KEYUP, 0); // VK_LWIN
-                keybd_event(0x5C, 0, KEYEVENTF_KEYUP, 0); // VK_RWIN
+                // INP-05: Release stuck Ctrl, Alt, Shift, and Windows keys on focus loss or disconnect via InputInjectionService
+                var inj = InputInjectionService.Instance;
+                inj.InjectKey(0x11, true); // VK_CONTROL
+                inj.InjectKey(0x12, true); // VK_MENU (Alt)
+                inj.InjectKey(0x10, true); // VK_SHIFT
+                inj.InjectKey(0x5B, true); // VK_LWIN
+                inj.InjectKey(0x5C, true); // VK_RWIN
             } catch { }
         }
 
@@ -1382,18 +1395,18 @@ namespace JDroidXDesk.Native
                     bool isDirectEndpoint = targetId.Contains(".");
                     if (!isDirectEndpoint)
                     {
-                        // Auto-normalize Desk ID (e.g. "729 928 576" or "729928576" -> "729-928-576")
-                        string digitsOnly = System.Text.RegularExpressions.Regex.Replace(targetId, @"[^\d]", "");
-                        if (digitsOnly.Length == 9)
+                        // Auto-normalize Desk ID via DeskIdentityService SSOT
+                        string formatted = DeskIdentityService.Instance.FormatId(targetId);
+                        if (!string.IsNullOrEmpty(formatted) && formatted != targetId)
                         {
-                            targetId = string.Format("{0}-{1}-{2}", digitsOnly.Substring(0, 3), digitsOnly.Substring(3, 3), digitsOnly.Substring(6, 3));
+                            targetId = formatted;
                             txtTargetId.Text = targetId;
                             if (txtCardTargetId != null) txtCardTargetId.Text = targetId;
                             if (modernCardTargetBox != null) modernCardTargetBox.Text = targetId;
                         }
 
                         // Intelligent Fuzzy Typo & Candidate Detection
-                        string fuzzyCandidate = FindFuzzyMatch(digitsOnly);
+                        string fuzzyCandidate = FindFuzzyMatch(DeskIdentityService.Instance.NormalizeId(targetId));
                         if (!string.IsNullOrEmpty(fuzzyCandidate) && fuzzyCandidate != targetId)
                         {
                             int opt = ModernMultiOptionDialog.Show(this, "Target Device Typo Detected",

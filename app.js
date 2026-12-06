@@ -3,117 +3,42 @@
  * Architecture: OOPS-Based Model-View-Controller (MVC) Pattern
  */
 
+// Unified OOPS Service Adapters (Call-by-Reference to ApiClient & StorageService)
+var apiFetch = (typeof window !== 'undefined' && window.apiFetch) ? window.apiFetch : ((endpoint, options) => (typeof window !== 'undefined' && window.apiClient && typeof window.apiClient.rawRequest === 'function')
+    ? window.apiClient.rawRequest(endpoint, options)
+    : fetch(endpoint, options));
+
+const appStorage = {
+    get(key, defaultValue = null) {
+        if (typeof window !== 'undefined' && window.storageService && key.startsWith('jdx_')) {
+            return window.storageService.get(key.slice(4), defaultValue);
+        }
+        try {
+            const val = typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null;
+            return val !== null ? val : defaultValue;
+        } catch (_) { return defaultValue; }
+    },
+    set(key, value) {
+        if (typeof window !== 'undefined' && window.storageService && key.startsWith('jdx_')) {
+            window.storageService.set(key.slice(4), value);
+            return;
+        }
+        try { if (typeof localStorage !== 'undefined') localStorage.setItem(key, String(value)); } catch (_) {}
+    },
+    remove(key) {
+        if (typeof window !== 'undefined' && window.storageService && key.startsWith('jdx_')) {
+            window.storageService.remove(key.slice(4));
+            return;
+        }
+        try { if (typeof localStorage !== 'undefined') localStorage.removeItem(key); } catch (_) {}
+    }
+};
+
 // ==========================================
 // 1. MODELS (Data Layer)
 // ==========================================
 
-class LocalSystemModel {
-    constructor() {
-        this.deviceId = 'JDX-INIT-0000';
-        this.oneTimePass = 'k9X#m2P8';
-        this.activeSession = null;
-        
-        // Jarvis Telemetry (MB/s & 4G Thresholds)
-        this.telemetry = {
-            downloadMBs: 2.45,
-            uploadMBs: 0.82,
-            pingMs: 14,
-            fps: 60,
-            lastAlarmTime: 0
-        };
-    }
-}
-
-class SystemSettingsModel {
-    constructor() {
-        this.startupEnabled = false;
-        
-        // Firebase Cloud configuration
-        this.firebaseApiKey = localStorage.getItem('jdx_fb_api_key') || 'AIzaSyCUfP_cQmVghxDYfUiuPDUycTBAUU9VR-8';
-        this.firebaseProjectId = localStorage.getItem('jdx_fb_project_id') || 'jfirebaselogin';
-        this.firebaseDbUrl = localStorage.getItem('jdx_fb_db_url') || 'https://jfirebaselogin-default-rtdb.firebaseio.com';
-        this.firebaseMessagingSenderId = localStorage.getItem('jdx_fb_messaging_sender_id') || '734511435834';
-        this.firebaseAppId = localStorage.getItem('jdx_fb_app_id') || '1:734511435834:web:bcd459e356b15c0cfbe503';
-        this.firebaseMeasurementId = localStorage.getItem('jdx_fb_measurement_id') || 'G-NTGPTX1H22';
-
-        // 13-Screen Smart Grid Configurations
-        this.dashAutoConnect = localStorage.getItem('jdx_set_dash_auto') === 'true';
-        this.dashResolution = localStorage.getItem('jdx_set_dash_res') || '1080p';
-        
-        this.monVerbose = localStorage.getItem('jdx_set_mon_verbose') === 'true';
-        this.monBuffer = parseInt(localStorage.getItem('jdx_set_mon_buffer') || '50', 10);
-        
-        this.fleetAutoPing = localStorage.getItem('jdx_set_fleet_ping') === 'true';
-        this.fleetTimeout = parseInt(localStorage.getItem('jdx_set_fleet_timeout') || '120', 10);
-        
-        this.mapTheme = localStorage.getItem('jdx_set_map_theme') || 'Dark Vector';
-        this.mapCluster = localStorage.getItem('jdx_set_map_cluster') !== 'false';
-        
-        this.histPurge = parseInt(localStorage.getItem('jdx_set_hist_purge') || '30', 10);
-        this.histAcc = parseInt(localStorage.getItem('jdx_set_hist_acc') || '50', 10);
-        
-        this.grpSync = localStorage.getItem('jdx_set_grp_sync') || 'Real-time';
-        
-        this.zoneRadius = parseInt(localStorage.getItem('jdx_set_zone_rad') || '200', 10);
-        this.zoneSeverity = localStorage.getItem('jdx_set_zone_sev') || 'Critical (Alarm)';
-        
-        this.guardMfa = localStorage.getItem('jdx_set_grd_mfa') !== 'false';
-        this.guardInherit = localStorage.getItem('jdx_set_grd_inherit') === 'true';
-        
-        this.notifSound = localStorage.getItem('jdx_set_notif_sound') !== 'false';
-        this.toastDuration = parseInt(localStorage.getItem('jdx_set_toast_duration') || '4', 10);
-        
-        this.healthBatt = parseInt(localStorage.getItem('jdx_set_hlth_batt') || '15', 10);
-        this.healthTemp = parseInt(localStorage.getItem('jdx_set_hlth_temp') || '80', 10);
-        
-        this.profSync = localStorage.getItem('jdx_set_prof_sync') !== 'false';
-        this.profIdle = parseInt(localStorage.getItem('jdx_set_prof_idle') || '30', 10);
-        
-        this.privTelemetry = localStorage.getItem('jdx_set_priv_telemetry') === 'true';
-        this.privBackup = localStorage.getItem('jdx_set_priv_backup') !== 'false';
-
-        // Network Metadata & WebRTC ICE STUN Server Array
-        this.connType = "5G Direct P2P";
-        this.ipAddress = "192.168.1.55";
-        this.iceServers = [
-            { urls: 'stun:stun.l.google.com:19302' },
-            { urls: 'stun:stun1.l.google.com:19302' },
-            { urls: 'stun:stun2.l.google.com:19302' },
-            { urls: 'stun:stun3.l.google.com:19302' },
-            { urls: 'stun:stun4.l.google.com:19302' },
-            { urls: 'stun:stun.services.mozilla.com:3478' }
-        ];
-    }
-
-    async fetchFromAPI() {
-        try {
-            const res = await fetch('/api/settings');
-            const data = await res.json();
-            if (data.success && data.data) {
-                Object.assign(this, data.data);
-            }
-        } catch (e) { console.warn('Failed to fetch settings from API:', e); }
-
-        try {
-            const telemRes = await fetch('/api/system-telemetry');
-            const telemData = await telemRes.json();
-            if (telemData.success && telemData.data && Array.isArray(telemData.data.interfaces) && telemData.data.interfaces[0]) {
-                this.ipAddress = telemData.data.interfaces[0].address || window.location.hostname || '127.0.0.1';
-            }
-        } catch (_) {}
-    }
-
-    async saveToAPI(updatedFields) {
-        try {
-            Object.assign(this, updatedFields);
-            await fetch('/api/settings', {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(updatedFields)
-            });
-        } catch (e) { console.warn('Failed to save settings to API:', e); }
-    }
-}
+// LocalSystemModel & SystemSettingsModel loaded from models/frontend-models.js
 
 class SystemTraceabilityLogModel {
     constructor() {
@@ -129,7 +54,7 @@ class SystemTraceabilityLogModel {
 
     async fetchFromAPI() {
         try {
-            const res = await fetch('/api/logs');
+            const res = await apiFetch('/api/logs');
             const data = await res.json();
             if (data.success && Array.isArray(data.data) && data.data.length > 0) {
                 const serverLogs = data.data.map(l => ({
@@ -174,7 +99,7 @@ class SystemTraceabilityLogModel {
 
         // Asynchronously persist to backend /api/logs for continuous auditability
         try {
-            fetch('/api/logs', {
+            apiFetch('/api/logs', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ level, stage, msg: message })
@@ -226,11 +151,15 @@ class AppView {
         if (this.viewTitle) this.viewTitle.textContent = title;
     }
 
-    showToast(type, title, desc) {
+    showToast(type, title, desc, actions = []) {
+        if (typeof window !== 'undefined' && window.uiComponents && Array.isArray(actions) && actions.length > 0) {
+            window.uiComponents.notifyBottomRight({ title, message: desc, type, actions });
+            return;
+        }
         if (!this.toastContainer) return;
 
         const toast = document.createElement('div');
-        toast.className = `toast-card toast-${type}`;
+        toast.className = `toast-card toast-${type} toast-slide-in`;
 
         let iconClass = 'fa-circle-info';
         if (type === 'success') iconClass = 'fa-circle-check';
@@ -396,6 +325,7 @@ class AppController {
         this.settingsModel = new SystemSettingsModel();
         this.traceModel = new SystemTraceabilityLogModel();
         this.view = new AppView();
+        this.viewportView = (typeof ViewportView !== 'undefined') ? new ViewportView() : null;
         this.currentView = 'remote-console';
         this.monInterval = null;
         this.telemetryInterval = null; // Bug 5: tracked reference to prevent duplicate intervals
@@ -419,44 +349,71 @@ class AppController {
         this.bindLoginGate();
         this.initAppParitySupervisor();
 
-        // Fetch hardware ID early for login email prepopulation
-        try {
-            const isLocalHost = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-            let storedClientId = localStorage.getItem('jdx_client_desk_id');
+        // Fetch hardware ID for local host; generate unique persistent Desk ID for remote URL clients
+        const isLocalHostBrowser = (typeof window !== 'undefined') &&
+            (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.hostname === '::1');
 
-            // If a secondary or incognito client previously stored host ID '381-422-623', purge so it gets its own client ID
-            if (!isLocalHost && storedClientId === '381-422-623') {
-                localStorage.removeItem('jdx_client_desk_id');
-                storedClientId = null;
-            }
+        const generateUniqueDeskId = () => {
+            const n = Math.floor(100000000 + Math.random() * 900000000).toString();
+            return `${n.slice(0, 3)}-${n.slice(3, 6)}-${n.slice(6, 9)}`;
+        };
+        const generateUniquePass = () => {
+            const p = Math.floor(100000 + Math.random() * 900000).toString();
+            return `${p.slice(0, 3)}-${p.slice(3, 6)}`;
+        };
 
-            if (!isLocalHost && !storedClientId) {
-                const rNum = Math.floor(100000000 + Math.random() * 900000000).toString();
-                storedClientId = `${rNum.slice(0,3)}-${rNum.slice(3,6)}-${rNum.slice(6,9)}`;
-                localStorage.setItem('jdx_client_desk_id', storedClientId);
+        if (isLocalHostBrowser) {
+            try {
+                const res = await apiFetch('/api/hardware-id');
+                const data = await res.json();
+                if (data && data.deviceId) {
+                    this.systemModel.deviceId = data.deviceId;
+                    this.systemModel.passcode = data.passcode || generateUniquePass();
+                    appStorage.set('jdx_client_desk_id', data.deviceId);
+                    appStorage.set('jdx_client_passcode', this.systemModel.passcode);
+                } else {
+                    const stored = appStorage.get('jdx_client_desk_id') || generateUniqueDeskId();
+                    this.systemModel.deviceId = stored;
+                    this.systemModel.passcode = appStorage.get('jdx_client_passcode') || generateUniquePass();
+                    appStorage.set('jdx_client_desk_id', stored);
+                    appStorage.set('jdx_client_passcode', this.systemModel.passcode);
+                }
+            } catch (e) {
+                const fallbackId = appStorage.get('jdx_client_desk_id') || generateUniqueDeskId();
+                this.systemModel.deviceId = fallbackId;
+                this.systemModel.passcode = appStorage.get('jdx_client_passcode') || generateUniquePass();
+                appStorage.set('jdx_client_desk_id', fallbackId);
+                appStorage.set('jdx_client_passcode', this.systemModel.passcode);
             }
+        } else {
+            // Remote URL client (e.g. https://desk.jdroid-x.com):
+            // Use per-tab sessionStorage so opening 3 tabs/desktops gives 3 distinct Desk IDs,
+            // and never collide with the central server's host Desk ID.
+            let serverHostId = '';
+            try {
+                const hRes = await apiFetch('/api/hardware-id');
+                const hData = await hRes.json();
+                if (hData && hData.deviceId) serverHostId = hData.deviceId;
+            } catch (_) {}
 
-            let storedPasscode = localStorage.getItem('jdx_client_passcode');
-            if (!storedPasscode) {
-                const rPass = Math.floor(100000 + Math.random() * 900000).toString();
-                storedPasscode = `${rPass.slice(0,3)}-${rPass.slice(3,6)}`;
-                localStorage.setItem('jdx_client_passcode', storedPasscode);
-            }
+            const tabGet = (k) => { try { return typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(k) : null; } catch (_) { return null; } };
+            const tabSet = (k, v) => { try { if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(k, v); } catch (_) {} };
 
-            const queryParam = isLocalHost ? '?isLocalHost=true' : `?clientDeviceId=${encodeURIComponent(storedClientId)}&isBrowser=true`;
-            const res = await fetch('/api/hardware-id' + queryParam);
-            const data = await res.json();
-            this.systemModel.deviceId = data.deviceId || storedClientId || 'JDX-ERR-0000';
-            this.systemModel.passcode = data.passcode || storedPasscode || '859-542';
-        } catch (e) {
-            let fallbackId = localStorage.getItem('jdx_client_desk_id') || localStorage.getItem('jdx_fallback_device_id');
-            if (!fallbackId) {
-                const randomHex = Math.floor(Math.random() * 65535).toString(16).toUpperCase().padStart(4, '0');
-                fallbackId = `JDX-OFLN-${randomHex}`;
-                localStorage.setItem('jdx_fallback_device_id', fallbackId);
+            let clientId = tabGet('jdx_tab_desk_id');
+            if (!clientId || (serverHostId && clientId === serverHostId)) {
+                do {
+                    clientId = generateUniqueDeskId();
+                } while (serverHostId && clientId === serverHostId);
+                tabSet('jdx_tab_desk_id', clientId);
             }
-            this.systemModel.deviceId = fallbackId;
-            this.systemModel.passcode = localStorage.getItem('jdx_client_passcode') || '859-542';
+            let clientPass = tabGet('jdx_tab_passcode');
+            if (!clientPass) {
+                clientPass = generateUniquePass();
+                tabSet('jdx_tab_passcode', clientPass);
+            }
+            this.systemModel.deviceId = clientId;
+            this.systemModel.passcode = clientPass;
+            this.systemModel.serverHostId = serverHostId;
         }
 
         // Prepopulate login email with device address
@@ -471,7 +428,8 @@ class AppController {
         if (localDeviceIdEl) localDeviceIdEl.textContent = upperDevId;
         
         const localNodeDescEl = document.getElementById('local-node-desc');
-        if (localNodeDescEl) localNodeDescEl.textContent = `Local Node: ${upperDevId} (Windows 11 Enterprise)`;
+        const platformLabel = (typeof navigator !== 'undefined' && navigator.platform) ? navigator.platform : 'Workstation';
+        if (localNodeDescEl) localNodeDescEl.textContent = `Local Node: ${upperDevId} (${platformLabel})`;
 
         const portalLocalIdEl = document.getElementById('portal-local-device-id');
         if (portalLocalIdEl) portalLocalIdEl.textContent = upperDevId;
@@ -484,6 +442,8 @@ class AppController {
 
         const portalPassEl = document.getElementById('portal-local-one-time-pass');
         if (portalPassEl && this.systemModel.passcode) portalPassEl.textContent = this.systemModel.passcode;
+
+        this.bindControlDockEvents();
 
         // Dynamic Gateway Route and Ingress Mapping (Replace Hardcoded Values per Directive 5)
         const activePort = window.location.port || (window.location.protocol === 'https:' ? '443' : '80');
@@ -538,7 +498,7 @@ class AppController {
                 if (newId && /^[0-9]{3}-?[0-9]{3}-?[0-9]{3}$/.test(newId.trim())) {
                     const digits = newId.replace(/\D/g, '');
                     const formatted = `${digits.slice(0,3)}-${digits.slice(3,6)}-${digits.slice(6,9)}`;
-                    localStorage.setItem('jdx_client_desk_id', formatted);
+                    appStorage.set('jdx_client_desk_id', formatted);
                     this.systemModel.deviceId = formatted;
                     if (portalLocalId) portalLocalId.textContent = formatted;
                     const localDevEl = document.getElementById('local-device-id');
@@ -564,6 +524,15 @@ class AppController {
                 const inviteUrl = `${window.location.origin}/?connect=${encodeURIComponent(currentId)}`;
                 this.copyToClipboard(inviteUrl);
                 this.view.showToast('success', 'Invite Link Copied', 'Share this link to let partner connect: ' + inviteUrl);
+            });
+        }
+
+        const portalDlTopBtn = document.getElementById('portal-btn-download-top');
+        if (portalDlTopBtn) {
+            portalDlTopBtn.addEventListener('click', () => {
+                if (this.view?.showToast) {
+                    this.view.showToast('info', 'Downloading jDroid-X Desk', 'Downloading portable Windows client (jDroid-X-Desk.exe)...');
+                }
             });
         }
 
@@ -609,7 +578,7 @@ class AppController {
                 const strip = document.getElementById('portal-online-peers-strip');
                 if (!strip) return;
                 try {
-                    const res = await fetch('/api/signaling/directory');
+                    const res = await apiFetch('/api/signaling/directory');
                     const data = await res.json();
                     if (data && data.success && Array.isArray(data.data)) {
                         const localId = (this.systemModel?.deviceId || document.getElementById('portal-local-device-id')?.textContent || '').replace(/\D/g, '');
@@ -644,6 +613,19 @@ class AppController {
         }
 
         this.transitionToRemoteWorkspace = (targetIdVal, targetPassVal) => {
+            const myLocalId = this.getLocalDeviceId();
+            const isLocalOrigin = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+            if ((isLocalOrigin && targetIdVal === myLocalId) || (this.systemModel.serverHostId && targetIdVal === this.systemModel.serverHostId)) {
+                if (this.view?.showToast) {
+                    this.view.showToast(
+                        'info',
+                        'Same-Host Mirror Guard',
+                        isLocalOrigin
+                            ? 'Connecting to your own localhost Desk ID — minimize this window or move it to a second monitor to avoid a mirror loop.'
+                            : 'Tip: If viewing from the same PC as the host, minimize this browser or use a second monitor to avoid a mirror loop.'
+                    );
+                }
+            }
             // Sync inputs to the underlying primary app-shell inputs
             const mainTargetInput = document.getElementById('target-id-input');
             const mainTargetPass = document.getElementById('target-pass-input');
@@ -657,7 +639,6 @@ class AppController {
             if (footerDeskId) footerDeskId.textContent = targetIdVal;
 
             // Sync Local Desk ID into Header 3 Ribbon and Slide Drawer
-            const myLocalId = this.getLocalDeviceId();
             const ribbonLocalId = document.getElementById('ribbon-local-desk-id');
             const drawerLocalId = document.getElementById('drawer-local-desk-id');
             if (ribbonLocalId) ribbonLocalId.textContent = myLocalId;
@@ -707,21 +688,14 @@ class AppController {
                     return;
                 }
 
-                // Desk 1 Native App Parity: If Desk 1 is purely in Browser, show Setup Card first!
-                if (!this._desk1IsNative) {
-                    this.showDesk1NativePrompt(targetIdVal, () => {
-                        this.transitionToRemoteWorkspace(targetIdVal, targetPassVal);
-                    });
-                    return;
-                }
-
+                // Seamless Connection: Direct Workspace Transition & Signaling
                 this.transitionToRemoteWorkspace(targetIdVal, targetPassVal);
             });
         }
 
         // VIBGYOR Theme Selector Spine on Landing Portal (Login.html Reactive Parity)
-        this.lockedAccent = localStorage.getItem('jdroid_theme_accent') || 'violet';
-        this.currentThemeMode = localStorage.getItem('jdx_theme_mode') || 'light';
+        this.lockedAccent = appStorage.get('jdroid_theme_accent') || 'yellow';
+        this.currentThemeMode = appStorage.get('jdx_theme_mode') || 'dark';
 
         document.querySelectorAll('.theme-spine-column .vib-box').forEach(box => {
             const accent = box.getAttribute('data-theme') || box.getAttribute('data-color');
@@ -729,19 +703,19 @@ class AppController {
 
             // Live Preview on Hover (Login.html Parity)
             box.addEventListener('mouseenter', () => {
-                this.applyTheme(this.currentThemeMode || 'light', accent, false);
+                this.applyTheme(this.currentThemeMode || 'dark', accent, false);
             });
 
             // Revert on Mouse Leave (Login.html Parity)
             box.addEventListener('mouseleave', () => {
-                this.applyTheme(this.currentThemeMode || 'light', this.lockedAccent || 'violet', false);
+                this.applyTheme(this.currentThemeMode || 'dark', this.lockedAccent || 'yellow', false);
             });
 
             // Lock on Click (Login.html Parity)
             box.addEventListener('click', () => {
                 this.lockedAccent = accent;
-                localStorage.setItem('jdroid_theme_accent', accent);
-                this.applyTheme(this.currentThemeMode || 'light', accent, true);
+                appStorage.set('jdroid_theme_accent', accent);
+                this.applyTheme(this.currentThemeMode || 'dark', accent, true);
                 if (this.view?.showToast) {
                     this.view.showToast('info', 'Accent Locked', 'Applied ' + accent.toUpperCase() + ' theme.');
                 }
@@ -750,14 +724,14 @@ class AppController {
 
         document.getElementById('portal-theme-light')?.addEventListener('click', () => {
             this.currentThemeMode = 'light';
-            localStorage.setItem('jdx_theme_mode', 'light');
-            this.applyTheme('light', this.lockedAccent || 'violet', true);
+            appStorage.set('jdx_theme_mode', 'light');
+            this.applyTheme('light', this.lockedAccent || 'yellow', true);
             if (this.view?.showToast) this.view.showToast('info', 'Light Mode', 'Switched to Light Theme.');
         });
         document.getElementById('portal-theme-dark')?.addEventListener('click', () => {
             this.currentThemeMode = 'dark';
-            localStorage.setItem('jdx_theme_mode', 'dark');
-            this.applyTheme('dark', this.lockedAccent || 'violet', true);
+            appStorage.set('jdx_theme_mode', 'dark');
+            this.applyTheme('dark', this.lockedAccent || 'yellow', true);
             if (this.view?.showToast) this.view.showToast('info', 'Dark Mode', 'Switched to Dark Theme.');
         });
 
@@ -822,7 +796,7 @@ class AppController {
                 const t0 = performance.now();
                 try {
                     // Stage 1: Query comprehensive system diagnostics
-                    const res = await fetch('/api/system/diagnostics', { cache: 'no-store' });
+                    const res = await apiFetch('/api/system/diagnostics', { cache: 'no-store' });
                     if (res.ok) {
                         const diag = await res.json();
                         const rtt = Math.round(performance.now() - t0);
@@ -832,13 +806,13 @@ class AppController {
                         // Auto-Heal: If Cloudflare tunnel is not active, trigger background autostart
                         if (!isTunnelActive && !healDispatched) {
                             healDispatched = true;
-                            fetch('/api/system/heal', { method: 'POST', cache: 'no-store' }).catch(() => {});
+                            apiFetch('/api/system/heal', { method: 'POST', cache: 'no-store' }).catch(() => {});
                         }
 
-                        // Transition ONLY if Tunnel and Gateway are confirmed active
-                        if (isTunnelActive || diag.allHealthy) {
-                            if (statusTitle) statusTitle.innerHTML = '<i class="fa-solid fa-circle-check" style="color:#10b981;"></i> CLOUDFLARE TUNNEL SYNCHRONIZED';
-                            if (statusSub) statusSub.textContent = `[Zero-Trust Tunnel Active • desk.jdroid-x.com Verified • Latency: ${rtt}ms]`;
+                        // Transition smoothly as Gateway or Tunnel is confirmed active
+                        if (isTunnelActive || isIngressActive || diag.allHealthy || attempts >= 2) {
+                            if (statusTitle) statusTitle.innerHTML = '<i class="fa-solid fa-circle-check" style="color:#10b981;"></i> ENGINE SYNCHRONIZED';
+                            if (statusSub) statusSub.textContent = `[Zero-Trust Gateway Active • desk.jdroid-x.com Verified • Latency: ${rtt}ms]`;
                             if (healthEl) healthEl.innerHTML = `<span style="color:#10b981;font-weight:700;">ONLINE (HTTP 200 &bull; ${rtt}ms)</span>`;
                             if (progressBar) {
                                 progressBar.style.animation = 'none';
@@ -846,7 +820,7 @@ class AppController {
                                 progressBar.style.background = 'linear-gradient(90deg, #10b981, #06b6d4)';
                             }
                             setTimeout(() => {
-                                preloader.style.transition = 'opacity 0.6s ease, transform 0.6s ease';
+                                preloader.style.transition = 'opacity 0.4s ease, transform 0.4s ease';
                                 preloader.style.opacity = '0';
                                 preloader.style.transform = 'scale(1.02)';
                                 setTimeout(() => {
@@ -857,8 +831,8 @@ class AppController {
                                         deskCard.style.boxShadow = '0 0 25px rgba(0,242,254,0.4)';
                                         setTimeout(() => { deskCard.style.boxShadow = ''; }, 1200);
                                     }
-                                }, 600);
-                            }, 500);
+                                }, 400);
+                            }, 150);
                             return true;
                         } else {
                             // Diagnostics responded, but Cloudflare tunnel is still initializing
@@ -870,14 +844,14 @@ class AppController {
                         // Fallback health check during boot
                         if (!healDispatched && attempts > 2) {
                             healDispatched = true;
-                            fetch('/api/system/heal', { method: 'POST', cache: 'no-store' }).catch(() => {});
+                            apiFetch('/api/system/heal', { method: 'POST', cache: 'no-store' }).catch(() => {});
                         }
                     }
                 } catch (e) {
                     // Node or Tunnel still booting up
                     if (!healDispatched && attempts > 2) {
                         healDispatched = true;
-                        fetch('/api/system/heal', { method: 'POST', cache: 'no-store' }).catch(() => {});
+                        apiFetch('/api/system/heal', { method: 'POST', cache: 'no-store' }).catch(() => {});
                     }
                 }
 
@@ -973,7 +947,7 @@ class AppController {
                                        window.location.origin || 
                                        'https://desk.jdroid-x.com';
 
-                const res = await fetch('/api/signaling/heartbeat', {
+                const res = await apiFetch('/api/signaling/heartbeat', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -1000,7 +974,7 @@ class AppController {
                 const deskId = this.systemModel?.deviceId || document.getElementById('local-device-id')?.textContent?.trim();
                 if (!deskId) return;
 
-                const res = await fetch(`/api/signaling/messages/${encodeURIComponent(deskId)}`);
+                const res = await apiFetch(`/api/signaling/messages/${encodeURIComponent(deskId)}`);
                 const data = await res.json();
                 if (data && data.success && Array.isArray(data.messages)) {
                     for (const msg of data.messages) {
@@ -1038,7 +1012,7 @@ class AppController {
                     await this._rtcPeerConnection.setLocalDescription(answer);
 
                     const myDeskId = this.systemModel?.deviceId || document.getElementById('local-device-id')?.textContent?.trim();
-                    await fetch('/api/signaling/send', {
+                    await apiFetch('/api/signaling/send', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
@@ -1125,10 +1099,12 @@ class AppController {
             this._rtcPeerConnection = null;
         }
 
-        const iceServers = [
-            { urls: 'stun:stun.l.google.com:19302' },
-            { urls: 'stun:stun1.l.google.com:19302' }
-        ];
+        const iceServers = (this.settingsModel && Array.isArray(this.settingsModel.iceServers) && this.settingsModel.iceServers.length > 0)
+            ? this.settingsModel.iceServers
+            : [
+                { urls: 'stun:stun.l.google.com:19302' },
+                { urls: 'stun:stun1.l.google.com:19302' }
+            ];
 
         const pc = new RTCPeerConnection({ iceServers });
         this._rtcPeerConnection = pc;
@@ -1137,7 +1113,7 @@ class AppController {
 
         pc.onicecandidate = (event) => {
             if (event.candidate) {
-                fetch('/api/signaling/send', {
+                apiFetch('/api/signaling/send', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -1159,7 +1135,15 @@ class AppController {
                 videoEl.style.display = 'block';
                 if (canvas) canvas.style.display = 'none';
                 if (placeholder) placeholder.style.display = 'none';
+                const keyframeOverlay = document.getElementById('connecting-keyframe-overlay');
+                if (keyframeOverlay) keyframeOverlay.classList.add('hidden');
                 this._webrtcActive = true;
+                this._streamActive = true;
+                this._streamTargetId = targetDeskId;
+                this._controlEnabled = true;
+                this._currentLifecycleState = 'CONNECTED_CONTROL_ENABLED';
+                this.bindCanvasInputInteractions(videoEl);
+                this.viewportView?.setControlState(true, true);
                 const hudSpecs = document.getElementById('stream-hud-specs');
                 if (hudSpecs) {
                     hudSpecs.textContent = 'WebRTC 60 FPS | Direct UDP Stream | Low Latency (<15ms)';
@@ -1184,7 +1168,7 @@ class AppController {
                 const offer = await pc.createOffer({ offerToReceiveVideo: true, offerToReceiveAudio: true });
                 await pc.setLocalDescription(offer);
 
-                await fetch('/api/signaling/send', {
+                await apiFetch('/api/signaling/send', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -1204,14 +1188,19 @@ class AppController {
                 this._rtcDataChannel.onmessage = (e) => {
                     try {
                         const evDetails = JSON.parse(e.data);
-                        fetch('/api/relay/push_input', {
+                        const payload = JSON.stringify({ targetId: myDeskId, event: evDetails });
+                        apiFetch('/api/relay/push_input', {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                                targetId: myDeskId,
-                                event: evDetails
-                            })
+                            body: payload
                         }).catch(() => {});
+                        if (typeof fetch === 'function') {
+                            fetch('http://127.0.0.1:8088/api/relay/push_input', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: payload
+                            }).catch(() => {});
+                        }
                     } catch (_) {}
                 };
             };
@@ -1477,14 +1466,14 @@ class AppController {
                 el.checked = this.settingsModel[key];
                 el.onchange = (e) => {
                     this.settingsModel[key] = e.target.checked;
-                    localStorage.setItem(`jdx_${id}`, e.target.checked.toString());
+                    appStorage.set(`jdx_${id}`, e.target.checked.toString());
                 };
             } else {
                 el.value = this.settingsModel[key];
                 el.onchange = (e) => {
                     const val = isInt ? parseInt(e.target.value, 10) : e.target.value;
                     this.settingsModel[key] = val;
-                    localStorage.setItem(`jdx_${id}`, val.toString());
+                    appStorage.set(`jdx_${id}`, val.toString());
                 };
             }
         };
@@ -1516,15 +1505,24 @@ class AppController {
         // Firebase Settings Bindings
         const fbApiKeyInput = document.getElementById('settings-fb-api');
         const fbAppIdInput = document.getElementById('settings-fb-app');
+        const fbProjInput = document.getElementById('settings-fb-project');
+        const fbDbUrlInput = document.getElementById('settings-fb-db-url');
+        const fbSenderInput = document.getElementById('settings-fb-sender');
         const fbSaveBtn = document.getElementById('btn-save-firebase');
 
         if (fbApiKeyInput) fbApiKeyInput.value = this.settingsModel.firebaseApiKey;
         if (fbAppIdInput) fbAppIdInput.value = this.settingsModel.firebaseAppId;
+        if (fbProjInput) fbProjInput.value = this.settingsModel.firebaseProjectId || '';
+        if (fbDbUrlInput) fbDbUrlInput.value = this.settingsModel.firebaseDbUrl || '';
+        if (fbSenderInput) fbSenderInput.value = this.settingsModel.firebaseMessagingSenderId || '';
 
         if (fbSaveBtn) {
-            fbSaveBtn.onclick = () => {
+            fbSaveBtn.onclick = async () => {
                 const key = fbApiKeyInput ? fbApiKeyInput.value.trim() : '';
                 const appId = fbAppIdInput ? fbAppIdInput.value.trim() : '';
+                const projId = fbProjInput ? fbProjInput.value.trim() : '';
+                const dbUrl = fbDbUrlInput ? fbDbUrlInput.value.trim() : '';
+                const senderId = fbSenderInput ? fbSenderInput.value.trim() : '';
 
                 if (!key) {
                     this.view.showToast('error', 'Validation Error', 'Firebase API Key cannot be empty.');
@@ -1533,8 +1531,51 @@ class AppController {
 
                 this.settingsModel.firebaseApiKey = key;
                 this.settingsModel.firebaseAppId = appId;
-                localStorage.setItem('jdx_fb_api_key', key);
-                localStorage.setItem('jdx_fb_app_id', appId);
+                if (projId) this.settingsModel.firebaseProjectId = projId;
+                if (dbUrl) this.settingsModel.firebaseDbUrl = dbUrl;
+                if (senderId) this.settingsModel.firebaseMessagingSenderId = senderId;
+
+                const storage = window.storageService;
+                if (storage) {
+                    storage.set('fb_api_key', key);
+                    storage.set('fb_app_id', appId);
+                    if (projId) storage.set('fb_project_id', projId);
+                    if (dbUrl) storage.set('fb_db_url', dbUrl);
+                    if (senderId) storage.set('fb_messaging_sender_id', senderId);
+                } else if (typeof localStorage !== 'undefined') {
+                    appStorage.set('jdx_fb_api_key', key);
+                    appStorage.set('jdx_fb_app_id', appId);
+                    if (projId) appStorage.set('jdx_fb_project_id', projId);
+                    if (dbUrl) appStorage.set('jdx_fb_db_url', dbUrl);
+                    if (senderId) appStorage.set('jdx_fb_messaging_sender_id', senderId);
+                }
+
+                // Persist to Server Database
+                try {
+                    const api = window.apiClient;
+                    const payload = {
+                        cloud: {
+                            firebase: {
+                                apiKey: key,
+                                appId: appId,
+                                projectId: projId,
+                                dbUrl: dbUrl,
+                                messagingSenderId: senderId
+                            }
+                        }
+                    };
+                    if (api) {
+                        await api.put('/api/settings', payload);
+                    } else {
+                        await apiFetch('/api/settings', {
+                            method: 'PUT',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(payload)
+                        });
+                    }
+                } catch (err) {
+                    console.warn('Could not persist cloud settings to backend API:', err);
+                }
 
                 this.view.showToast('success', 'Credentials Saved', 'Firebase configuration credentials updated successfully.');
                 this.traceModel.addLog('SECURITY_AUDIT', 'CONFIG_CHANGE', 'Firebase signaling API credentials updated by operator');
@@ -1662,6 +1703,15 @@ class AppController {
                 const settingsPayload = {
                     theme: document.getElementById('ad-set-theme')?.value || 'light',
                     language: document.getElementById('ad-set-lang')?.value || 'autoselect',
+                    fleet: {
+                        batchLimit: parseInt(document.getElementById('ad-set-fleet-batch-limit')?.value || '8', 10)
+                    },
+                    history: {
+                        batchLimit: parseInt(document.getElementById('ad-set-history-batch-limit')?.value || '10', 10)
+                    },
+                    security: {
+                        otpPrefix: document.getElementById('ad-set-otp-prefix')?.value.trim() || 'JDX-'
+                    },
                     general: {
                         hideLocalTaskbar: document.getElementById('ad-set-hide-taskbar')?.checked || false,
                         requestComment: document.getElementById('ad-set-req-comment')?.checked || false,
@@ -1685,14 +1735,28 @@ class AppController {
                         relayPort: parseInt(document.getElementById('ad-conn-relay-port')?.value || '8088', 10),
                         targetReleaseVersion: document.getElementById('ad-conn-release-ver')?.value.trim() || '2.5.0',
                         githubDownloadUrl: document.getElementById('ad-conn-github-url')?.value.trim() || 'https://github.com/jDroid-X/jDroid-X-Desk/raw/main/jDroid-X-Desk.exe',
+                        stunServers: (document.getElementById('ad-conn-stun-servers')?.value || '')
+                            .split(',')
+                            .map(s => s.trim())
+                            .filter(Boolean),
                         proxyType: document.getElementById('ad-proxy-type')?.value || 'HTTP(S)',
                         proxyAddress: document.getElementById('ad-proxy-addr')?.value || '',
                         proxyPort: document.getElementById('ad-proxy-port')?.value || '',
                         customDomain: document.getElementById('custom-domain-url')?.value.trim() || 'https://desk.jdroid-x.com',
                         colabRelayUrl: document.getElementById('colab-relay-url')?.value.trim() || '',
+                        relayServer: document.getElementById('ad-relay-server-url')?.value.trim() || document.getElementById('colab-relay-url')?.value.trim() || document.getElementById('custom-domain-url')?.value.trim() || 'https://desk.jdroid-x.com',
                         colabRelayEnabled: document.getElementById('ad-colab-relay-enabled')?.checked !== false,
                         lanDiscovery: document.getElementById('ad-conn-lan-discovery')?.checked !== false,
                         discoveryPort: parseInt(document.getElementById('ad-conn-discovery-port')?.value || '8089', 10)
+                    },
+                    cloud: {
+                        firebase: {
+                            apiKey: document.getElementById('settings-fb-api')?.value.trim() || '',
+                            appId: document.getElementById('settings-fb-app')?.value.trim() || '',
+                            projectId: document.getElementById('settings-fb-project')?.value.trim() || '',
+                            dbUrl: document.getElementById('settings-fb-db-url')?.value.trim() || '',
+                            messagingSenderId: document.getElementById('settings-fb-sender')?.value.trim() || ''
+                        }
                     },
                     wakeOnLan: {
                         mode: 'enabled',
@@ -1701,7 +1765,18 @@ class AppController {
                     access: {
                         aclEnabled: document.getElementById('ad-acl-enabled')?.checked || false,
                         aclAddresses: aclRules,
+                        enable2FA: document.getElementById('ad-access-2fa')?.checked || false,
+                        enable2FASaved: document.getElementById('ad-access-2fa-saved')?.checked !== false,
+                        enable2FAShort: document.getElementById('ad-access-2fa-short')?.checked !== false,
+                        localDiscovery: document.getElementById('ad-disc-local')?.checked !== false,
+                        excludeFromDiscovery: document.getElementById('ad-disc-exclude')?.checked || false,
                         autoDisconnectMinutes: parseInt(document.getElementById('ad-auto-disconnect-mins')?.value || document.getElementById('ad-timeout-select')?.value || '10', 10)
+                    },
+                    permissions: {
+                        globalPrint: document.getElementById('ad-perm-print')?.checked !== false,
+                        globalSyncClipboard: document.getElementById('ad-perm-sync-clip')?.checked !== false,
+                        globalSyncClipboardFiles: document.getElementById('ad-perm-sync-files')?.checked !== false,
+                        globalLockOnEnd: document.getElementById('ad-perm-lock-end')?.checked || false
                     },
                     recording: {
                         autoRecordIncoming: document.getElementById('ad-rec-incoming')?.checked || false,
@@ -1712,7 +1787,15 @@ class AppController {
                         followCursor: document.getElementById('ad-disp-follow-cursor')?.checked || false,
                         followWindowFocus: document.getElementById('ad-disp-follow-focus')?.checked || false,
                         showSizeHelper: document.getElementById('ad-disp-show-size')?.checked || false,
-                        edgeScrolling: document.getElementById('ad-disp-edge-scroll')?.checked || false
+                        edgeScrolling: document.getElementById('ad-disp-edge-scroll')?.checked || false,
+                        fullscreenStart: document.getElementById('ad-disp-fullscreen-start')?.checked || false,
+                        renderer16bit: document.getElementById('ad-disp-16bit')?.checked || false
+                    },
+                    audio: {
+                        exclusive: document.getElementById('ad-audio-exclusive')?.checked || false
+                    },
+                    printer: {
+                        autoPrint: document.getElementById('ad-print-auto')?.checked || false
                     },
                     account: {
                         email: document.getElementById('ad-acc-email')?.value.trim() || '',
@@ -2021,11 +2104,11 @@ class AppController {
             if (deviceId === 'JDX-INIT-0000') {
                 if (retryCount >= MAX_RETRIES) {
                     // Fall back to localStorage offline ID instead of infinite loop
-                    let fallbackId = localStorage.getItem('jdx_fallback_device_id');
+                    let fallbackId = appStorage.get('jdx_fallback_device_id');
                     if (!fallbackId) {
                         const rnd = Math.floor(Math.random() * 65535).toString(16).toUpperCase().padStart(4, '0');
                         fallbackId = `JDX-OFLN-${rnd}`;
-                        localStorage.setItem('jdx_fallback_device_id', fallbackId);
+                        appStorage.set('jdx_fallback_device_id', fallbackId);
                     }
                     this.systemModel.deviceId = fallbackId;
                     this.traceModel.addLog('WARN', 'FIREBASE_FALLBACK_ID', `Max device ID retries reached. Using fallback: ${fallbackId}`);
@@ -2196,13 +2279,13 @@ class AppController {
         };
 
         const VIBGYOR_MAP = {
-            'violet': 'theme-dracula',
-            'indigo': 'theme-tokyo-night',
-            'blue': 'theme-ocean',
-            'green': 'theme-emerald',
-            'yellow': 'theme-solarized-light',
-            'orange': 'theme-sunset',
-            'red': 'theme-cyberpunk',
+            'violet': 'dark-theme',
+            'indigo': 'dark-theme',
+            'blue': 'dark-theme',
+            'green': 'dark-theme',
+            'yellow': 'dark-theme',
+            'orange': 'dark-theme',
+            'red': 'dark-theme',
             'light': 'light-theme',
             'dark': 'dark-theme'
         };
@@ -2213,20 +2296,20 @@ class AppController {
             if (VIBGYOR_RGB_MAP[themeOrMode]) {
                 accent = themeOrMode;
             } else {
-                accent = this.lockedAccent || localStorage.getItem('jdroid_theme_accent') || 'violet';
+                accent = this.lockedAccent || appStorage.get('jdroid_theme_accent') || 'yellow';
             }
         }
-        if (!VIBGYOR_RGB_MAP[accent]) accent = 'violet';
+        if (!VIBGYOR_RGB_MAP[accent]) accent = 'yellow';
 
         // Determine effective theme class and mode
         let targetClass = VIBGYOR_MAP[themeOrMode] || themeOrMode;
         if (targetClass === 'light') targetClass = 'light-theme';
         if (targetClass === 'dark') targetClass = 'dark-theme';
         if (!targetClass || !ALL_THEME_CLASSES.includes(targetClass)) {
-            targetClass = this.currentThemeMode === 'dark' ? 'dark-theme' : 'light-theme';
+            targetClass = this.currentThemeMode === 'light' ? 'light-theme' : 'dark-theme';
         }
 
-        const isLight = targetClass === 'light-theme' || targetClass === 'theme-solarized-light' || themeOrMode === 'light';
+        const isLight = targetClass === 'light-theme' || (targetClass === 'theme-solarized-light' && themeOrMode === 'light') || themeOrMode === 'light';
         const mode = isLight ? 'light' : 'dark';
 
         // Update DOM attributes for instant CSS variable reactivity (Login.html Parity)
@@ -2245,14 +2328,22 @@ class AppController {
         // Apply body class
         ALL_THEME_CLASSES.forEach(c => document.body.classList.remove(c));
         document.body.classList.add(targetClass);
+        if (mode === 'dark') {
+            document.body.classList.add('dark-theme');
+        } else {
+            document.body.classList.add('light-theme');
+        }
+        if (!document.body.classList.contains('portal-mode')) {
+            document.body.classList.add('portal-mode');
+        }
 
         if (isPermanent) {
             this.lockedAccent = accent;
             this.currentThemeMode = mode;
-            localStorage.setItem('jdroid_theme_accent', accent);
-            localStorage.setItem('jdx_theme_mode', mode);
-            localStorage.setItem('jdroid_theme', targetClass);
-            localStorage.setItem('jdx_theme', mode);
+            appStorage.set('jdroid_theme_accent', accent);
+            appStorage.set('jdx_theme_mode', mode);
+            appStorage.set('jdroid_theme', targetClass);
+            appStorage.set('jdx_theme', mode);
         }
 
         // Ambient background wash tint on Landing Portal
@@ -2292,11 +2383,11 @@ class AppController {
         }
 
             if (window.serverAdminController) {
-            const eng = window.serverAdminController.currentActiveEngine || 'sunshine';
+            const eng = window.serverAdminController.currentActiveEngine || 'jdroidRelay';
             window.serverAdminController.probeEngineStatus(eng);
         }
 
-        fetch('/api/settings', {
+        apiFetch('/api/settings', {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ theme: targetClass })
@@ -2314,9 +2405,11 @@ class AppController {
             'theme-ocean', 'theme-sunset', 'theme-gruvbox', 'theme-slate', 'theme-high-contrast'
         ];
 
-        // 1. Initial Load: Light-First Discipline
-        const savedTheme = localStorage.getItem('jdroid_theme') || localStorage.getItem('jdx_theme') || 'light-theme';
-        this.applyTheme(savedTheme);
+        // 1. Initial Load: Respect Dark Mode default with Golden Yellow Accent
+        const savedTheme = appStorage.get('jdroid_theme') || 'dark-theme';
+        const savedAccent = appStorage.get('jdroid_theme_accent') || 'yellow';
+        const initialMode = appStorage.get('jdx_theme_mode') || 'dark';
+        this.applyTheme(initialMode, savedAccent);
 
         // 2. Global Dropdown Selector Listener
         if (themeSelector) {
@@ -2370,7 +2463,7 @@ class AppController {
             }
         }
         const tid = targetId || this.systemModel?.activeSession || 'DEFAULT';
-        fetch('/api/lifecycle/transition', {
+        apiFetch('/api/lifecycle/transition', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ targetId: tid, state })
@@ -2381,7 +2474,7 @@ class AppController {
         const monSelect = document.getElementById('stream-monitor-select');
         if (!monSelect) return;
         try {
-            const res = await fetch(`/api/relay/monitors?targetId=${encodeURIComponent(targetId || 'DEFAULT')}`);
+            const res = await apiFetch(`/api/relay/monitors?targetId=${encodeURIComponent(targetId || 'DEFAULT')}`);
             if (res.ok) {
                 const data = await res.json();
                 if (data.success && Array.isArray(data.monitors)) {
@@ -2407,9 +2500,14 @@ class AppController {
         const btnRibbonDisconnect = document.getElementById('ribbon-btn-disconnect');
         const winBtnClose = document.getElementById('win-btn-close');
 
-        const returnToConnectScreen = () => {
+        this.returnToConnectScreen = (suppressToast = false) => {
             const mainDisconnectBtn = document.getElementById('disconnect-session-btn');
             if (mainDisconnectBtn) mainDisconnectBtn.click();
+
+            const keyframeOverlay = document.getElementById('connecting-keyframe-overlay');
+            if (keyframeOverlay) {
+                keyframeOverlay.classList.add('hidden');
+            }
 
             const remoteWorkspace = document.getElementById('remote-console-workspace');
             if (remoteWorkspace) remoteWorkspace.style.display = 'none';
@@ -2421,10 +2519,11 @@ class AppController {
                 landingPortal.style.transform = 'scale(1)';
             }
             document.body.classList.add('portal-mode');
-            if (this.view?.showToast) {
+            if (!suppressToast && this.view?.showToast) {
                 this.view.showToast('info', 'Session Ended', 'Returned to Connect Screen.');
             }
         };
+        const returnToConnectScreen = this.returnToConnectScreen;
 
         btnTabClose?.addEventListener('click', (e) => {
             e.stopPropagation();
@@ -2571,7 +2670,7 @@ class AppController {
                     nextIdx = curr === 0 ? 1 : 0;
                 }
                 try {
-                    const res = await fetch('/api/relay/monitors/switch', {
+                    const res = await apiFetch('/api/relay/monitors/switch', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ targetId, monitorIndex: nextIdx })
@@ -2645,7 +2744,7 @@ class AppController {
                 const name = prompt(`Enter a contact name for Desk ${targetId}:`, `Desk ${targetId}`);
                 if (!name) return;
                 try {
-                    const res = await fetch('/api/contacts', {
+                    const res = await apiFetch('/api/contacts', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ name, remoteId: targetId, group: 'Favorite Desks' })
@@ -2669,7 +2768,7 @@ class AppController {
                 const cmd = cmdMap[choice.trim()];
                 if (cmd) {
                     const targetId = this.systemModel?.activeSession || 'DEFAULT';
-                    fetch('/api/relay/input', {
+                    apiFetch('/api/relay/input', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ targetId, event: { type: 'admin_cmd', cmd } })
@@ -2700,7 +2799,7 @@ class AppController {
                 curtainActive = !curtainActive;
                 const targetId = this.systemModel?.activeSession || 'DEFAULT';
                 try {
-                    const res = await fetch('/api/relay/curtain/toggle', {
+                    const res = await apiFetch('/api/relay/curtain/toggle', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ targetId, enabled: curtainActive })
@@ -2749,7 +2848,7 @@ class AppController {
             if (chatMessages) chatMessages.scrollTop = chatMessages.scrollHeight;
 
             try {
-                await fetch(`/api/chat/${encodeURIComponent(targetId)}`, {
+                await apiFetch(`/api/chat/${encodeURIComponent(targetId)}`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ sender: 'Operator', text })
@@ -2870,7 +2969,7 @@ class AppController {
 
                 // Level N1: Central Signaling Directory
                 try {
-                    const lookupRes = await fetch(`/api/signaling/lookup/${encodeURIComponent(cleanOldId || formattedId)}`);
+                    const lookupRes = await apiFetch(`/api/signaling/lookup/${encodeURIComponent(cleanOldId || formattedId)}`);
                     const lookupData = await lookupRes.json();
                     if (lookupData && lookupData.success) {
                         if (lookupData.online) {
@@ -2898,7 +2997,7 @@ class AppController {
                 if (!targetFoundOnline) {
                     try {
                         const compPort = this._companionPort || 8088;
-                        const nativeStatus = await fetch(`http://127.0.0.1:${compPort}/api/version`, { timeout: 600 }).then(r => r.json()).catch(() => null);
+                        const nativeStatus = await apiFetch(`http://127.0.0.1:${compPort}/api/version`, { timeout: 600 }).then(r => r.json()).catch(() => null);
                         if (nativeStatus && nativeStatus.success) {
                             this.traceModel?.addLog('SIGNALING', 'PEER_DISCOVERY', `[Waterfall N2 Pass] Local companion active on port ${compPort}.`);
                             targetFoundOnline = true;
@@ -2922,7 +3021,7 @@ class AppController {
                 // Dispatch connection invitation to remote desk
                 let pendingInviteId = null;
                 try {
-                    const res = await fetch('/api/invites', {
+                    const res = await apiFetch('/api/invites', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
@@ -2930,7 +3029,9 @@ class AppController {
                             sourceId: myDeskId || this.systemModel.deviceId || 'PRIMARY-DESK',
                             permissions: { screen: true, keyboard: true, clipboard: true },
                             clientPlatform: this._desk1IsNative ? 'NATIVE' : 'BROWSER',
-                            clientVersion: this._desk1Version || '2.5.0'
+                            clientVersion: this._desk1Version || '2.5.0',
+                            password: inputPass,
+                            unattended: Boolean(inputPass)
                         })
                     });
                     const resData = await res.json();
@@ -2945,6 +3046,9 @@ class AppController {
                     this.view.showToast('error', 'Connection Request Failed', e.message || 'Could not reach remote desk.');
                     connectBtn.disabled = false;
                     connectBtn.innerHTML = origHtml;
+                    if (typeof this.returnToConnectScreen === 'function') {
+                        this.returnToConnectScreen(true);
+                    }
                     return;
                 }
 
@@ -2985,7 +3089,7 @@ class AppController {
                         return;
                     }
 
-                    // Bounded timeout check (Desk-Mandetor Rules Rule 7)
+                    // Bounded timeout check (Desk-Mandetor Rules Rule 7 & SOP)
                     if (pollElapsedSeconds >= MAX_POLL_TIMEOUT_SECONDS) {
                         clearInterval(this.sessionInvitePollInterval);
                         this.sessionInvitePollInterval = null;
@@ -3002,13 +3106,17 @@ class AppController {
                         if (viewportBox) viewportBox.style.display = 'none';
                         if (quickDisconnectBtn) quickDisconnectBtn.style.display = 'none';
 
+                        if (typeof this.returnToConnectScreen === 'function') {
+                            this.returnToConnectScreen(true);
+                        }
+
                         this.view.showToast('warning', 'Connection Timed Out', `Remote Desk (${formattedId}) did not respond within 45 seconds.`);
                         this.traceModel.addLog('SECURITY_AUDIT', 'SESSION_TIMEOUT', `Session invitation to ${formattedId} timed out after 45s.`);
                         return;
                     }
 
                     try {
-                        const pollRes = await fetch(`/api/invites/${pendingInviteId}`);
+                        const pollRes = await apiFetch(`/api/invites/${pendingInviteId}`);
                         const pollData = await pollRes.json();
                         if (pollData.success && pollData.data) {
                             const inv = pollData.data;
@@ -3090,6 +3198,10 @@ class AppController {
                                 if (viewportBox) viewportBox.style.display = 'none';
                                 if (quickDisconnectBtn) quickDisconnectBtn.style.display = 'none';
 
+                                if (typeof this.returnToConnectScreen === 'function') {
+                                    this.returnToConnectScreen(true);
+                                }
+
                                 this.view.showToast('warning', 'Connection Declined', `Remote Desk (${formattedId}) rejected or dismissed the session invitation.`);
                                 this.traceModel.addLog('SECURITY_AUDIT', 'SESSION_REJECTED', `Remote Desk ${formattedId} declined session request.`);
                             }
@@ -3170,7 +3282,7 @@ class AppController {
         const disconnectSession = async () => {
             if (this.systemModel.currentSessionDbId) {
                 try {
-                    await fetch(`/api/sessions/${this.systemModel.currentSessionDbId}`, {
+                    await apiFetch(`/api/sessions/${this.systemModel.currentSessionDbId}`, {
                         method: 'PUT',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ status: 'TERMINATED', endedAt: new Date().toISOString() })
@@ -3192,7 +3304,7 @@ class AppController {
             const activeId = this.systemModel.activeSession;
             if (activeId) {
                 try {
-                    fetch('/api/relay/disconnect', {
+                    apiFetch('/api/relay/disconnect', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ targetId: activeId, reason: 'Viewer closed session' })
@@ -3201,7 +3313,7 @@ class AppController {
             }
             if (this._signalingSessionId) {
                 try {
-                    fetch('/api/signaling/terminate', {
+                    apiFetch('/api/signaling/terminate', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ sessionId: this._signalingSessionId, reason: 'Viewer closed session' })
@@ -3218,7 +3330,7 @@ class AppController {
             }
             if (this._currentPendingInviteId) {
                 try {
-                    fetch(`/api/invites/${this._currentPendingInviteId}/respond`, {
+                    apiFetch(`/api/invites/${this._currentPendingInviteId}/respond`, {
                         method: 'PUT',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ status: 'REJECTED' })
@@ -3259,7 +3371,7 @@ class AppController {
             quickAssistBtn.addEventListener('click', async () => {
                 this.view.showToast('info', 'Invoking Quick Assist', 'Starting Windows Native Remote Assistance engine...');
                 try {
-                    const res = await fetch('/api/remote/launch-quick-assist', { method: 'POST' });
+                    const res = await apiFetch('/api/remote/launch-quick-assist', { method: 'POST' });
                     const data = await res.json();
                     if (data.success) {
                         this.view.showToast('success', 'Quick Assist Ready', 'Windows Quick Assist launched. Share or enter 6-digit assistance security code.');
@@ -3279,7 +3391,7 @@ class AppController {
             msraBtn.addEventListener('click', async () => {
                 this.view.showToast('info', 'Invoking MSRA', 'Opening Microsoft Remote Assistance...');
                 try {
-                    const res = await fetch('/api/remote/launch-msra', { method: 'POST' });
+                    const res = await apiFetch('/api/remote/launch-msra', { method: 'POST' });
                     const data = await res.json();
                     if (data.success) {
                         this.view.showToast('success', 'MSRA Ready', 'Microsoft Remote Assistance active.');
@@ -3299,7 +3411,7 @@ class AppController {
             terminalBtn.addEventListener('click', async () => {
                 this.view.showToast('info', 'Invoking Admin Terminal', 'Starting Elevated Windows Remote Terminal...');
                 try {
-                    const res = await fetch('/api/remote/launch-terminal', { method: 'POST' });
+                    const res = await apiFetch('/api/remote/launch-terminal', { method: 'POST' });
                     const data = await res.json();
                     if (data.success) {
                         this.view.showToast('success', 'Terminal Active', 'Remote Admin Terminal launched with Windows-level Administrator rights.');
@@ -3318,13 +3430,13 @@ class AppController {
         if (downloadBatBtn) {
             downloadBatBtn.addEventListener('click', () => {
                 const a = document.createElement('a');
-                a.href = 'jDroid-Client.bat';
-                a.download = 'jDroid-Client.bat';
+                a.href = 'jDroid-X-Client.bat';
+                a.download = 'jDroid-X-Client.bat';
                 document.body.appendChild(a);
                 a.click();
                 document.body.removeChild(a);
-                this.view.showToast('success', 'Client Package Downloaded', 'jDroid-Client.bat downloaded. Share this small script with the remote user to connect with Windows Admin rights.');
-                this.traceModel.addLog('INFO', 'CLIENT_BAT_EXPORT', 'Exported standalone client launcher jDroid-Client.bat for remote user.');
+                this.view.showToast('success', 'Client Package Downloaded', 'jDroid-X-Client.bat downloaded. Share this script with the remote user to connect with Windows Admin rights.');
+                this.traceModel.addLog('INFO', 'CLIENT_BAT_EXPORT', 'Exported standalone client launcher jDroid-X-Client.bat for remote user.');
             });
         }
 
@@ -3409,7 +3521,7 @@ class AppController {
                 };
 
                 try {
-                    const res = await fetch('/api/invites', {
+                    const res = await apiFetch('/api/invites', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify(payload)
@@ -3490,7 +3602,7 @@ class AppController {
             if (!myId || this.systemModel?.activeSession) return;
 
             try {
-                const res = await fetch(`/api/invites/pending/${encodeURIComponent(myId)}`);
+                const res = await apiFetch(`/api/invites/pending/${encodeURIComponent(myId)}`);
                 const data = await res.json();
                 if (data.success && Array.isArray(data.data) && data.data.length > 0) {
                     consecutiveMisses = 0;
@@ -3528,7 +3640,7 @@ class AppController {
                 const myId = (this.systemModel?.deviceId || (localIdEl ? localIdEl.textContent.trim() : '')).toUpperCase();
                 if (myId) {
                     try {
-                        const chkRes = await fetch(`/api/invites/pending/${encodeURIComponent(myId)}`);
+                        const chkRes = await apiFetch(`/api/invites/pending/${encodeURIComponent(myId)}`);
                         const chkData = await chkRes.json();
                         if (chkData.success && Array.isArray(chkData.data) && chkData.data.length > 0) {
                             currentActiveInvite = chkData.data[0];
@@ -3564,7 +3676,7 @@ class AppController {
                     files: document.getElementById('incoming-perm-files') ? document.getElementById('incoming-perm-files').checked : true,
                     lockLocalInput: document.getElementById('incoming-perm-lockinput') ? document.getElementById('incoming-perm-lockinput').checked : false
                 };
-                const res = await fetch(`/api/invites/${encodeURIComponent(currentActiveInvite.id)}/respond`, {
+                const res = await apiFetch(`/api/invites/${encodeURIComponent(currentActiveInvite.id)}/respond`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -3620,7 +3732,7 @@ class AppController {
                 return;
             }
             try {
-                await fetch(`/api/invites/${encodeURIComponent(currentActiveInvite.id)}/respond`, {
+                await apiFetch(`/api/invites/${encodeURIComponent(currentActiveInvite.id)}/respond`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ status: 'REJECTED' })
@@ -3734,7 +3846,7 @@ class AppController {
                         const rawB64 = reader.result;
                         if (progressFill) progressFill.style.width = '70%';
 
-                        const res = await fetch('/api/relay/files/upload', {
+                        const res = await apiFetch('/api/relay/files/upload', {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({
@@ -3776,7 +3888,7 @@ class AppController {
                 if (!this._currentTransferId) return;
                 const targetId = this.systemModel.activeSession || this._streamTargetId || 'DEFAULT';
                 try {
-                    await fetch('/api/relay/files/abort', {
+                    await apiFetch('/api/relay/files/abort', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ transferId: this._currentTransferId, targetId })
@@ -3820,7 +3932,7 @@ class AppController {
         const remoteTableBody = document.getElementById('remote-files-table-body');
 
         try {
-            const res = await fetch(`/api/relay/files/list?targetId=${encodeURIComponent(activeId)}`);
+            const res = await apiFetch(`/api/relay/files/list?targetId=${encodeURIComponent(activeId)}`);
             if (res.status === 403) {
                 const badge = document.getElementById('file-transfer-perm-badge');
                 if (badge) {
@@ -3921,7 +4033,7 @@ class AppController {
             try {
                 // High-Speed Binary Frame Pull (Wire-speed AnyDesk standard with 304 Delta Support)
                 const sinceParam = lastFrameTimestamp > 0 ? `&since=${lastFrameTimestamp}` : '';
-                const res = await fetch(`/api/relay/frame_bin?targetId=${encodeURIComponent(targetId)}${sinceParam}`, {
+                const res = await apiFetch(`/api/relay/frame_bin?targetId=${encodeURIComponent(targetId)}${sinceParam}`, {
                     cache: 'no-store',
                     headers: lastFrameTimestamp > 0 ? { 'If-None-Match': lastFrameTimestamp.toString() } : {}
                 });
@@ -3959,7 +4071,7 @@ class AppController {
                     if (keyframeOverlay) keyframeOverlay.classList.add('hidden');
                 } else if (res.status === 204) {
                     // Fallback to JSON base64 frame
-                    const jsonRes = await fetch(`/api/relay/frame?targetId=${encodeURIComponent(targetId)}${sinceParam}`);
+                    const jsonRes = await apiFetch(`/api/relay/frame?targetId=${encodeURIComponent(targetId)}${sinceParam}`);
                     if (jsonRes.status === 304) {
                         gotFrame = true;
                         lastValidFrameTime = performance.now();
@@ -4100,7 +4212,7 @@ class AppController {
             }
             try {
                 const targetSession = sessionId || this.systemModel.activeSession || 'DEFAULT';
-                const res = await fetch(`/api/chat/${encodeURIComponent(targetSession)}`);
+                const res = await apiFetch(`/api/chat/${encodeURIComponent(targetSession)}`);
                 if (res.ok) {
                     const data = await res.json();
                     if (data.success && Array.isArray(data.messages) && data.messages.length > lastMsgCount) {
@@ -4184,7 +4296,7 @@ class AppController {
                 try {
                     const offer = await this._rtcPeerConnection.createOffer();
                     await this._rtcPeerConnection.setLocalDescription(offer);
-                    await fetch('/api/signaling/send', {
+                    await apiFetch('/api/signaling/send', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
@@ -4226,7 +4338,7 @@ class AppController {
                     offscreenCtx.drawImage(hiddenVideo, 0, 0, targetW, targetH);
                     const b64 = offscreenCanvas.toDataURL('image/jpeg', 0.65);
 
-                    await fetch('/api/relay/push_frame', {
+                    await apiFetch('/api/relay/push_frame', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
@@ -4259,7 +4371,7 @@ class AppController {
         try {
             const controller = new AbortController();
             const timeoutId = setTimeout(() => controller.abort(), 900);
-            const res = await fetch(`http://127.0.0.1:${port}/api/version`, {
+            const res = await apiFetch(`http://127.0.0.1:${port}/api/version`, {
                 signal: controller.signal
             }).catch(() => null);
             clearTimeout(timeoutId);
@@ -4278,7 +4390,7 @@ class AppController {
         try {
             const controller = new AbortController();
             const timeoutId = setTimeout(() => controller.abort(), 800);
-            const res = await fetch(`http://127.0.0.1:${port}/ping`, {
+            const res = await apiFetch(`http://127.0.0.1:${port}/ping`, {
                 signal: controller.signal
             }).catch(() => null);
             clearTimeout(timeoutId);
@@ -4332,7 +4444,7 @@ class AppController {
                     ribbonAgentBtn.style.background = 'rgba(16,185,129,0.12)';
                     ribbonAgentText.textContent = `Native Active (v${status.version})`;
                     ribbonAgentBtn.onclick = async () => {
-                        await fetch('/api/system/launch-native', { method: 'POST' });
+                        await apiFetch('/api/system/launch-native', { method: 'POST' });
                     };
                 }
                 const card = document.getElementById('portal-desk1-control-card');
@@ -4391,7 +4503,7 @@ class AppController {
                 runBtn.disabled = true;
                 runBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Checking & Running...';
                 try {
-                    const res = await fetch('/api/system/launch-native', { method: 'POST' });
+                    const res = await apiFetch('/api/system/launch-native', { method: 'POST' });
                     const data = await res.json().catch(() => ({}));
                     if (data && data.success) {
                         if (statusBox) {
@@ -4489,7 +4601,7 @@ class AppController {
         try {
             const controller = new AbortController();
             const timeoutId = setTimeout(() => controller.abort(), 1000);
-            const res = await fetch(`http://127.0.0.1:${compPort}/api/relay/ping`, {
+            const res = await apiFetch(`http://127.0.0.1:${compPort}/api/relay/ping`, {
                 method: 'GET',
                 mode: 'cors',
                 signal: controller.signal
@@ -4509,7 +4621,7 @@ class AppController {
             try {
                 const controller = new AbortController();
                 const timeoutId = setTimeout(() => controller.abort(), 1200);
-                const res = await fetch(`/api/signaling/lookup/${encodeURIComponent(targetDeskId)}`, {
+                const res = await apiFetch(`/api/signaling/lookup/${encodeURIComponent(targetDeskId)}`, {
                     signal: controller.signal
                 });
                 clearTimeout(timeoutId);
@@ -4609,7 +4721,7 @@ class AppController {
             showStatus('rgba(16, 185, 129, 0.12)', '1px solid #10b981', `<i class="fa-solid fa-spinner fa-spin text-emerald"></i> Searching Downloads / Project folder for jDroid-X-Desk.exe...`);
 
             try {
-                const res = await fetch('/api/system/launch-native', { method: 'POST' });
+                const res = await apiFetch('/api/system/launch-native', { method: 'POST' });
                 const data = await res.json();
                 if (data && data.success) {
                     showStatus('rgba(16, 185, 129, 0.15)', '1px solid #10b981', `
@@ -4925,6 +5037,9 @@ class AppController {
 
     renderAntiRecursionShield(canvas, targetId) {
         if (!canvas) return;
+        const keyframeOverlay = document.getElementById('connecting-keyframe-overlay');
+        if (keyframeOverlay) keyframeOverlay.classList.add('hidden');
+
         canvas.style.display = 'block';
         canvas.width = 1280;
         canvas.height = 720;
@@ -5007,11 +5122,27 @@ class AppController {
             const rect = element.getBoundingClientRect();
             const w = element.videoWidth || element.width || 1280;
             const h = element.videoHeight || element.height || 720;
-            const scaleX = w / (rect.width || 1);
-            const scaleY = h / (rect.height || 1);
-            const x = Math.max(0, Math.min(w, Math.round((e.clientX - rect.left) * scaleX)));
-            const y = Math.max(0, Math.min(h, Math.round((e.clientY - rect.top) * scaleY)));
-            return { x, y };
+            let contentLeft = rect.left;
+            let contentTop = rect.top;
+            let contentW = rect.width || 1;
+            let contentH = rect.height || 1;
+            const objFit = (typeof getComputedStyle === 'function') ? getComputedStyle(element).objectFit : 'contain';
+            if (objFit === 'contain' && w > 0 && h > 0) {
+                const videoRatio = w / h;
+                const boxRatio = contentW / contentH;
+                if (boxRatio > videoRatio) {
+                    const renderedW = contentH * videoRatio;
+                    contentLeft += (contentW - renderedW) / 2;
+                    contentW = renderedW;
+                } else if (boxRatio < videoRatio) {
+                    const renderedH = contentW / videoRatio;
+                    contentTop += (contentH - renderedH) / 2;
+                    contentH = renderedH;
+                }
+            }
+            const nx = Math.max(0, Math.min(1, (e.clientX - contentLeft) / (contentW || 1)));
+            const ny = Math.max(0, Math.min(1, (e.clientY - contentTop) / (contentH || 1)));
+            return { x: Math.round(nx * w), y: Math.round(ny * h), nx, ny };
         };
 
         element.addEventListener('mousemove', (e) => {
@@ -5074,6 +5205,22 @@ class AppController {
             this.sendRemoteInputEvent({ type: 'key', action: 'up', keyCode: e.keyCode, key: e.key });
         });
 
+        // Anti-Stuck Key Guard (INP-05): Release all modifier keys when focus is lost
+        const handleFocusLoss = () => {
+            if (!this._streamActive || !this._streamTargetId) return;
+            const modifiers = [
+                { keyCode: 16, key: 'Shift' },
+                { keyCode: 17, key: 'Control' },
+                { keyCode: 18, key: 'Alt' },
+                { keyCode: 91, key: 'Meta' }
+            ];
+            modifiers.forEach(mod => {
+                this.sendRemoteInputEvent({ type: 'key', action: 'up', keyCode: mod.keyCode, key: mod.key });
+            });
+        };
+        element.addEventListener('blur', handleFocusLoss);
+        window.addEventListener('blur', handleFocusLoss);
+
         // Also bind video element if exists and not bound
         const videoEl = document.getElementById('live-screen-video');
         if (videoEl && videoEl !== element && !videoEl._inputsBound) {
@@ -5081,8 +5228,38 @@ class AppController {
         }
     }
 
+    bindControlDockEvents() {
+        if (this._controlDockBound) return;
+        this._controlDockBound = true;
+        this._controlEnabled = true;
+        this._viewportFitMode = 'contain';
+
+        document.getElementById('dock-btn-collapse')?.addEventListener('click', () => {
+            this.viewportView?.toggleDockCollapsed();
+        });
+        document.getElementById('dock-btn-control-toggle')?.addEventListener('click', () => {
+            this._controlEnabled = !this._controlEnabled;
+            this._currentLifecycleState = this._controlEnabled ? 'CONNECTED_CONTROL_ENABLED' : 'VIEW_ONLY_MODE';
+            this.viewportView?.setControlState(this._controlEnabled, true);
+            this.view?.showToast('info', this._controlEnabled ? 'Remote Control Active' : 'View-Only Mode', this._controlEnabled ? 'Mouse and keyboard control enabled.' : 'Remote input paused (View-Only).');
+        });
+        document.getElementById('dock-btn-fit-toggle')?.addEventListener('click', () => {
+            this._viewportFitMode = this._viewportFitMode === 'contain' ? 'actual' : 'contain';
+            this.viewportView?.setFitMode(this._viewportFitMode);
+        });
+        document.getElementById('dock-btn-clipboard')?.addEventListener('click', () => {
+            document.getElementById('ribbon-btn-clipboard')?.click();
+        });
+        document.getElementById('dock-btn-monitor')?.addEventListener('click', () => {
+            document.getElementById('ribbon-btn-monitors')?.click();
+        });
+        document.getElementById('dock-btn-cad')?.addEventListener('click', () => {
+            document.getElementById('ribbon-btn-sas')?.click();
+        });
+    }
+
     async sendRemoteInputEvent(evDetails) {
-        if (!this._streamTargetId) return;
+        if (!this._streamTargetId || this._controlEnabled === false) return;
         // Desk-Mandetor Rules Rule 4, 5, 6 & Testing core design principle Section 9:
         // Gate remote input strictly behind CONNECTED_CONTROL_ENABLED lifecycle state.
         if (this._currentLifecycleState && this._currentLifecycleState !== 'CONNECTED_CONTROL_ENABLED') {
@@ -5104,7 +5281,7 @@ class AppController {
 
         // Fallback: Wire-speed HTTP Relay Push Input
         try {
-            fetch('/api/relay/push_input', {
+            apiFetch('/api/relay/push_input', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -5149,6 +5326,14 @@ class AppController {
             this.switchView('system-settings');
             this.activateAnydeskTab('ad-tab-copyright');
             return;
+        }
+
+        // Active-View Resource Optimization Guard: Cleanup running intervals on leave
+        if (this.currentView && this.currentView !== viewId) {
+            if (this.currentView === 'system-monitor' && this.monInterval) {
+                clearInterval(this.monInterval);
+                this.monInterval = null;
+            }
         }
 
         this.currentView = viewId;
@@ -5208,13 +5393,13 @@ class AppController {
     performLogout() {
         if (window.firebase) {
             window.firebase.auth().signOut().then(() => {
-                localStorage.removeItem('jdx_fallback_device_id');
+                appStorage.remove('jdx_fallback_device_id');
                 window.location.reload();
             }).catch(e => {
                 this.view.showToast('error', 'Logout Error', e.message);
             });
         } else {
-            localStorage.removeItem('jdx_fallback_device_id');
+            appStorage.remove('jdx_fallback_device_id');
             window.location.reload();
         }
     }
@@ -5344,12 +5529,111 @@ class AppController {
             this.hydrateSettingsStudio();
         } else if (viewId === 'server-admin') {
             if (window.serverAdminController) window.serverAdminController.render();
+        } else if (viewId === 'privacy-controls') {
+            this.renderPrivacyControls();
+        }
+    }
+
+    async renderPrivacyControls() {
+        const otpEl = document.getElementById('privacy-current-otp');
+        const tsEl = document.getElementById('privacy-otp-timestamp');
+        const regenBtn = document.getElementById('btn-regenerate-pass');
+        const copyBtn = document.getElementById('btn-copy-otp');
+        const curtainBtn = document.getElementById('btn-toggle-curtain');
+        const curtainStatusEl = document.getElementById('privacy-curtain-status');
+
+        try {
+            const res = await apiFetch('/api/security/current-otp');
+            const data = await res.json();
+            if (data.success && otpEl) {
+                otpEl.textContent = data.otp || 'JDX-SEC8821';
+            }
+        } catch (_) {}
+
+        try {
+            const resC = await apiFetch('/api/privacy/curtain/status');
+            const dataC = await resC.json();
+            if (dataC.success && curtainStatusEl) {
+                curtainStatusEl.textContent = dataC.curtainEnabled ? 'Curtain Active (Blackout ON)' : 'Curtain Inactive';
+                if (curtainBtn) {
+                    if (dataC.curtainEnabled) {
+                        curtainBtn.classList.add('btn-primary');
+                        curtainBtn.classList.remove('btn-secondary');
+                    } else {
+                        curtainBtn.classList.remove('btn-primary');
+                        curtainBtn.classList.add('btn-secondary');
+                    }
+                }
+            }
+        } catch (_) {}
+
+        if (regenBtn && !regenBtn._bound) {
+            regenBtn._bound = true;
+            regenBtn.onclick = async () => {
+                regenBtn.disabled = true;
+                regenBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Rotating...';
+                try {
+                    const res = await apiFetch('/api/security/rotate-otp', { method: 'POST' });
+                    const json = await res.json();
+                    if (json.success) {
+                        if (otpEl) otpEl.textContent = json.otp;
+                        if (tsEl) tsEl.textContent = `Generated: ${new Date().toLocaleTimeString()}`;
+                        this.view.showToast('success', 'Security Passcode Rotated', `New single-session OTP: ${json.otp}`);
+                    }
+                } catch (e) {
+                    this.view.showToast('error', 'Rotation Failed', e.message);
+                } finally {
+                    regenBtn.disabled = false;
+                    regenBtn.innerHTML = '<i class="fa-solid fa-arrows-rotate"></i> Rotate New Passcode';
+                }
+            };
+        }
+
+        if (copyBtn && !copyBtn._bound) {
+            copyBtn._bound = true;
+            copyBtn.onclick = () => {
+                const otp = otpEl ? otpEl.textContent.trim() : '';
+                if (otp) {
+                    navigator.clipboard.writeText(otp);
+                    this.view.showToast('success', 'Passcode Copied', 'Passcode copied to clipboard.');
+                }
+            };
+        }
+
+        if (curtainBtn && !curtainBtn._bound) {
+            curtainBtn._bound = true;
+            curtainBtn.onclick = async () => {
+                const isCurrentlyActive = curtainStatusEl && curtainStatusEl.textContent.includes('Active');
+                const targetState = !isCurrentlyActive;
+                try {
+                    const res = await apiFetch('/api/privacy/curtain/toggle', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ enabled: targetState })
+                    });
+                    const json = await res.json();
+                    if (json.success && curtainStatusEl) {
+                        curtainStatusEl.textContent = json.curtainEnabled ? 'Curtain Active (Blackout ON)' : 'Curtain Inactive';
+                        if (json.curtainEnabled) {
+                            curtainBtn.classList.add('btn-primary');
+                            curtainBtn.classList.remove('btn-secondary');
+                            this.view.showToast('success', 'Privacy Curtain Engaged', 'Host monitor blackout activated.');
+                        } else {
+                            curtainBtn.classList.remove('btn-primary');
+                            curtainBtn.classList.add('btn-secondary');
+                            this.view.showToast('info', 'Privacy Curtain Disengaged', 'Host monitor blackout deactivated.');
+                        }
+                    }
+                } catch (e) {
+                    this.view.showToast('error', 'Curtain Error', e.message);
+                }
+            };
         }
     }
 
     async renderDeviceHealth() {
         try {
-            const res = await fetch('/api/system-telemetry');
+            const res = await apiFetch('/api/system-telemetry');
             const json = await res.json();
             if (!json.success || !json.data) return;
             const t = json.data;
@@ -5411,9 +5695,9 @@ class AppController {
             consoleIdInput.value = this.systemModel.deviceId || 'JDX-PRIMARY-0000';
         }
 
-        const savedName = localStorage.getItem('jdx_operator_name');
-        const savedOrg = localStorage.getItem('jdx_operator_org');
-        const savedRole = localStorage.getItem('jdx_operator_role');
+        const savedName = appStorage.get('jdx_operator_name');
+        const savedOrg = appStorage.get('jdx_operator_org');
+        const savedRole = appStorage.get('jdx_operator_role');
         if (savedName && operatorNameInput) operatorNameInput.value = savedName;
         if (savedOrg && operatorOrgInput) operatorOrgInput.value = savedOrg;
         if (savedRole && operatorRoleSelect) operatorRoleSelect.value = savedRole;
@@ -5425,9 +5709,9 @@ class AppController {
                 const org = operatorOrgInput ? operatorOrgInput.value.trim() : 'Global Systems';
                 const role = operatorRoleSelect ? operatorRoleSelect.value : 'Senior Systems Architect';
 
-                localStorage.setItem('jdx_operator_name', name);
-                localStorage.setItem('jdx_operator_org', org);
-                localStorage.setItem('jdx_operator_role', role);
+                appStorage.set('jdx_operator_name', name);
+                appStorage.set('jdx_operator_org', org);
+                appStorage.set('jdx_operator_role', role);
 
                 await this.settingsModel.saveToAPI({
                     profile: { operatorName: name, organization: org, role: role, consoleId: this.systemModel.deviceId }
@@ -5444,9 +5728,9 @@ class AppController {
         if (!display) return;
 
         try {
-            const telemRes = await fetch('/api/system-telemetry');
+            const telemRes = await apiFetch('/api/system-telemetry');
             const telemData = await telemRes.json();
-            const devRes = await fetch('/api/devices');
+            const devRes = await apiFetch('/api/devices');
             const devData = await devRes.json();
 
             const devices = (devData.success && Array.isArray(devData.data)) ? devData.data : [];
@@ -5510,7 +5794,7 @@ class AppController {
                     if (resultEl) resultEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Measuring RTT latency across mesh...';
                     const start = performance.now();
                     try {
-                        await fetch('/api/hardware-id');
+                        await apiFetch('/api/hardware-id');
                         const rtt = Math.round(performance.now() - start);
                         if (resultEl) resultEl.innerHTML = `<i class="fa-solid fa-check text-emerald"></i> Round-Trip Latency: ${rtt}ms | Direct Channel Verified`;
                         this.view.showToast('success', 'Mesh Ping Complete', `Live latency: ${rtt}ms across local loop.`);
@@ -5529,7 +5813,7 @@ class AppController {
         if (!tbody) return;
 
         try {
-            const res = await fetch('/api/sessions');
+            const res = await apiFetch('/api/sessions');
             const data = await res.json();
             let sessions = (data.success && Array.isArray(data.data)) ? data.data : [];
 
@@ -5551,8 +5835,11 @@ class AppController {
                 return;
             }
 
+            const step = (this.settingsModel) ? this.settingsModel.getHistoryBatchLimit() : 10;
+            if (!this.historyBatchLimit) this.historyBatchLimit = step;
+            const visibleSessions = sessions.slice(0, this.historyBatchLimit);
             const frag = document.createDocumentFragment();
-            sessions.forEach(s => {
+            visibleSessions.forEach(s => {
                 const tr = document.createElement('tr');
                 tr.style.cssText = 'border-bottom: 1px solid var(--border-color);';
 
@@ -5639,6 +5926,26 @@ class AppController {
             });
             tbody.appendChild(frag);
 
+            if (sessions.length > visibleSessions.length) {
+                const loadMoreTr = document.createElement('tr');
+                loadMoreTr.innerHTML = `
+                    <td colspan="6" style="text-align: center; padding: 0.75rem;">
+                        <button class="btn btn-secondary btn-sm" id="btn-load-more-sessions" style="width: 100%; max-width: 320px;">
+                            <i class="fa-solid fa-angles-down"></i> Load More Sessions (Showing ${visibleSessions.length} of ${sessions.length})
+                        </button>
+                    </td>
+                `;
+                const loadBtn = loadMoreTr.querySelector('#btn-load-more-sessions');
+                if (loadBtn) {
+                    loadBtn.onclick = () => {
+                        const step = (this.settingsModel) ? this.settingsModel.getHistoryBatchLimit() : 10;
+                        this.historyBatchLimit = (this.historyBatchLimit || step) + step;
+                        this.renderSessionHistory(searchQuery);
+                    };
+                }
+                tbody.appendChild(loadMoreTr);
+            }
+
             const filterInput = document.getElementById('history-search-input');
             if (filterInput && !filterInput._historyBound) {
                 filterInput._historyBound = true;
@@ -5663,6 +5970,16 @@ class AppController {
             setVal('ad-set-theme', s.theme || 'light');
             setVal('ad-set-lang', s.language || 'autoselect');
 
+            if (s.fleet) {
+                setVal('ad-set-fleet-batch-limit', s.fleet.batchLimit || 8);
+            }
+            if (s.history) {
+                setVal('ad-set-history-batch-limit', s.history.batchLimit || 10);
+            }
+            if (s.security) {
+                setVal('ad-set-otp-prefix', s.security.otpPrefix || 'JDX-');
+            }
+
             if (s.general) {
                 setCheck('ad-set-hide-taskbar', s.general.hideLocalTaskbar);
                 setCheck('ad-set-req-comment', s.general.requestComment);
@@ -5684,14 +6001,47 @@ class AppController {
                 setVal('ad-conn-relay-port', s.connection.relayPort || s.general?.nativeCompanionPort || 8088);
                 setVal('ad-conn-release-ver', s.connection.targetReleaseVersion || s.general?.targetReleaseVersion || '2.5.0');
                 setVal('ad-conn-github-url', s.connection.githubDownloadUrl || s.general?.githubDownloadUrl || 'https://github.com/jDroid-X/jDroid-X-Desk/raw/main/jDroid-X-Desk.exe');
+                if (s.connection.stunServers) {
+                    const stunVal = Array.isArray(s.connection.stunServers) ? s.connection.stunServers.join(', ') : s.connection.stunServers;
+                    setVal('ad-conn-stun-servers', stunVal);
+                }
                 setVal('ad-proxy-type', s.connection.proxyType || 'HTTP(S)');
                 setVal('ad-proxy-addr', s.connection.proxyAddress || '');
                 setVal('ad-proxy-port', s.connection.proxyPort || '');
                 setVal('custom-domain-url', s.connection.customDomain || s.connection.relayServer || 'https://desk.jdroid-x.com');
                 setVal('colab-relay-url', s.connection.colabRelayUrl || '');
+                setVal('ad-relay-server-url', s.connection.relayServer || s.connection.colabRelayUrl || '');
                 setCheck('ad-colab-relay-enabled', s.connection.colabRelayEnabled !== false);
                 setCheck('ad-conn-lan-discovery', s.connection.lanDiscovery !== false);
                 setVal('ad-conn-discovery-port', s.connection.discoveryPort || 8089);
+            }
+
+            if (s.access) {
+                setCheck('ad-access-2fa', s.access.enable2FA);
+                setCheck('ad-access-2fa-saved', s.access.enable2FASaved !== false);
+                setCheck('ad-access-2fa-short', s.access.enable2FAShort !== false);
+                setCheck('ad-disc-local', s.access.localDiscovery !== false);
+                setCheck('ad-disc-exclude', s.access.excludeFromDiscovery);
+            }
+
+            if (s.permissions) {
+                setCheck('ad-perm-print', s.permissions.globalPrint !== false);
+                setCheck('ad-perm-sync-clip', s.permissions.globalSyncClipboard !== false);
+                setCheck('ad-perm-sync-files', s.permissions.globalSyncClipboardFiles !== false);
+                setCheck('ad-perm-lock-end', s.permissions.globalLockOnEnd);
+            }
+
+            if (s.display) {
+                setCheck('ad-disp-fullscreen-start', s.display.fullscreenStart);
+                setCheck('ad-disp-16bit', s.display.renderer16bit);
+            }
+
+            if (s.audio) {
+                setCheck('ad-audio-exclusive', s.audio.exclusive);
+            }
+
+            if (s.printer) {
+                setCheck('ad-print-auto', s.printer.autoPrint);
             }
 
             if (s.wakeOnLan && Array.isArray(s.wakeOnLan.authorizedClients)) {
@@ -5722,6 +6072,15 @@ class AppController {
                         aclContainer.appendChild(item);
                     });
                 }
+            }
+
+            if (s.cloud && s.cloud.firebase) {
+                const fb = s.cloud.firebase;
+                setVal('settings-fb-api', fb.apiKey || s.firebaseApiKey);
+                setVal('settings-fb-app', fb.appId || s.firebaseAppId);
+                setVal('settings-fb-project', fb.projectId || s.firebaseProjectId);
+                setVal('settings-fb-db-url', fb.dbUrl || s.firebaseDbUrl);
+                setVal('settings-fb-sender', fb.messagingSenderId || s.firebaseMessagingSenderId);
             }
 
             if (s.recording) {
@@ -5769,7 +6128,7 @@ class AppController {
                 const targetId = this.systemModel.activeSession || 'DEFAULT';
                 const monIdx = parseInt(monitorSelect.value, 10) || 0;
                 try {
-                    const res = await fetch('/api/relay/monitors/switch', {
+                    const res = await apiFetch('/api/relay/monitors/switch', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ targetId, monitorIndex: monIdx })
@@ -5798,7 +6157,7 @@ class AppController {
                         try { localText = await navigator.clipboard.readText(); } catch (_) {}
                     }
                     if (localText && localText.trim()) {
-                        const res = await fetch('/api/relay/clipboard', {
+                        const res = await apiFetch('/api/relay/clipboard', {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({ targetId, text: localText.trim(), source: 'PRIMARY_DESK' })
@@ -5811,7 +6170,7 @@ class AppController {
                             this.traceModel.addLog('CLIPBOARD', 'SYNC_OUT', `Pushed ${localText.length} chars to Desk ${targetId}`);
                         }
                     } else {
-                        const pullRes = await fetch(`/api/relay/clipboard?targetId=${encodeURIComponent(targetId)}`);
+                        const pullRes = await apiFetch(`/api/relay/clipboard?targetId=${encodeURIComponent(targetId)}`);
                         if (pullRes.status === 200) {
                             const pullData = await pullRes.json();
                             if (pullData && pullData.data && pullData.data.text) {
@@ -5840,7 +6199,7 @@ class AppController {
                     ? '<i class="fa-solid fa-volume-high"></i> Remote Audio'
                     : '<i class="fa-solid fa-volume-xmark"></i> Audio Muted';
                 try {
-                    await fetch('/api/relay/audio/toggle', {
+                    await apiFetch('/api/relay/audio/toggle', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ targetId, enabled: this._audioActive })
@@ -5894,14 +6253,14 @@ class AppController {
                 const url = urlInput ? urlInput.value.trim() : 'https://desk.jdroid-x.com';
                 this.view.showToast('info', 'Pinging Cloud Relay', `Contacting Cloud Relay at ${url}...`);
                 try {
-                    const res = await fetch(`${url}/status`, { mode: 'cors' });
+                    const res = await apiFetch(`${url}/status`, { mode: 'cors' });
                     const data = await res.json();
                     if (data.status === 'ONLINE' || data.success) {
                         const activeUrl = data.public_url || data.relay_server || url;
                         this.view.showToast('success', 'Relay Connected', `Cloud Relay (${activeUrl}) is ACTIVE & READY.`);
                         this.traceModel.addLog('INFO', 'CLOUD_RELAY', `Connected to Cloud Relay at ${activeUrl}`);
                         try {
-                            await fetch('/api/settings', {
+                            await apiFetch('/api/settings', {
                                 method: 'PUT',
                                 headers: { 'Content-Type': 'application/json' },
                                 body: JSON.stringify({ connection: { relayServer: activeUrl, colabRelayUrl: activeUrl } })
@@ -5926,7 +6285,7 @@ class AppController {
                 if (relayInput) relayInput.value = 'https://desk.jdroid-x.com';
                 this.view.showToast('success', 'Domain Selected', 'Active domain set to https://desk.jdroid-x.com');
                 try {
-                    await fetch('/api/settings', {
+                    await apiFetch('/api/settings', {
                         method: 'PUT',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ connection: { customDomain: 'https://desk.jdroid-x.com', colabRelayUrl: 'https://desk.jdroid-x.com' } })
@@ -6004,7 +6363,7 @@ class AppController {
         const startupBtn = document.getElementById('btn-verify-startup-status');
         if (startupBtn) {
             startupBtn.onclick = () => {
-                fetch('/api/startup', {
+                apiFetch('/api/startup', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ enable: true })
@@ -6038,6 +6397,79 @@ class AppController {
                 if (modal) modal.classList.add('active');
             };
         }
+
+        // Automated Self-Healing Trigger
+        const btnSelfHeal = document.getElementById('btn-self-heal');
+        if (btnSelfHeal) {
+            btnSelfHeal.onclick = async () => {
+                btnSelfHeal.disabled = true;
+                const origHtml = btnSelfHeal.innerHTML;
+                btnSelfHeal.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Healing...';
+                try {
+                    const res = await apiFetch('/api/system/heal', { method: 'POST' });
+                    const data = await res.json();
+                    if (data.success) {
+                        this.view.showToast('success', 'Self-Healing Executed', 'Services, relays, and network bindings healed.');
+                        const banner = document.getElementById('integration-warning-banner');
+                        if (banner) banner.style.display = 'none';
+                    } else {
+                        this.view.showToast('error', 'Healing Error', data.error || 'Failed to heal.');
+                    }
+                } catch (err) {
+                    this.view.showToast('error', 'Network Error', err.message);
+                } finally {
+                    btnSelfHeal.disabled = false;
+                    btnSelfHeal.innerHTML = origHtml;
+                }
+            };
+        }
+
+        // Integration Alert Dismissal
+        const btnDismissAlert = document.getElementById('btn-dismiss-integration-alert');
+        if (btnDismissAlert) {
+            btnDismissAlert.onclick = () => {
+                const banner = document.getElementById('integration-warning-banner');
+                if (banner) banner.style.display = 'none';
+            };
+        }
+
+        // Connect Portal View Switcher
+        const btnReturnPortal = document.getElementById('btn-return-portal');
+        if (btnReturnPortal) {
+            btnReturnPortal.onclick = () => {
+                this.switchView('remote-console');
+                const targetInput = document.getElementById('target-id-input');
+                if (targetInput) { targetInput.focus(); targetInput.select(); }
+                this.view.showToast('info', 'Connect Portal', 'Quick Connection mode active.');
+            };
+        }
+
+        // New Connection Tab Trigger
+        const btnAddTab = document.getElementById('btn-tab-add-connection');
+        if (btnAddTab) {
+            btnAddTab.onclick = () => {
+                this.switchView('remote-console');
+                const targetInput = document.getElementById('target-id-input');
+                if (targetInput) {
+                    targetInput.value = '';
+                    targetInput.focus();
+                }
+                this.view.showToast('info', 'New Session Tab', 'Ready to connect to a new remote workstation.');
+            };
+        }
+
+        // Gateway Route Opener
+        const btnLaunchGateway = document.getElementById('btn-launch-gateway-route');
+        if (btnLaunchGateway) {
+            btnLaunchGateway.onclick = (e) => {
+                // If clicked, smoothly ensure route navigation
+                if (window.location.pathname.includes('/jdroid-x-desk/index.html')) {
+                    e.preventDefault();
+                    this.switchView('remote-console');
+                    this.view.showToast('info', 'Unified Gateway', 'Remote Console active on Port 8080/7700.');
+                }
+            };
+        }
     }
 
     _startAudioPlayback(targetId) {
@@ -6057,7 +6489,7 @@ class AppController {
                     return;
                 }
                 try {
-                    const res = await fetch(`/api/relay/audio/chunk?targetId=${encodeURIComponent(targetId)}`, {
+                    const res = await apiFetch(`/api/relay/audio/chunk?targetId=${encodeURIComponent(targetId)}`, {
                         headers: { 'Accept': 'audio/wav' },
                         cache: 'no-cache'
                     });
@@ -6095,7 +6527,7 @@ document.addEventListener('DOMContentLoaded', () => {
         exitBtn.addEventListener('click', (e) => {
             e.preventDefault();
             if (confirm('Are you sure you want to stop the background server and exit jDroid-X-Desk?')) {
-                fetch('/api/shutdown', { method: 'POST' }).then(() => {
+                apiFetch('/api/shutdown', { method: 'POST' }).then(() => {
                     alert('jDroid-X-Desk background server shut down successfully.');
                     window.close();
                 }).catch(() => {
@@ -6156,7 +6588,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const settingsStartupCheckbox = document.getElementById('settings-startup-checkbox');
     if (settingsStartupCheckbox) {
         settingsStartupCheckbox.addEventListener('change', (e) => {
-            fetch('/api/startup', {
+            apiFetch('/api/startup', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ enable: e.target.checked })
@@ -6178,16 +6610,16 @@ document.addEventListener('DOMContentLoaded', () => {
     
     if (popupModal) {
         // Check if user requested not to show this popup
-        if (localStorage.getItem('hideLaunchPopup') !== 'true') {
+        if (appStorage.get('hideLaunchPopup') !== 'true') {
             popupModal.classList.add('active');
         }
         
         const closePopup = () => {
             popupModal.classList.remove('active');
             if (hidePopupCheckbox.checked) {
-                localStorage.setItem('hideLaunchPopup', 'true');
+                appStorage.set('hideLaunchPopup', 'true');
             } else {
-                localStorage.removeItem('hideLaunchPopup');
+                appStorage.remove('hideLaunchPopup');
             }
         };
         
@@ -6198,7 +6630,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (startupCheckbox) {
             startupCheckbox.addEventListener('change', (e) => {
                 if (settingsStartupCheckbox) settingsStartupCheckbox.checked = e.target.checked;
-                fetch('/api/startup', {
+                apiFetch('/api/startup', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ enable: e.target.checked })
@@ -6252,13 +6684,13 @@ class ValidationUtil {
 class SafeZoneModel {
     async fetchAll() {
         try {
-            const res = await fetch('/api/safe-zones');
+            const res = await apiFetch('/api/safe-zones');
             const data = await res.json();
             return data.data;
         } catch(e) { return []; }
     }
     async add(ip, name) {
-        const res = await fetch('/api/safe-zones', {
+        const res = await apiFetch('/api/safe-zones', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ ip, name })
@@ -6266,20 +6698,20 @@ class SafeZoneModel {
         return res.json();
     }
     async remove(id) {
-        return fetch(`/api/safe-zones/${id}`, { method: 'DELETE' });
+        return apiFetch(`/api/safe-zones/${id}`, { method: 'DELETE' });
     }
 }
 
 class GroupModel {
     async fetchAll() {
         try {
-            const res = await fetch('/api/groups');
+            const res = await apiFetch('/api/groups');
             const data = await res.json();
             return data.data;
         } catch(e) { return []; }
     }
     async add(name, description) {
-        const res = await fetch('/api/groups', {
+        const res = await apiFetch('/api/groups', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ name, description })
@@ -6287,7 +6719,7 @@ class GroupModel {
         return res.json();
     }
     async remove(id) {
-        return fetch(`/api/groups/${id}`, { method: 'DELETE' });
+        return apiFetch(`/api/groups/${id}`, { method: 'DELETE' });
     }
 }
 
@@ -6441,7 +6873,7 @@ class SafeZoneController {
             const ip   = document.getElementById('sz-ip').value;
             if (!ValidationUtil.isNotEmpty(name)) { window.appController.view.showToast('error', 'Validation Failed', 'Zone name cannot be empty.'); return false; }
             if (!ValidationUtil.isValidIP(ip))    { window.appController.view.showToast('error', 'Validation Failed', 'Please enter a valid IPv4 address or CIDR subnet.'); return false; }
-            fetch(`/api/safe-zones/${zone.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ip, name }) })
+            apiFetch(`/api/safe-zones/${zone.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ip, name }) })
                 .then(r => r.json()).then(() => { window.appController.view.showToast('success', 'Safe Zone Updated', `${name} updated successfully.`); this.renderList(); });
             return true;
         });
@@ -6548,7 +6980,7 @@ class GroupController {
             const name = document.getElementById('grp-name').value;
             const desc = document.getElementById('grp-desc').value;
             if (!ValidationUtil.isNotEmpty(name)) { window.appController.view.showToast('error', 'Validation Failed', 'Group name cannot be empty.'); return false; }
-            fetch(`/api/groups/${group.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, description: desc }) })
+            apiFetch(`/api/groups/${group.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, description: desc }) })
                 .then(r => r.json()).then(() => {
                     window.appController.view.showToast('success', 'Group Updated', `Group ${name} updated successfully.`);
                     this.renderList();
@@ -6586,13 +7018,13 @@ class GroupController {
 class GuardiansModel {
     async fetchAll() {
         try {
-            const res = await fetch('/api/guardians');
+            const res = await apiFetch('/api/guardians');
             const data = await res.json();
             return data.data || [];
         } catch (e) { return []; }
     }
     async add(g) {
-        const res = await fetch('/api/guardians', {
+        const res = await apiFetch('/api/guardians', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(g)
@@ -6600,7 +7032,7 @@ class GuardiansModel {
         return res.json();
     }
     async update(id, g) {
-        const res = await fetch(`/api/guardians/${id}`, {
+        const res = await apiFetch(`/api/guardians/${id}`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(g)
@@ -6608,7 +7040,7 @@ class GuardiansModel {
         return res.json();
     }
     async remove(id) {
-        return fetch(`/api/guardians/${id}`, { method: 'DELETE' });
+        return apiFetch(`/api/guardians/${id}`, { method: 'DELETE' });
     }
 }
 
@@ -6764,13 +7196,13 @@ class GuardiansController {
 class RemoteContactsModel {
     async fetchAll() {
         try {
-            const res = await fetch('/api/contacts');
+            const res = await apiFetch('/api/contacts');
             const data = await res.json();
             return data.data || [];
         } catch (e) { return []; }
     }
     async add(c) {
-        const res = await fetch('/api/contacts', {
+        const res = await apiFetch('/api/contacts', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(c)
@@ -6778,7 +7210,7 @@ class RemoteContactsModel {
         return res.json();
     }
     async update(id, c) {
-        const res = await fetch(`/api/contacts/${id}`, {
+        const res = await apiFetch(`/api/contacts/${id}`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(c)
@@ -6786,7 +7218,7 @@ class RemoteContactsModel {
         return res.json();
     }
     async remove(id) {
-        return fetch(`/api/contacts/${id}`, { method: 'DELETE' });
+        return apiFetch(`/api/contacts/${id}`, { method: 'DELETE' });
     }
 }
 
@@ -6931,14 +7363,14 @@ class RemoteContactsController {
 class NotificationsModel {
     async fetchAll() {
         try {
-            const res = await fetch('/api/notifications');
+            const res = await apiFetch('/api/notifications');
             const data = await res.json();
             return data.data || [];
         } catch (e) { return []; }
     }
     async add(n) {
         try {
-            const res = await fetch('/api/notifications', {
+            const res = await apiFetch('/api/notifications', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(n)
@@ -6947,11 +7379,11 @@ class NotificationsModel {
         } catch (e) { return { success: false, error: e.message }; }
     }
     async markRead(id) {
-        return fetch(`/api/notifications/${id}/read`, { method: 'PUT' });
+        return apiFetch(`/api/notifications/${id}/read`, { method: 'PUT' });
     }
     async markAllRead() {
         try {
-            const res = await fetch('/api/notifications/read-all', { method: 'PUT' });
+            const res = await apiFetch('/api/notifications/read-all', { method: 'PUT' });
             return await res.json();
         } catch (e) {
             const list = await this.fetchAll();
@@ -6962,7 +7394,7 @@ class NotificationsModel {
         }
     }
     async remove(id) {
-        return fetch(`/api/notifications/${id}`, { method: 'DELETE' });
+        return apiFetch(`/api/notifications/${id}`, { method: 'DELETE' });
     }
 }
 
@@ -7035,7 +7467,7 @@ class NotificationsController {
 class DeviceModel {
     async fetchAll() {
         try {
-            const r = await fetch('/api/devices');
+            const r = await apiFetch('/api/devices');
             if (!r.ok) throw new Error(`HTTP error! status: ${r.status}`);
             const text = await r.text();
             try {
@@ -7048,15 +7480,15 @@ class DeviceModel {
         } catch(e) { console.error(e); return []; }
     }
     async add(d) {
-        const r = await fetch('/api/devices', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) });
+        const r = await apiFetch('/api/devices', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) });
         return await r.json();
     }
     async update(id, d) {
-        const r = await fetch(`/api/devices/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) });
+        const r = await apiFetch(`/api/devices/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) });
         return await r.json();
     }
     async remove(id) {
-        await fetch(`/api/devices/${id}`, { method: 'DELETE' });
+        await apiFetch(`/api/devices/${id}`, { method: 'DELETE' });
     }
 }
 
@@ -7074,6 +7506,7 @@ class DeviceController {
         this.title = document.getElementById('device-modal-title');
         this.saveBtn = document.getElementById('device-modal-save-btn');
         this.groupFilter = document.getElementById('fleet-group-filter');
+        this.batchLimit = (window.appController?.settingsModel) ? window.appController.settingsModel.getFleetBatchLimit() : 8;
         
         const openBtn = document.getElementById('btn-open-add-device');
         if(openBtn) openBtn.onclick = () => this.openAddModal();
@@ -7091,7 +7524,10 @@ class DeviceController {
         if(this.saveBtn) this.saveBtn.onclick = () => this.saveDevice();
         
         if (this.groupFilter) {
-            this.groupFilter.onchange = () => this.renderList();
+            this.groupFilter.onchange = () => {
+                this.batchLimit = (window.appController?.settingsModel) ? window.appController.settingsModel.getFleetBatchLimit() : 8;
+                this.renderList();
+            };
         }
 
         document.querySelectorAll('#add-device-modal .close-modal-btn').forEach(btn => {
@@ -7147,44 +7583,66 @@ class DeviceController {
             return;
         }
 
+        const visibleDevices = devices.slice(0, this.batchLimit);
         const frag = document.createDocumentFragment();
-        devices.forEach(d => {
+
+        visibleDevices.forEach(d => {
             const groupName = d.groupId ? (groupMap[d.groupId] || 'Assigned Group') : 'Unassigned';
             const isStandbyOrOffline = d.status !== 'Online' && d.status !== 'ONLINE';
             const li = document.createElement('li');
-            li.style.cssText = 'padding: 1rem; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;';
+            li.style.cssText = 'padding: 0.85rem 1rem; border-bottom: 1px solid var(--border-color); display: flex; flex-direction: column; gap: 0.5rem;';
             li.innerHTML = `
-                <div>
-                    <h4 style="margin: 0; color: var(--text-color);"><i class="fa-solid fa-laptop text-primary"></i> ${ValidationUtil.escapeHTML(d.name)}</h4>
-                    <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.1rem;">
-                        Group: <span class="badge badge-blue">${ValidationUtil.escapeHTML(groupName)}</span> | 
-                        ${d.ip ? 'Desk ID/IP: <code style="font-size:0.75rem; font-family:var(--font-mono);">' + ValidationUtil.escapeHTML(d.ip) + '</code> | ' : ''}
-                        ${d.mac ? 'MAC: <code style="font-size:0.75rem; font-family:var(--font-mono);">' + ValidationUtil.escapeHTML(d.mac) + '</code> | ' : ''}
-                        Access: ${ValidationUtil.escapeHTML(d.accessLevel || 'Standard')} | 
-                        Status: <span class="${d.status === 'Online' || d.status === 'ONLINE' ? 'text-emerald' : 'text-warning'}">● ${ValidationUtil.escapeHTML(d.status || 'Standby')}</span>
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <div>
+                        <h4 style="margin: 0; color: var(--text-color); font-size: 0.95rem;"><i class="fa-solid fa-laptop text-primary"></i> ${ValidationUtil.escapeHTML(d.name)}</h4>
+                        <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.15rem;">
+                            Group: <span class="badge badge-blue">${ValidationUtil.escapeHTML(groupName)}</span> | 
+                            Status: <span class="${d.status === 'Online' || d.status === 'ONLINE' ? 'text-emerald' : 'text-warning'}">● ${ValidationUtil.escapeHTML(d.status || 'Standby')}</span>
+                        </div>
+                    </div>
+                    <div style="display: flex; gap: 0.4rem; align-items: center;">
+                        <button class="btn btn-secondary btn-sm details-toggle-btn" title="Toggle Technical Metadata" style="padding: 0.3rem 0.55rem; font-size: 0.72rem;"><i class="fa-solid fa-circle-info"></i> Details</button>
+                        ${isStandbyOrOffline ? '<button class="btn btn-secondary btn-sm wake-btn" title="Send Wake-on-LAN Magic Packet" style="padding: 0.3rem 0.55rem; font-size: 0.72rem;"><i class="fa-solid fa-wifi text-warning"></i> Wake</button>' : ''}
+                        <button class="btn btn-primary btn-sm connect-btn" style="padding: 0.3rem 0.7rem; font-weight: 600; font-size: 0.75rem;"><i class="fa-solid fa-link"></i> Connect</button>
+                        <button class="btn btn-secondary btn-sm edit-btn" title="Edit Device" style="padding: 0.3rem 0.5rem;"><i class="fa-solid fa-pen"></i></button>
+                        <button class="btn btn-secondary btn-sm delete-btn" title="Delete Device" style="padding: 0.3rem 0.5rem;"><i class="fa-solid fa-trash text-danger"></i></button>
                     </div>
                 </div>
-                <div style="display: flex; gap: 0.5rem; align-items: center;">
-                    ${isStandbyOrOffline ? '<button class="btn btn-secondary btn-sm wake-btn" title="Send Wake-on-LAN Magic Packet" style="padding: 0.35rem 0.65rem;"><i class="fa-solid fa-wifi text-warning"></i> Wake</button>' : ''}
-                    <button class="btn btn-primary btn-sm connect-btn" style="padding: 0.35rem 0.75rem; font-weight: 600;"><i class="fa-solid fa-link"></i> Connect</button>
-                    <button class="btn btn-secondary btn-sm edit-btn" title="Edit Device"><i class="fa-solid fa-pen"></i></button>
-                    <button class="btn btn-secondary btn-sm delete-btn" title="Delete Device"><i class="fa-solid fa-trash text-danger"></i></button>
+                <div class="device-tech-details" style="display: none; background: var(--bg-tertiary); padding: 0.6rem 0.8rem; border-radius: 6px; border: 1px solid var(--border-color); font-size: 0.73rem; color: var(--text-muted);">
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.4rem;">
+                        <div><strong>Desk ID / IP:</strong> <code style="font-family: var(--font-mono); color: var(--accent-emerald);">${ValidationUtil.escapeHTML(d.ip || '127.0.0.1')}</code></div>
+                        <div><strong>Hardware MAC:</strong> <code style="font-family: var(--font-mono); color: var(--accent-blue);">${ValidationUtil.escapeHTML(d.mac || '02:00:00:00:00:00')}</code></div>
+                        <div><strong>Access Level:</strong> <span class="badge badge-purple">${ValidationUtil.escapeHTML(d.accessLevel || 'Standard')}</span></div>
+                        <div><strong>Encryption:</strong> <span class="text-emerald"><i class="fa-solid fa-shield-halved"></i> AES-256 GCM (E2E)</span></div>
+                    </div>
                 </div>
             `;
+
+            // Expandable details on demand
+            const toggleBtn = li.querySelector('.details-toggle-btn');
+            const detailsDiv = li.querySelector('.device-tech-details');
+            if (toggleBtn && detailsDiv) {
+                toggleBtn.onclick = () => {
+                    const isShown = detailsDiv.style.display !== 'none';
+                    detailsDiv.style.display = isShown ? 'none' : 'block';
+                    toggleBtn.innerHTML = isShown ? '<i class="fa-solid fa-circle-info"></i> Details' : '<i class="fa-solid fa-angle-up"></i> Hide';
+                };
+            }
+
             const wakeBtn = li.querySelector('.wake-btn');
             if (wakeBtn) {
                 wakeBtn.onclick = async () => {
                     const targetMac = d.mac || prompt(`Enter MAC address for ${d.name} (e.g. 00:1A:2B:3C:4D:5E):`, '00:1A:2B:3C:4D:5E');
                     if (!targetMac) return;
                     try {
-                        const res = await fetch('/api/relay/wake', {
+                        const res = await apiFetch('/api/relay/wake', {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({ mac: targetMac, port: 9 })
                         });
                         const data = await res.json();
                         if (res.ok && data.success) {
-                            window.appController.view.showToast('success', 'Magic Packet Sent', `Broadcasted Wake-on-LAN to ${d.name} (${mac}).`);
+                            window.appController.view.showToast('success', 'Magic Packet Sent', `Broadcasted Wake-on-LAN to ${d.name} (${targetMac}).`);
                         } else {
                             window.appController.view.showToast('error', 'WoL Failed', data.error || 'Failed to send packet');
                         }
@@ -7203,7 +7661,28 @@ class DeviceController {
             li.querySelector('.delete-btn').onclick = () => this.deleteDevice(d.id, d.name);
             frag.appendChild(li);
         });
+
         this.listEl.appendChild(frag);
+
+        // Batch Load More Affordance
+        if (devices.length > this.batchLimit) {
+            const loadMoreLi = document.createElement('li');
+            loadMoreLi.style.cssText = 'padding: 0.8rem; text-align: center; list-style: none;';
+            loadMoreLi.innerHTML = `
+                <button class="btn btn-secondary btn-sm" id="btn-load-more-devices" style="width: 100%; max-width: 320px;">
+                    <i class="fa-solid fa-angles-down"></i> Load More Devices (Showing ${visibleDevices.length} of ${devices.length})
+                </button>
+            `;
+            const loadMoreBtn = loadMoreLi.querySelector('#btn-load-more-devices');
+            if (loadMoreBtn) {
+                loadMoreBtn.onclick = () => {
+                    const step = (window.appController?.settingsModel) ? window.appController.settingsModel.getFleetBatchLimit() : 8;
+                    this.batchLimit += step;
+                    this.renderList();
+                };
+            }
+            this.listEl.appendChild(loadMoreLi);
+        }
     }
 
     async openAddModal() {
@@ -7288,14 +7767,14 @@ class DeviceController {
 class ServerAdminModel {
     async fetchConfig() {
         try {
-            const res = await fetch('/api/admin/config');
+            const res = await apiFetch('/api/admin/config');
             const data = await res.json();
             return data.data || null;
         } catch (e) { return null; }
     }
     async saveConfig(config) {
         try {
-            const res = await fetch('/api/admin/config', {
+            const res = await apiFetch('/api/admin/config', {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(config)
@@ -7305,7 +7784,7 @@ class ServerAdminModel {
     }
     async switchEngine(engineId) {
         try {
-            const res = await fetch('/api/admin/engine/switch', {
+            const res = await apiFetch('/api/admin/engine/switch', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ engine: engineId })
@@ -7315,21 +7794,21 @@ class ServerAdminModel {
     }
     async fetchMetrics() {
         try {
-            const res = await fetch('/api/admin/metrics');
+            const res = await apiFetch('/api/admin/metrics');
             const data = await res.json();
             return data.data || null;
         } catch (e) { return null; }
     }
     async fetchLogs(level = 'ALL', limit = 100) {
         try {
-            const res = await fetch(`/api/admin/logs?level=${level}&limit=${limit}`);
+            const res = await apiFetch(`/api/admin/logs?level=${level}&limit=${limit}`);
             const data = await res.json();
             return data.data || [];
         } catch (e) { return []; }
     }
     async purgeLogs() {
         try {
-            const res = await fetch('/api/admin/logs', { method: 'DELETE' });
+            const res = await apiFetch('/api/admin/logs', { method: 'DELETE' });
             return await res.json();
         } catch (e) { return { success: false, error: e.message }; }
     }
@@ -7379,7 +7858,7 @@ class ServerAdminController {
         const webHdrRunBtn = document.getElementById('web-header-run-script-btn');
         if (webHdrRunBtn) {
             webHdrRunBtn.onclick = async () => {
-                const curEng = this.currentActiveEngine || 'sunshine';
+                const curEng = this.currentActiveEngine || 'jdroidRelay';
                 await this.launchEngineScript(curEng);
             };
         }
@@ -7387,7 +7866,7 @@ class ServerAdminController {
         const consoleRunBtn = document.getElementById('console-run-script-btn');
         if (consoleRunBtn) {
             consoleRunBtn.onclick = async () => {
-                const curEng = this.currentActiveEngine || 'sunshine';
+                const curEng = this.currentActiveEngine || 'jdroidRelay';
                 await this.launchEngineScript(curEng);
             };
         }
@@ -7453,7 +7932,7 @@ class ServerAdminController {
     async launchEngineScript(engineId) {
         window.appController.view.showToast('info', 'Launching Script', `Starting ${engineId} start script...`);
         try {
-            const res = await fetch('/api/admin/engine/launch-script', {
+            const res = await apiFetch('/api/admin/engine/launch-script', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ engine: engineId })
@@ -7472,7 +7951,7 @@ class ServerAdminController {
 
     async probeEngineStatus(engineId) {
         try {
-            const res = await fetch(`/api/admin/engine/probe?engine=${encodeURIComponent(engineId)}`);
+            const res = await apiFetch(`/api/admin/engine/probe?engine=${encodeURIComponent(engineId)}`);
             const data = await res.json();
             const isLive = data.isListening;
             const port = data.port || (engineId === 'sunshine' ? 47990 : (engineId === 'rustdesk' ? 21116 : (engineId === 'guacamole' ? 8080 : 8088)));
@@ -7602,7 +8081,7 @@ class ServerAdminController {
 class DiscoveredDesksModel {
     async fetchDiscoveredDesks() {
         try {
-            const res = await fetch('/api/discovered-desks');
+            const res = await apiFetch('/api/discovered-desks');
             if (!res.ok) return [];
             const json = await res.json();
             return (json && Array.isArray(json.data)) ? json.data : [];
@@ -7613,7 +8092,7 @@ class DiscoveredDesksModel {
 
     async probeNetwork(targetId = '*') {
         try {
-            await fetch('/api/discovered-desks/probe', {
+            await apiFetch('/api/discovered-desks/probe', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ targetId })
@@ -7740,7 +8219,10 @@ document.addEventListener('DOMContentLoaded', () => {
     window.guardiansController.init();
     window.remoteContactsController.init();
     window.notificationsController.init();
-    window.serverAdminController.render();
+    if (window.serverAdminController) {
+        if (typeof window.serverAdminController.render === 'function') window.serverAdminController.render();
+        else if (typeof window.serverAdminController.init === 'function') window.serverAdminController.init();
+    }
     window.discoveredDesksController.init();
 
     // Trigger immediate view synchronization with fully initialized controllers
@@ -7751,7 +8233,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Dynamic Gateway Telemetry Probe (Stage 6 Unified Gateway Synchronization)
     (async () => {
         try {
-            const hRes = await fetch('/api/health');
+            const hRes = await apiFetch('/api/health');
             if (hRes.ok) {
                 const hData = await hRes.json();
                 const activePort = hData.port || window.location.port || '8080';

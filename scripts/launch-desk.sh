@@ -9,6 +9,7 @@ echo "========================================================"
 echo ""
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" &> /dev/null && pwd)"
+ROOT_DIR="$(cd "$SCRIPT_DIR/.." &> /dev/null && pwd)"
 
 # Check if Node.js is installed
 if ! command -v node >/dev/null 2>&1; then
@@ -18,7 +19,7 @@ if ! command -v node >/dev/null 2>&1; then
 fi
 
 # Check if dependencies (node_modules) are installed
-if [ ! -d "$SCRIPT_DIR/node_modules" ]; then
+if [ ! -d "$ROOT_DIR/node_modules" ]; then
     echo "[INFO] Dependencies are missing. Initiating First-Time Setup..."
     bash "$SCRIPT_DIR/install_unix_app.sh"
     exit 0
@@ -27,8 +28,8 @@ fi
 echo "[SUCCESS] jDroid-X-Desk is already installed."
 echo "Launching Remote Desktop Console..."
 
-# Navigate to project directory
-cd "$SCRIPT_DIR" || exit 1
+# Navigate to project root directory
+cd "$ROOT_DIR" || exit 1
 
 # Start the Node server in the background
 nohup node server.js > server_unix.log 2>&1 &

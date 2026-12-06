@@ -117,7 +117,7 @@ namespace JDroidXDesk.Native
 
         private static ImageCodecInfo GetJpegEncoder()
         {
-            ImageCodecInfo[] codecs = ImageCodecInfo.GetImageDecoders();
+            ImageCodecInfo[] codecs = ImageCodecInfo.GetImageEncoders();
             foreach (ImageCodecInfo codec in codecs)
             {
                 if (codec.FormatID == ImageFormat.Jpeg.Guid)
@@ -698,47 +698,13 @@ namespace JDroidXDesk.Native
                     realX = sRect.Left + Math.Max(0, Math.Min(hostSw - 1, realX));
                     realY = sRect.Top + Math.Max(0, Math.Min(hostSh - 1, realY));
 
-                    AttachToActiveInputDesktop();
-                    SetCursorPos(realX, realY);
-
-                    if (string.Equals(action, "down", StringComparison.OrdinalIgnoreCase))
+                    string actLower = (action ?? "move").ToLowerInvariant();
+                    int wheelDelta = 0;
+                    if (actLower == "wheel" || actLower == "hwheel")
                     {
-                        if (string.Equals(btn, "Right", StringComparison.OrdinalIgnoreCase)) mouse_event(MOUSEEVENTF_RIGHTDOWN, 0, 0, 0, 0);
-                        else if (string.Equals(btn, "Middle", StringComparison.OrdinalIgnoreCase)) mouse_event(MOUSEEVENTF_MIDDLEDOWN, 0, 0, 0, 0);
-                        else mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0);
+                        wheelDelta = ev.ContainsKey("delta") ? Convert.ToInt32(ev["delta"]) : (ev.ContainsKey("deltaY") ? -Convert.ToInt32(ev["deltaY"]) : 120);
                     }
-                    else if (string.Equals(action, "up", StringComparison.OrdinalIgnoreCase))
-                    {
-                        if (string.Equals(btn, "Right", StringComparison.OrdinalIgnoreCase)) mouse_event(MOUSEEVENTF_RIGHTUP, 0, 0, 0, 0);
-                        else if (string.Equals(btn, "Middle", StringComparison.OrdinalIgnoreCase)) mouse_event(MOUSEEVENTF_MIDDLEUP, 0, 0, 0, 0);
-                        else mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0);
-                    }
-                    else if (string.Equals(action, "click", StringComparison.OrdinalIgnoreCase))
-                    {
-                        if (string.Equals(btn, "Right", StringComparison.OrdinalIgnoreCase))
-                        {
-                            mouse_event(MOUSEEVENTF_RIGHTDOWN, 0, 0, 0, 0);
-                            mouse_event(MOUSEEVENTF_RIGHTUP, 0, 0, 0, 0);
-                        }
-                        else
-                        {
-                            mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0);
-                            mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0);
-                        }
-                    }
-                    else if (string.Equals(action, "dblclick", StringComparison.OrdinalIgnoreCase))
-                    {
-                        mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0);
-                        mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0);
-                        Thread.Sleep(30);
-                        mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0);
-                        mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0);
-                    }
-                    else if (string.Equals(action, "wheel", StringComparison.OrdinalIgnoreCase))
-                    {
-                        int delta = ev.ContainsKey("delta") ? Convert.ToInt32(ev["delta"]) : (ev.ContainsKey("deltaY") ? -Convert.ToInt32(ev["deltaY"]) : 120);
-                        mouse_event(MOUSEEVENTF_WHEEL, 0, 0, (uint)delta, 0);
-                    }
+                    InputInjectionService.Instance.InjectMouse(realX, realY, actLower, btn, wheelDelta);
                 }
                 else if (type == "key")
                 {
@@ -757,11 +723,14 @@ namespace JDroidXDesk.Native
                     int keyCode = ev.ContainsKey("keyCode") ? Convert.ToInt32(ev["keyCode"]) : (ev.ContainsKey("key") ? Convert.ToInt32(ev["key"]) : 0);
                     if (keyCode > 0 && keyCode < 256)
                     {
-                        AttachToActiveInputDesktop();
-                        byte vk = (byte)keyCode;
-                        if (string.Equals(action, "down", StringComparison.OrdinalIgnoreCase)) keybd_event(vk, 0, 0, 0);
-                        else if (string.Equals(action, "up", StringComparison.OrdinalIgnoreCase)) keybd_event(vk, 0, KEYEVENTF_KEYUP, 0);
+                        bool isUp = string.Equals(action, "up", StringComparison.OrdinalIgnoreCase);
+                        InputInjectionService.Instance.InjectKey((ushort)keyCode, isUp);
                     }
+                }
+                else if (type == "text" && ev.ContainsKey("text"))
+                {
+                    if (!hostPermissionAllowInput) return;
+                    InputInjectionService.Instance.InjectUnicodeText(ev["text"] as string);
                 }
                 else if (type == "clipboard")
                 {
@@ -897,7 +866,10 @@ namespace JDroidXDesk.Native
                         try { Process.Start("rundll32.exe", "user32.dll,LockWorkStation"); } catch { }
                         break;
                     case "cad":
-                        try { Process.Start("taskmgr.exe"); } catch { }
+                        if (!InputInjectionService.Instance.TrySendCtrlAltDel())
+                        {
+                            try { Process.Start("taskmgr.exe"); } catch { }
+                        }
                         break;
                     case "block_input":
                         isLocalInputBlockedByRemote = !isLocalInputBlockedByRemote;
@@ -948,30 +920,16 @@ namespace JDroidXDesk.Native
                         ShowToast("⦸ Remote Privacy Screen Curtain disabled.");
                         break;
                     case "key_win":
-                        AttachToActiveInputDesktop();
-                        keybd_event(0x5B, 0, 0, 0); // VK_LWIN down
-                        keybd_event(0x5B, 0, KEYEVENTF_KEYUP, 0); // VK_LWIN up
+                        InputInjectionService.Instance.InjectKeyCombo(0x5B); // VK_LWIN
                         break;
                     case "key_alttab":
-                        AttachToActiveInputDesktop();
-                        keybd_event(0x12, 0, 0, 0); // VK_MENU (Alt) down
-                        keybd_event(0x09, 0, 0, 0); // VK_TAB down
-                        keybd_event(0x09, 0, KEYEVENTF_KEYUP, 0); // VK_TAB up
-                        keybd_event(0x12, 0, KEYEVENTF_KEYUP, 0); // VK_MENU (Alt) up
+                        InputInjectionService.Instance.InjectKeyCombo(0x12, 0x09); // Alt + Tab
                         break;
                     case "key_altf4":
-                        AttachToActiveInputDesktop();
-                        keybd_event(0x12, 0, 0, 0); // VK_MENU (Alt) down
-                        keybd_event(0x73, 0, 0, 0); // VK_F4 down
-                        keybd_event(0x73, 0, KEYEVENTF_KEYUP, 0); // VK_F4 up
-                        keybd_event(0x12, 0, KEYEVENTF_KEYUP, 0); // VK_MENU (Alt) up
+                        InputInjectionService.Instance.InjectKeyCombo(0x12, 0x73); // Alt + F4
                         break;
                     case "paste_keystrokes":
-                        AttachToActiveInputDesktop();
-                        keybd_event(0x11, 0, 0, 0); // VK_CONTROL down
-                        keybd_event(0x56, 0, 0, 0); // 'V' down
-                        keybd_event(0x56, 0, KEYEVENTF_KEYUP, 0); // 'V' up
-                        keybd_event(0x11, 0, KEYEVENTF_KEYUP, 0); // VK_CONTROL up
+                        InputInjectionService.Instance.InjectKeyCombo(0x11, 0x56); // Ctrl + V
                         break;
                     case "audio_toggle":
                         try {
@@ -1992,7 +1950,7 @@ namespace JDroidXDesk.Native
                 Text = "jDroid-X-Desk Remote Workstation",
                 Icon = appIcon,
                 ContextMenu = trayMenu,
-                Visible = true
+                Visible = !MainForm.IsHeadlessMode
             };
 
             Action restoreAction = () => {

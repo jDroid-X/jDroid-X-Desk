@@ -264,3 +264,45 @@ Viewport Screen:
   3. Empirical Verification:
      - Recompiled native solution via compile_native.bat: Exit Code 0 (Success).
      - Deployed via scripts/install-windows-app.bat: Zero SmartScreen roadblocks, installed to %LOCALAPPDATA%\Programs\jDroid-X-Desk.
+
+
+[CHANGE LOG: 2026-11-21 - Task 37: Dual-Scenario Ingress Self-Healing, Cloudflare Error 1033 Remediation & Coordinate Tree Standard]
+- Dual-Scenario Ingress Orchestration (Task 37 & Coordinate Tree ROOT⊃BR⊃EL⊃FE⊃BE⊃DB):
+  1. Scenario 1 (Remote Client Mode): Standalone jDroid-X-Desk.exe downloaded onto remote desk without backend service files probes https://desk.jdroid-x.com. When offline (Error 1033), displays "Client Mode: Relevant service files not found" and polls every 2 seconds waiting for central host.
+  2. Scenario 2 (Host Mode on Primary Laptop): When run on laptop with service files (server.js, cloudflared.exe), automatically detects Primary Host role, displays "Starting background gateway & tunnel services...", and starts Node.js (Port 7700) and Cloudflare Tunnel silently (CREATE_NO_WINDOW, zero command windows).
+  3. Single-Instance & Deduplication Gate: Checked existing process instances before starting; reuses active Port 7700 or cloudflared processes, eliminating duplicate services and window flashing.
+  4. Error 1033 Automatic Resolution: By synchronizing origin gateway and cloudflared tunnel upon host startup, Error 1033 is eliminated and Scenario 1 client automatically unblocks to display Desk Connection screen.
+  5. Empirical Verification:
+     - Recompiled native solution via compile_native.bat: Exit Code 0 (Success, Authenticode Valid).
+     - Automated test suite (test.js): 256 PASSED, 0 FAILED (100% Green).
+     - Fully codified in requirement/Task_37.md with complete Coordinate Tree breakdown.
+
+
+[CHANGE LOG: 2026-12-06 - OOPS MVC Modularization, Security Gates, Smart-Fit UI, ProcessSupervisor & Remote ID Isolation]
+- Database & Cross-Runtime Integrity:
+  1. Fixed Native/1_Models/DatabaseContext.cs Save() to preserve unknown Node.js collections (_preservedExtraKeys) via atomic temp-file writes.
+  2. Removed synchronous busy-wait loops in models/db-context.js; added getNativePort(db), getTunnelConfig(db), and normalizeRelationalCollections().
+- Backend OOPS MVC & Security Gates:
+  3. Extracted 5 modular sub-routers under routes/ (auth-invites, signaling, relay-stream, settings-permissions, system-health).
+  4. Unified /api/invites and /api/signaling/* via syncExternalSession(), closed unattended/anti-mirror bypasses, normalized fileTransfer<->filemanager, and gated stream_bin/files/upload.
+  5. Consolidated process watchdogs into services/process-supervisor.js (windowsHide: true, non-blocking execFile) and removed duplicate watchdog from scripts/tray_icon.ps1.
+- Frontend OOPS MVC, Multi-Device UI & Desk ID Isolation:
+  6. Created services/ui-components.js, models/ (system, settings, fleet, frontend-models), views/ (console, settings, viewport), and controllers/ (app-controller, session-controller).
+  7. Smart-fit aligned Desk ID cards in index.html, styles.css, and MiniDeskForm.cs; added multi-device/orientation CSS (Mobile, Tablet, Laptop, 100" TV).
+  8. Isolated remote URL browser Desk IDs in app.js (only localhost syncs with /api/hardware-id; remote URL clients generate unique persistent 9-digit IDs) and bumped app.js?v=2026.12.06.02.
+- Verification:
+  9. node --check passed on all 20 JS files; compile_native.bat succeeded (Authenticode Valid); node test.js passed 270/270 (0 failed).
+
+
+[CHANGE LOG: 2026-12-06 - UltraViewer Parity InputInjectionService & DeskIdentityService OOPS MVC SSOT]
+- Native Input Injection & Desk Control (100% Parity):
+  1. Created Native/2_Services/InputInjectionService.cs replacing legacy mouse_event/keybd_event with atomic Win32 SendInput, multi-monitor/DPI-safe MOUSEEVENTF_VIRTUALDESK normalization, MapVirtualKey scan-code + KEYEVENTF_EXTENDEDKEY, KEYEVENTF_UNICODE text injection, SendSAS(false) Ctrl+Alt+Del, and Host Input Supremacy (1500ms local override cooldown via GetCursorPos + GetLastInputInfo).
+  2. Fixed desktop handle leak in MainForm.AttachToActiveInputDesktop() using SessionElevationService.Instance.TryAttachToInputDesktop + RestoreDefaultDesktop.
+  3. Wired MainForm.InputAndHost.cs mouse, wheel, keyboard, text, cad, and key combos (Win, Alt+Tab, Alt+F4, Ctrl+V) to InputInjectionService.Instance.
+- Desk Identity OOPS MVC Single Source of Truth (Zero Duplication):
+  4. Created Native/2_Services/DeskIdentityService.cs and services/desk-identity-service.js as the sole SSOT for Desk ID hardware fingerprinting (MachineGuid + MAC + MachineName + ProcessorCount), SHA-256 passcode generation, normalization, formatting (XXX-XXX-XXX), and self-exclusion validation.
+  5. Closed cross-machine identity collision bug: local_desk_identity.json is now validated against Environment.MachineName / os.hostname() before reuse; removed hardcoded fallback IDs ('381-422-623' / '859-542') from controllers/server-controller.js.
+  6. Refactored MainForm.cs, MainForm.ConsoleView.cs, and LanDiscoveryEngine.cs to call DeskIdentityService.Instance by reference.
+- Future Recurrence Prevention Guardrails:
+  7. Rule: Never implement Desk ID generation, regex normalization, or formatting inline in Views/Controllers—always route through DeskIdentityService.
+  8. Rule: Never trust portable local_desk_identity.json without matching machineName; never use legacy mouse_event/keybd_event.

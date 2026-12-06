@@ -1,18 +1,46 @@
-# jDroid-X Master Enterprise Background Ingress Supervisor
+# ============================================================================
+# jDroid-X Master Enterprise Background Ingress Supervisor (PowerShell Native)
+# 100% Zero-VBScript, Zero-Console, High-Reliability Orchestrator
+# ============================================================================
+param(
+    [switch]$Silent,
+    [switch]$Restart
+)
+
 $ws = "c:\Users\jiten\jAnitGravity\jDroid-X-Desk"
 $log = "$ws\scripts\startup.log"
-Add-Content -Path $log -Value "[$((Get-Date).ToString('yyyy-MM-dd HH:mm:ss'))] Windows Logon Supervisor Started"
+Set-Location $ws
 
-# 1. Wait for network/DNS readiness (up to 15s)
+function Log-Message([string]$msg) {
+    $timestamp = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
+    Add-Content -Path $log -Value "[$timestamp] $msg" -ErrorAction SilentlyContinue
+}
+
+Log-Message "Ingress Supervisor Triggered (Silent=$Silent, Restart=$Restart)"
+
+# 0. Handle Restart Request
+if ($Restart) {
+    Log-Message "Restart requested: terminating existing Node, Cloudflare, and Tray processes"
+    Stop-Process -Name "cloudflared" -Force -ErrorAction SilentlyContinue
+    Get-NetTCPConnection -LocalPort 7700 -State Listen -ErrorAction SilentlyContinue | ForEach-Object {
+        Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue
+    }
+    Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'tray_icon\.ps1' } | ForEach-Object {
+        Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
+    }
+    Start-Sleep -Seconds 1
+}
+
+# 1. Wait for network/DNS readiness (up to 10s)
 $netReady = $false
-for ($i=0; $i -lt 15; $i++) {
+for ($i = 0; $i -lt 10; $i++) {
     try {
         $ip = [System.Net.Dns]::GetHostAddresses("cloudflare.com")
         if ($ip) { $netReady = $true; break }
     } catch {}
     Start-Sleep -Seconds 1
 }
-Add-Content -Path $log -Value "[$((Get-Date).ToString('yyyy-MM-dd HH:mm:ss'))] Network Ready: $netReady"
+Log-Message "Network Ready: $netReady"
 
 # 2. Ensure Node Gateway (Port 7700) is running
 $nodeListening = $false
@@ -24,21 +52,97 @@ try {
 } catch {}
 
 if (-not $nodeListening) {
-    Add-Content -Path $log -Value "[$((Get-Date).ToString('yyyy-MM-dd HH:mm:ss'))] Starting Node.js Gateway on Port 7700"
-    Start-Process -FilePath "C:\jDroid-X-AI-Tools\NodeJS\node.exe" -ArgumentList "server.js" -WorkingDirectory $ws -WindowStyle Hidden
-    Start-Sleep -Seconds 3
+    Log-Message "Starting Node.js Gateway on Port 7700 via WMI"
+    $nodeBin = "node.exe"
+    if (Test-Path "C:\jDroid-X-AI-Tools\NodeJS\node.exe") {
+        $nodeBin = "C:\jDroid-X-AI-Tools\NodeJS\node.exe"
+    }
+    $nodeCmd = "cmd.exe /c cd /d `"$ws`" && `"$nodeBin`" server.js"
+    Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $nodeCmd } | Out-Null
+    
+    # Wait up to 3 seconds for port ready
+    for ($w = 0; $w -lt 6; $w++) {
+        Start-Sleep -Milliseconds 500
+        try {
+            $checkTcp = New-Object System.Net.Sockets.TcpClient
+            $checkTcp.Connect("127.0.0.1", 7700)
+            $checkTcp.Close()
+            Log-Message "Node.js Gateway is active on Port 7700"
+            break
+        } catch {}
+    }
 } else {
-    Add-Content -Path $log -Value "[$((Get-Date).ToString('yyyy-MM-dd HH:mm:ss'))] Node.js Gateway already active on Port 7700"
+    Log-Message "Node.js Gateway already active on Port 7700"
 }
 
-# 3. Ensure Cloudflare Edge Tunnel is running
+# 3. Ensure Cloudflare Edge Tunnel is running (Dynamic config from database.json)
+$tunnelId = "ad79a58a-f017-49a0-a560-7f654565a482"
+$tunnelPort = 7700
+$dbJsonPath = "$ws\database.json"
+if (Test-Path $dbJsonPath) {
+    try {
+        $dbCfg = Get-Content $dbJsonPath -Raw | ConvertFrom-Json
+        if ($dbCfg.settings -and $dbCfg.settings.connection) {
+            if ($dbCfg.settings.connection.tunnelId) { $tunnelId = $dbCfg.settings.connection.tunnelId }
+            if ($dbCfg.settings.connection.tunnelPort) { $tunnelPort = [int]$dbCfg.settings.connection.tunnelPort }
+        }
+    } catch {}
+}
 $cfProc = Get-Process -Name cloudflared -ErrorAction SilentlyContinue
 if (-not $cfProc) {
-    Add-Content -Path $log -Value "[$((Get-Date).ToString('yyyy-MM-dd HH:mm:ss'))] Starting Cloudflare Edge Tunnel"
-    Start-Process -FilePath "$ws\cloudflared.exe" -ArgumentList "--config C:\Users\jiten\.cloudflared\config.yml tunnel run ad79a58a-f017-49a0-a560-7f654565a482" -WorkingDirectory $ws -WindowStyle Hidden
+    Log-Message "Starting Cloudflare Edge Tunnel ($tunnelId -> :$tunnelPort)"
+    $cfBin = "$ws\cloudflared.exe"
+    if (-not (Test-Path $cfBin)) { $cfBin = "cloudflared.exe" }
+    $cfgPath = "$env:USERPROFILE\.cloudflared\config.yml"
+    
+    if (Test-Path $cfgPath) {
+        Start-Process -FilePath $cfBin -ArgumentList @("--config", $cfgPath, "tunnel", "run", $tunnelId) -WorkingDirectory $ws -WindowStyle Hidden
+    } else {
+        Start-Process -FilePath $cfBin -ArgumentList @("tunnel", "--protocol", "http2", "--url", "http://127.0.0.1:$tunnelPort") -WorkingDirectory $ws -WindowStyle Hidden
+    }
+    Log-Message "Cloudflare Edge Tunnel launched via Start-Process"
 } else {
-    Add-Content -Path $log -Value "[$((Get-Date).ToString('yyyy-MM-dd HH:mm:ss'))] Cloudflare Tunnel already active (PID: $($cfProc.Id))"
+    Log-Message "Cloudflare Tunnel already active (PID: $($cfProc.Id))"
 }
 
-Add-Content -Path $log -Value "[$((Get-Date).ToString('yyyy-MM-dd HH:mm:ss'))] Startup Sequence Completed Successfully"
+# 4. Ensure System Tray Icon is running
+$trayRunning = Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'tray_icon\.ps1' }
+if (-not $trayRunning) {
+    Log-Message "Starting System Tray notification supervisor"
+    $trayScript = "$ws\scripts\tray_icon.ps1"
+    if (Test-Path $trayScript) {
+        Start-Process powershell.exe -ArgumentList @("-STA", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", $trayScript, "-WorkspaceDir", $ws) -WindowStyle Hidden
+    }
+}
 
+# 5. Open Desktop App Window (if not silent mode)
+if (-not $Silent) {
+    $launchUrl = "http://localhost:7700/jdroid-x-desk/index.html"
+    $browserBin = $null
+    
+    $candidates = @(
+        "$env:ProgramFiles(x86)\Microsoft\Edge\Application\msedge.exe",
+        "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe",
+        "$env:ProgramFiles\Google\Chrome\Application\chrome.exe",
+        "$env:ProgramFiles(x86)\Google\Chrome\Application\chrome.exe",
+        "$env:LocalAppData\Google\Chrome\Application\chrome.exe",
+        "$env:LocalAppData\Microsoft\Edge\Application\msedge.exe"
+    )
+    
+    foreach ($cand in $candidates) {
+        if ($cand -and (Test-Path $cand)) {
+            $browserBin = $cand
+            break
+        }
+    }
+    
+    if ($browserBin) {
+        Log-Message "Launching Desktop Window via $browserBin"
+        Start-Process $browserBin -ArgumentList @("--app=$launchUrl", "--window-size=940,600")
+    } else {
+        Log-Message "Launching Desktop Window via default browser"
+        Start-Process $launchUrl
+    }
+}
+
+Log-Message "Ingress Sequence Completed Successfully"

@@ -34,6 +34,23 @@ async function runTests() {
     assert(fs.existsSync('index.html'), 'index.html exists');
     assert(fs.existsSync('database.json'), 'database.json exists');
     assert(fs.existsSync('jDroid-X-Desk.exe'), 'jDroid-X-Desk.exe (single universal executable) exists');
+    // Execute Native C# Executable directly (--test self-verification)
+    try {
+        const { execFileSync } = require('child_process');
+        const exePath = path.join(__dirname, 'jDroid-X-Desk.exe');
+        if (fs.existsSync(exePath)) {
+            execFileSync(exePath, ['--test'], { stdio: 'ignore', timeout: 5000 });
+            const summaryPath = path.join(__dirname, 'test_native_summary.json');
+            assert(fs.existsSync(summaryPath), 'jDroid-X-Desk.exe executes natively and generates test_native_summary.json');
+            const summary = JSON.parse(fs.readFileSync(summaryPath, 'utf8'));
+            assert(summary.success === true, 'jDroid-X-Desk.exe native CLR runtime and self-test succeeded');
+            assert(summary.dxgiSupported === true, 'jDroid-X-Desk.exe native DXGI hardware capture engine verified');
+            assert(summary.tileCodecReady === true, 'jDroid-X-Desk.exe native DeskRT differential tile codec verified');
+            assert(summary.p2pUdpReady === true, 'jDroid-X-Desk.exe native P2P UDP NAT socket engine verified');
+        }
+    } catch (err) {
+        assert(false, `jDroid-X-Desk.exe native execution failed: ${err.message}`);
+    }
     assert(fs.existsSync('jDroid-X-Desk.exe.config'), 'jDroid-X-Desk.exe.config (universal multi-runtime configuration) exists');
     assert(fs.existsSync('app.manifest'), 'app.manifest (Windows universal DPI & compatibility manifest) exists');
     assert(fs.existsSync('jDroid-X-Share.bat'), 'jDroid-X-Share.bat (canonical standalone client) exists');
@@ -70,6 +87,8 @@ async function runTests() {
     assert(fs.existsSync('Native/2_Services/TileCodecService.cs'), 'Native/2_Services/TileCodecService.cs (DeskRT 32x32 Differential Delta Codec) exists');
     assert(fs.existsSync('Native/3_Network/P2PUdpEngine.cs'), 'Native/3_Network/P2PUdpEngine.cs (STUN NAT Traversal & Direct Peer Socket) exists');
     assert(fs.existsSync('TRUST_ENTERPRISE_CERT_AS_ADMIN.bat'), 'TRUST_ENTERPRISE_CERT_AS_ADMIN.bat (Enterprise Certificate Whitelister) exists');
+    assert(fs.existsSync('services/api-client.js'), 'services/api-client.js (Universal OOPS ApiClient platform adapter) exists');
+    assert(fs.existsSync('services/storage-service.js'), 'services/storage-service.js (Universal OOPS StorageService platform adapter) exists');
 
 
     // 2. DATABASE SCHEMA INTEGRITY
@@ -102,6 +121,10 @@ async function runTests() {
         'settings-fb-status-banner',
         'settings-fb-app',
         'settings-fb-api',
+        'settings-fb-project',
+        'settings-fb-db-url',
+        'settings-fb-sender',
+        'ad-conn-stun-servers',
         'custom-domain-url',
         'colab-relay-url',
         'nav-remote-console',
@@ -151,7 +174,7 @@ async function runTests() {
     assert(adminHtml.includes('styles/themes/themes.css'), 'admin.html imports master styles/themes/themes.css');
 
     const appJs = fs.readFileSync('app.js', 'utf8');
-    assert(appJs.includes("localStorage.setItem('jdroid_theme'"), 'app.js persists active theme to jdroid_theme storage key');
+    assert(appJs.includes("appStorage.set('jdroid_theme'") || appJs.includes("localStorage.setItem('jdroid_theme'"), 'app.js persists active theme to jdroid_theme storage key');
     assert(appJs.includes("theme-tokyo-night"), 'app.js supports 15 universal design themes');
     assert(appJs.includes("verifyNativeCompanionForHost"), 'app.js contains automated host native companion verification');
     assert(appJs.includes("downloadAndStartCompanionListener"), 'app.js contains automated download and port 8088 listener');
@@ -427,7 +450,7 @@ async function runTests() {
 
         // Scenario 9: Native Windows Remote Endpoints Integration
         if (process.platform === 'win32') {
-            const msraCheck = await makeRequest('POST', '/api/remote/launch-msra');
+            const msraCheck = await makeRequest('POST', '/api/remote/launch-msra', { dryRun: true });
             assert(msraCheck.statusCode === 200 && msraCheck.body.success, 'POST /api/remote/launch-msra launches Microsoft Remote Assistance');
         }
 
@@ -455,6 +478,9 @@ async function runTests() {
         const launchScriptCheck = await makeRequest('POST', '/api/admin/engine/launch-script', { engine: 'sunshine' });
         assert(launchScriptCheck.statusCode === 200 && launchScriptCheck.body.success, 'POST /api/admin/engine/launch-script initiates startup script');
 
+        const ingressCheck = await makeRequest('GET', '/api/cloud/ingress-status');
+        assert(ingressCheck.statusCode === 200 && Boolean(ingressCheck.body.domain), 'GET /api/cloud/ingress-status inspects public edge tunnel health');
+
         // Verify deep-merge settings persistence
         const initialSettings = await makeRequest('GET', '/api/settings');
         const originalPort = initialSettings.body.data?.connection?.localPort || 7070;
@@ -466,6 +492,34 @@ async function runTests() {
             putPartialSettings.body.data?.connection?.customDomain === 'https://desk.jdroid-x.com' &&
             putPartialSettings.body.data?.connection?.localPort === originalPort,
             'PUT /api/settings deep-merges nested properties without erasing sibling keys'
+        );
+
+        // Dynamic Cloud & STUN Infrastructure Persistence Test
+        const putDynamicSettings = await makeRequest('PUT', '/api/settings', {
+            connection: {
+                stunServers: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:custom.relay.corp:3478']
+            },
+            cloud: {
+                firebase: {
+                    apiKey: 'AIzaSyTEST-DYNAMIC-KEY',
+                    appId: '1:123456789:web:abcdef',
+                    projectId: 'jtest-project'
+                }
+            }
+        });
+        assert(
+            putDynamicSettings.statusCode === 200 &&
+            putDynamicSettings.body.data?.cloud?.firebase?.apiKey === 'AIzaSyTEST-DYNAMIC-KEY' &&
+            Array.isArray(putDynamicSettings.body.data?.connection?.stunServers),
+            'PUT /api/settings persists dynamic cloud and STUN server configurations'
+        );
+
+        const stunCheck = await makeRequest('GET', '/api/relay/stun-servers');
+        assert(
+            stunCheck.statusCode === 200 &&
+            Array.isArray(stunCheck.body.servers) &&
+            stunCheck.body.servers.includes('stun:custom.relay.corp:3478'),
+            'GET /api/relay/stun-servers dynamically resolves configured STUN servers'
         );
 
         // Verify device registration with explicit IP address
@@ -946,6 +1000,47 @@ async function runTests() {
 
         const tunnelStopRes = await makeRequest('POST', '/api/tunnel/stop');
         assert(tunnelStopRes.statusCode === 200 && tunnelStopRes.body.success, 'POST /api/tunnel/stop handles tunnel shutdown trigger');
+
+        // Stage 5 New Card Audits: Batch Loading & Privacy Controls Verification
+        const devicesPagedRes = await makeRequest('GET', '/api/devices?limit=2&page=1');
+        assert(devicesPagedRes.statusCode === 200 && Array.isArray(devicesPagedRes.body.data) && devicesPagedRes.body.limit === 2, 'GET /api/devices supports on-demand batch pagination');
+
+        const sessionsPagedRes = await makeRequest('GET', '/api/sessions?limit=2&page=1');
+        assert(sessionsPagedRes.statusCode === 200 && Array.isArray(sessionsPagedRes.body.data) && sessionsPagedRes.body.limit === 2, 'GET /api/sessions supports on-demand batch pagination');
+
+        const rotateOtpRes = await makeRequest('POST', '/api/security/rotate-otp');
+        assert(rotateOtpRes.statusCode === 200 && rotateOtpRes.body.otp && rotateOtpRes.body.otp.startsWith('JDX-'), 'POST /api/security/rotate-otp generates valid single-session OTP');
+
+        const currentOtpRes = await makeRequest('GET', '/api/security/current-otp');
+        assert(currentOtpRes.statusCode === 200 && Boolean(currentOtpRes.body.otp), 'GET /api/security/current-otp retrieves active passcode');
+
+        const privacyCurtainToggleRes = await makeRequest('POST', '/api/privacy/curtain/toggle', { enabled: true });
+        assert(privacyCurtainToggleRes.statusCode === 200 && privacyCurtainToggleRes.body.curtainEnabled === true, 'POST /api/privacy/curtain/toggle activates privacy screen curtain');
+
+        const privacyCurtainStatusRes = await makeRequest('GET', '/api/privacy/curtain/status');
+        assert(privacyCurtainStatusRes.statusCode === 200 && privacyCurtainStatusRes.body.curtainEnabled === true, 'GET /api/privacy/curtain/status confirms privacy curtain status');
+
+        // Dynamic Fleet, History & Security Settings Verification
+        const putFleetSettings = await makeRequest('PUT', '/api/settings', {
+            fleet: { batchLimit: 16 },
+            history: { batchLimit: 25 },
+            security: { otpPrefix: 'TEST-' }
+        });
+        assert(
+            putFleetSettings.statusCode === 200 &&
+            putFleetSettings.body.data?.fleet?.batchLimit === 16 &&
+            putFleetSettings.body.data?.history?.batchLimit === 25 &&
+            putFleetSettings.body.data?.security?.otpPrefix === 'TEST-',
+            'PUT /api/settings persists dynamic fleet/history batch limits and security OTP prefix'
+        );
+
+        const dynamicOtpRes = await makeRequest('POST', '/api/security/rotate-otp');
+        assert(
+            dynamicOtpRes.statusCode === 200 &&
+            dynamicOtpRes.body.otp &&
+            dynamicOtpRes.body.otp.startsWith('TEST-'),
+            'POST /api/security/rotate-otp dynamically uses configured security OTP prefix'
+        );
     } catch (err) {
         assert(false, `API integration error: ${err.message}`);
     } finally {

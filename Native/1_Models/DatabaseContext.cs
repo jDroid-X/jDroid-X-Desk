@@ -34,6 +34,11 @@ namespace JDroidXDesk.Native
         public List<LogItem> Logs { get; set; }
 
         private JavaScriptSerializer serializer;
+        private Dictionary<string, object> _preservedExtraKeys = new Dictionary<string, object>();
+        private static readonly HashSet<string> _knownKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+            "settings", "serverConfig", "devices", "groups", "sessions",
+            "guardians", "safeZones", "contacts", "notifications", "logs"
+        };
 
         public DatabaseContext()
         {
@@ -93,6 +98,16 @@ namespace JDroidXDesk.Native
                     Contacts = DeserializeList<ContactItem>(dict, "contacts");
                     Notifications = DeserializeList<NotificationItem>(dict, "notifications");
                     Logs = DeserializeList<LogItem>(dict, "logs");
+
+                    // Preserve all Node.js-managed collections so C# Save() never wipes them
+                    _preservedExtraKeys = new Dictionary<string, object>();
+                    foreach (KeyValuePair<string, object> kvp in dict)
+                    {
+                        if (!_knownKeys.Contains(kvp.Key))
+                        {
+                            _preservedExtraKeys[kvp.Key] = kvp.Value;
+                        }
+                    }
 
                     // Relational OOPS MVC Resolution: populate device group name dynamically from groups table
                     if (Devices != null && Groups != null)
@@ -173,6 +188,7 @@ namespace JDroidXDesk.Native
 
         public void Save()
         {
+            string tmpPath = DbPath + ".cs_tmp_" + Process.GetCurrentProcess().Id;
             try
             {
                 Dictionary<string, object> root = new Dictionary<string, object>();
@@ -187,12 +203,26 @@ namespace JDroidXDesk.Native
                 root["notifications"] = Notifications ?? new List<NotificationItem>();
                 root["logs"] = Logs;
 
+                if (_preservedExtraKeys != null)
+                {
+                    foreach (KeyValuePair<string, object> kvp in _preservedExtraKeys)
+                    {
+                        if (!root.ContainsKey(kvp.Key))
+                        {
+                            root[kvp.Key] = kvp.Value;
+                        }
+                    }
+                }
+
                 string json = serializer.Serialize(root);
-                File.WriteAllText(DbPath, json);
+                File.WriteAllText(tmpPath, json);
+                File.Copy(tmpPath, DbPath, true);
+                try { File.Delete(tmpPath); } catch { }
                 SyncYaml();
             }
             catch (Exception ex)
             {
+                try { if (File.Exists(tmpPath)) File.Delete(tmpPath); } catch { }
                 Debug.WriteLine("Database Save Exception: " + ex.Message);
             }
         }

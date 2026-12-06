@@ -533,10 +533,17 @@
         </section>
     </div>
 
+    <!-- Platform Adapters & Common Services -->
+    <script src="services/api-client.js"></script>
+    <script src="services/storage-service.js"></script>
+    <script src="services/ui-components.js"></script>
+
     <!-- Admin JavaScript Logic -->
     <script>
         class ServerAdminDashboard {
             constructor() {
+                this.api = (typeof window !== 'undefined' && window.apiClient) ? window.apiClient : null;
+                this.storage = (typeof window !== 'undefined' && window.storageService) ? window.storageService : null;
                 this.config = null;
                 this.telemetry = null;
                 this.logs = [];

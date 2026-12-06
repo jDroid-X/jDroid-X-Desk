@@ -49,6 +49,7 @@ const DEFAULT_SETTINGS = {
         customDomain: 'https://desk.jdroid-x.com',
         portalUrl: 'https://www.jdroid-x.com',
         tunnelPort: 7700,
+        tunnelId: 'ad79a58a-f017-49a0-a560-7f654565a482',
         discoveryPort: 8089,
         lanDiscovery: true,
         proxyMode: 'detect',
@@ -57,7 +58,22 @@ const DEFAULT_SETTINGS = {
         proxyPort: '',
         proxyAuthMode: 'ntlm',
         proxyUsername: '',
-        proxyPassword: ''
+        proxyPassword: '',
+        stunServers: [
+            'stun:stun.l.google.com:19302',
+            'stun:stun1.l.google.com:19302',
+            'stun:stun.cloudflare.com:3478'
+        ],
+        p2pPortRange: '50001-50003'
+    },
+    cloud: {
+        firebase: {
+            apiKey: '',
+            appId: '',
+            projectId: '',
+            dbUrl: '',
+            messagingSenderId: ''
+        }
     },
     wakeOnLan: {
         mode: 'enabled',
@@ -119,6 +135,21 @@ const DEFAULT_SETTINGS = {
     printer: {
         incomingPrintJobs: 'default_printer',
         autoPrint: false
+    },
+    fleet: {
+        batchLimit: 8,
+        enableExpandableDetails: true,
+        autoRefreshSeconds: 15
+    },
+    history: {
+        batchLimit: 10,
+        retentionDays: 7,
+        autoPurgeOldLogs: true
+    },
+    security: {
+        otpPrefix: 'JDX-',
+        otpLength: 8,
+        curtainEnabledOnUnattended: false
     },
     account: {
         email: '',
@@ -258,7 +289,7 @@ function purgeOldLogs(db) {
 }
 
 function writeDB(data) {
-    const tmpPath = DB_PATH + '.tmp_' + Date.now();
+    const tmpPath = DB_PATH + '.tmp_' + process.pid + '_' + Date.now();
     try {
         const jsonStr = JSON.stringify(data, null, 2);
         fs.writeFileSync(tmpPath, jsonStr, 'utf8');
@@ -272,20 +303,82 @@ function writeDB(data) {
                 throw renameErr;
             }
         }
-        // Single source: root database.json (mirror removed to eliminate duplication)
     } catch (e) {
         if (fs.existsSync(tmpPath)) { try { fs.unlinkSync(tmpPath); } catch (_) {} }
         throw e;
     }
 }
 
+function getNativePort(db) {
+    const d = db || {};
+    return (d.settings && d.settings.connection && d.settings.connection.relayPort)
+        || (d.settings && d.settings.general && d.settings.general.nativeCompanionPort)
+        || 8088;
+}
+
+function getTunnelConfig(db) {
+    const d = db || {};
+    const conn = (d.settings && d.settings.connection) || {};
+    return {
+        tunnelId: conn.tunnelId || 'ad79a58a-f017-49a0-a560-7f654565a482',
+        tunnelPort: conn.tunnelPort || process.env.PORT || 7700,
+        customDomain: conn.customDomain || 'https://desk.jdroid-x.com'
+    };
+}
+
+function normalizeRelationalCollections(parsed) {
+    let changed = false;
+    // Sync active/history session projections without duplicating records
+    if (Array.isArray(parsed.sessions)) {
+        if (Array.isArray(parsed.sessions_active) && parsed.sessions_active.length > 0) {
+            for (const s of parsed.sessions_active) {
+                if (s && s.id && !parsed.sessions.some(x => x.id === s.id)) {
+                    parsed.sessions.push(s);
+                    changed = true;
+                }
+            }
+        }
+        if (Array.isArray(parsed.sessions_history) && parsed.sessions_history.length > 0) {
+            for (const s of parsed.sessions_history) {
+                if (s && s.id && !parsed.sessions.some(x => x.id === s.id)) {
+                    parsed.sessions.push(s);
+                    changed = true;
+                }
+            }
+        }
+    }
+    if (Array.isArray(parsed.invites) && Array.isArray(parsed.invitation_tokens) && parsed.invitation_tokens.length > 0) {
+        for (const tok of parsed.invitation_tokens) {
+            if (tok && tok.id && !parsed.invites.some(i => i.id === tok.id)) {
+                parsed.invites.push(tok);
+                changed = true;
+            }
+        }
+    }
+    return changed;
+}
+
 function readDB() {
     if (!fs.existsSync(DB_PATH)) {
         fs.writeFileSync(DB_PATH, JSON.stringify(DEFAULT_SCHEMA, null, 2));
     }
+    let parsed = null;
+    let lastErr = null;
     try {
         const raw = fs.readFileSync(DB_PATH, 'utf8');
-        const parsed = JSON.parse(raw);
+        if (raw && raw.trim().length > 0) {
+            parsed = JSON.parse(raw);
+        }
+    } catch (e) {
+        lastErr = e;
+    }
+
+    if (!parsed) {
+        console.warn('[DATABASE READ ERROR]:', lastErr ? lastErr.message : 'Empty read');
+        return { ...DEFAULT_SCHEMA };
+    }
+
+    try {
         let dirty = false;
         for (const key of Object.keys(DEFAULT_SCHEMA)) {
             if (!parsed[key] || (Array.isArray(parsed[key]) && parsed[key].length === 0 && Array.isArray(DEFAULT_SCHEMA[key]) && DEFAULT_SCHEMA[key].length > 0)) {
@@ -293,16 +386,60 @@ function readDB() {
                 dirty = true;
             }
         }
+
+        // Relational Integrity Self-Healing Guard (OOPS MVC Schema Invariant):
+        // Ensure every device with a groupId maps to a registered group
+        if (Array.isArray(parsed.devices) && Array.isArray(parsed.groups)) {
+            parsed.devices.forEach(d => {
+                if (d.groupId && !parsed.groups.some(g => g.id === d.groupId)) {
+                    const defaultGroup = DEFAULT_SCHEMA.groups && DEFAULT_SCHEMA.groups.find(g => g.id === d.groupId);
+                    if (defaultGroup) {
+                        parsed.groups.push({ ...defaultGroup });
+                        dirty = true;
+                    } else {
+                        parsed.groups.push({
+                            id: d.groupId,
+                            name: d.group || 'Device Group',
+                            desc: 'Auto-registered device group',
+                            description: 'Auto-registered device group',
+                            members: 1
+                        });
+                        dirty = true;
+                    }
+                }
+            });
+
+            // Synchronize group members counts and normalize desc/description
+            parsed.groups.forEach(g => {
+                const count = parsed.devices.filter(d => d.groupId === g.id).length;
+                if (g.members !== count) { g.members = count; dirty = true; }
+                const descStr = g.description || g.desc || '';
+                if (!g.description && descStr) { g.description = descStr; dirty = true; }
+                if (!g.desc && descStr) { g.desc = descStr; dirty = true; }
+            });
+
+            // Synchronize contact group associations
+            if (Array.isArray(parsed.contacts)) {
+                parsed.contacts.forEach(c => {
+                    if (c.group && !c.groupId) {
+                        const matched = parsed.groups.find(g => g.name === c.group);
+                        if (matched) { c.groupId = matched.id; dirty = true; }
+                    } else if (c.groupId && !parsed.groups.some(g => g.id === c.groupId)) {
+                        const defaultGroup = DEFAULT_SCHEMA.groups && DEFAULT_SCHEMA.groups.find(g => g.id === c.groupId);
+                        if (defaultGroup) {
+                            parsed.groups.push({ ...defaultGroup });
+                            dirty = true;
+                        }
+                    }
+                });
+            }
+        }
+        if (normalizeRelationalCollections(parsed)) dirty = true;
         if (purgeOldLogs(parsed)) dirty = true;
         if (dirty) writeDB(parsed);
         return parsed;
     } catch (e) {
         console.warn('[DATABASE READ ERROR]:', e.message);
-        // If unrecoverable, return default schema in memory without dumping uncontrolled backups in root
-        console.warn('[DATABASE RESET] Serving clean default schema in memory.');
-        try {
-            fs.writeFileSync(DB_PATH, JSON.stringify(DEFAULT_SCHEMA, null, 2));
-        } catch (_) {}
         return { ...DEFAULT_SCHEMA };
     }
 }
@@ -373,5 +510,7 @@ module.exports = {
     purgeOldLogs,
     createDatabaseBackup,
     pruneRegulatoryBackups,
-    deepMerge
+    deepMerge,
+    getNativePort,
+    getTunnelConfig
 };

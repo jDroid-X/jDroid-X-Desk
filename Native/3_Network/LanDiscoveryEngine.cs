@@ -123,8 +123,8 @@ namespace JDroidXDesk.Native
         public void RegisterDiscoveredDesk(string deskId, string endpoint, string machineName = "", string tunnelUrl = "")
         {
             if (string.IsNullOrEmpty(deskId) || string.IsNullOrEmpty(endpoint)) return;
-            string cleanId = deskId.Trim().Replace(" ", "").Replace("-", "");
-            string formattedId = (cleanId.Length == 9) ? string.Format("{0}-{1}-{2}", cleanId.Substring(0, 3), cleanId.Substring(3, 3), cleanId.Substring(6, 3)) : deskId.Trim();
+            string cleanId = DeskIdentityService.Instance.NormalizeId(deskId);
+            string formattedId = DeskIdentityService.Instance.FormatId(deskId);
 
             string ip = "";
             int port = 8088;
@@ -200,7 +200,7 @@ namespace JDroidXDesk.Native
         {
             endpoint = null;
             if (string.IsNullOrEmpty(deskId)) return false;
-            string cleanId = deskId.Trim().Replace(" ", "").Replace("-", "");
+            string cleanId = DeskIdentityService.Instance.NormalizeId(deskId);
             lock (_lock)
             {
                 if (_discoveredEndpoints.TryGetValue(deskId, out endpoint) ||

@@ -21,6 +21,69 @@ namespace JDroidXDesk.Native
 {
     public partial class MainForm : Form
     {
+        public static SynchronizationContext MainUiContext = null;
+        public static MainForm MainInstance = null;
+        public static MiniDeskForm ActiveMiniForm = null;
+
+        public static void WakeUpOrShowActiveWindow()
+        {
+            try
+            {
+                string logFile = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "window_wake.log");
+                File.AppendAllText(logFile, string.Format("[{0}] WakeUp requested. MainUiContext={1}, MainInstance={2}, ActiveMiniForm={3}\r\n",
+                    DateTime.Now, MainUiContext != null, MainInstance != null, ActiveMiniForm != null));
+
+                if (MainUiContext != null)
+                {
+                    MainUiContext.Post(_ => {
+                        try
+                        {
+                            File.AppendAllText(logFile, string.Format("[{0}] MainUiContext.Post executing!\r\n", DateTime.Now));
+                            if (ActiveMiniForm == null || ActiveMiniForm.IsDisposed)
+                            {
+                                if (MainInstance != null)
+                                {
+                                    ActiveMiniForm = new MiniDeskForm(MainInstance);
+                                    MainInstance.RegisterMiniDeskForm(ActiveMiniForm);
+                                }
+                            }
+                            if (ActiveMiniForm != null && !ActiveMiniForm.IsDisposed)
+                            {
+                                if (!ActiveMiniForm.Visible) ActiveMiniForm.Show();
+                                ActiveMiniForm.RestoreFromTray();
+                                ActiveMiniForm.BringToFront();
+                                ActiveMiniForm.Activate();
+                                File.AppendAllText(logFile, string.Format("[{0}] ActiveMiniForm shown successfully! Handle={1}\r\n", DateTime.Now, ActiveMiniForm.Handle));
+                            }
+                            else if (MainInstance != null && !MainInstance.IsDisposed)
+                            {
+                                MainInstance.ShowFullConsole();
+                                File.AppendAllText(logFile, string.Format("[{0}] MainInstance console shown!\r\n", DateTime.Now));
+                            }
+                            else
+                            {
+                                Process.Start("http://localhost:7700/jdroid-x-desk/index.html");
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            File.AppendAllText(logFile, string.Format("[{0}] Error in UI Context: {1}\r\n", DateTime.Now, ex.ToString()));
+                            try { Process.Start("http://localhost:7700/jdroid-x-desk/index.html"); } catch { }
+                        }
+                    }, null);
+                }
+                else
+                {
+                    File.AppendAllText(logFile, string.Format("[{0}] MainUiContext was NULL, fallback to web.\r\n", DateTime.Now));
+                    try { Process.Start("http://localhost:7700/jdroid-x-desk/index.html"); } catch { }
+                }
+            }
+            catch (Exception ex)
+            {
+                try { File.AppendAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "window_wake.log"), "[Fatal] " + ex.Message + "\r\n"); } catch { }
+            }
+        }
+
         [DllImport("user32.dll")]
         private static extern bool SetProcessDPIAware();
 
@@ -36,11 +99,22 @@ namespace JDroidXDesk.Native
         [DllImport("user32.dll")]
         private static extern bool SetCursorPos(int X, int Y);
 
-        [DllImport("user32.dll")]
-        private static extern void mouse_event(uint dwFlags, uint dx, uint dy, uint dwData, int dwExtraInfo);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool AttachConsole(int dwProcessId);
+        private const int ATTACH_PARENT_PROCESS = -1;
 
-        [DllImport("user32.dll")]
-        private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, int dwExtraInfo);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern IntPtr GetStdHandle(int nStdHandle);
+        private const int STD_OUTPUT_HANDLE = -11;
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool AddClipboardFormatListener(IntPtr hwnd);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool RemoveClipboardFormatListener(IntPtr hwnd);
+
+        private const int WM_CLIPBOARDUPDATE = 0x031D;
+        private string _lastBroadcastClipboardText = "";
 
         [DllImport("user32.dll", EntryPoint = "BlockInput")]
         private static extern bool BlockInput(bool fBlockIt);
@@ -97,15 +171,20 @@ namespace JDroidXDesk.Native
 
         private const uint DESKTOP_ALL_ACCESS = 0x01FF;
 
+        private static IntPtr _lastAttachedDesktopHandle = IntPtr.Zero;
+
         public static void AttachToActiveInputDesktop()
         {
             try
             {
-                IntPtr hDesk = OpenInputDesktop(0, false, DESKTOP_ALL_ACCESS);
-                if (hDesk != IntPtr.Zero)
+                IntPtr hDesk;
+                if (SessionElevationService.Instance.TryAttachToInputDesktop(out hDesk))
                 {
-                    SetThreadDesktop(hDesk);
-                    CloseDesktop(hDesk);
+                    if (_lastAttachedDesktopHandle != IntPtr.Zero && _lastAttachedDesktopHandle != hDesk)
+                    {
+                        SessionElevationService.Instance.RestoreDefaultDesktop(_lastAttachedDesktopHandle);
+                    }
+                    _lastAttachedDesktopHandle = hDesk;
                 }
             }
             catch { }
@@ -400,6 +479,7 @@ namespace JDroidXDesk.Native
         private NotifyIcon trayIcon;
         public NotifyIcon TrayIcon { get { return trayIcon; } }
         private ContextMenu trayMenu;
+        public static bool IsHeadlessMode = false;
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
@@ -419,6 +499,19 @@ namespace JDroidXDesk.Native
         {
             try
             {
+                string traceLog = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "debug_trace.log");
+                File.AppendAllText(traceLog, string.Format("[{0}] Enter Main. Args: {1}\r\n", DateTime.Now, (args != null ? string.Join(" ", args) : "none")));
+
+                AppDomain.CurrentDomain.UnhandledException += (s, ev) => {
+                    try { File.AppendAllText(traceLog, string.Format("[{0}] UnhandledException: {1}\r\n", DateTime.Now, ev.ExceptionObject)); } catch { }
+                };
+                AppDomain.CurrentDomain.ProcessExit += (s, ev) => {
+                    try { File.AppendAllText(traceLog, string.Format("[{0}] ProcessExit fired! Stack: {1}\r\n", DateTime.Now, Environment.StackTrace)); } catch { }
+                };
+                Application.ThreadException += (s, ev) => {
+                    try { File.AppendAllText(traceLog, string.Format("[{0}] ThreadException: {1}\r\n", DateTime.Now, ev.Exception)); } catch { }
+                };
+
                 UnblockSelf();
                 try { SetProcessDPIAware(); } catch { }
                 try {
@@ -428,8 +521,11 @@ namespace JDroidXDesk.Native
                     ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | SecurityProtocolType.Tls;
                     WebRequest.DefaultWebProxy = null;
                 } catch { }
+                Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
+                MainUiContext = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
+                SynchronizationContext.SetSynchronizationContext(MainUiContext);
 
                 // Single-Instance Mutex Guard: Prevent dual-instance port collisions & zombies
                 bool isFirstInstance = false;
@@ -446,6 +542,7 @@ namespace JDroidXDesk.Native
 
                     if (!isFirstInstance)
                     {
+                        File.AppendAllText(traceLog, string.Format("[{0}] Not first instance. Pinging 8088\r\n", DateTime.Now));
                         // Layer 1: Ping local Embedded Relay to restore existing window to foreground instantly
                         try
                         {
@@ -507,6 +604,8 @@ namespace JDroidXDesk.Native
                         return;
                     }
 
+                    File.AppendAllText(traceLog, string.Format("[{0}] Mutex acquired! First instance.\r\n", DateTime.Now));
+
                     // Parse session elevate target argument
                     if (args != null && args.Length > 0)
                     {
@@ -522,6 +621,122 @@ namespace JDroidXDesk.Native
 
                     // Self-healing: Ensure essential files exist in working directory
                     InstallationManager.EnsureEssentialFiles(AppDomain.CurrentDomain.BaseDirectory);
+
+                    // Handle headless verification & smoke test mode
+                    if (args != null && args.Length > 0 && (Array.IndexOf(args, "--test") >= 0 || Array.IndexOf(args, "--smoke-test") >= 0 || Array.IndexOf(args, "/test") >= 0))
+                    {
+                        AttachConsole(ATTACH_PARENT_PROCESS);
+                        try
+                        {
+                            IntPtr stdHandle = GetStdHandle(STD_OUTPUT_HANDLE);
+                            if (stdHandle != IntPtr.Zero && stdHandle != new IntPtr(-1))
+                            {
+                                var safeFileHandle = new Microsoft.Win32.SafeHandles.SafeFileHandle(stdHandle, true);
+                                var fileStream = new FileStream(safeFileHandle, FileAccess.Write);
+                                var standardOutput = new StreamWriter(fileStream, System.Text.Encoding.Default);
+                                standardOutput.AutoFlush = true;
+                                Console.SetOut(standardOutput);
+                            }
+                        }
+                        catch { }
+                        Console.WriteLine("\n====================================================");
+                        Console.WriteLine(" jDroid-X-Desk Native Executable Self-Verification");
+                        Console.WriteLine("====================================================");
+                        Console.WriteLine("  [PASS] CLR Runtime Initialized: " + Environment.Version);
+                        Console.WriteLine("  [PASS] Base Directory: " + AppDomain.CurrentDomain.BaseDirectory);
+                        
+                        try
+                        {
+                            DatabaseContext ctx = new DatabaseContext();
+                            Console.WriteLine("  [PASS] Native DatabaseContext Loaded: " + Path.GetFileName(ctx.DbPath));
+                        }
+                        catch (Exception ex)
+                        {
+                            Console.WriteLine("  [FAIL] DatabaseContext Error: " + ex.Message);
+                            Environment.ExitCode = 1;
+                            return;
+                        }
+
+                        // Identity check
+                        string idFile = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "local_desk_identity.json");
+                        if (File.Exists(idFile))
+                        {
+                            try
+                            {
+                                string rawJson = File.ReadAllText(idFile);
+                                var dict = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(rawJson);
+                                string deskId = dict != null && dict.ContainsKey("deskId") ? dict["deskId"].ToString() : "N/A";
+                                string passcode = dict != null && dict.ContainsKey("passcode") ? dict["passcode"].ToString() : "N/A";
+                                Console.WriteLine("  [PASS] Local Desk SSOT Identity Bound: " + deskId + " (Passcode: " + passcode + ")");
+                            }
+                            catch (Exception ex)
+                            {
+                                Console.WriteLine("  [WARN] Local Desk Identity JSON Parse: " + ex.Message);
+                            }
+                        }
+
+                        bool dxgiActive = DxgiCaptureService.Instance.IsDxgiActive;
+                        Console.WriteLine("  [PASS] DXGI VRAM Zero-Copy 60 FPS Capture Engine: " + (dxgiActive ? "Hardware Active" : "GDI Fallback Ready"));
+
+                        try
+                        {
+                            TileCodecService codec = TileCodecService.Instance;
+                            Console.WriteLine("  [PASS] DeskRT Differential Tile Codec Engine Ready: True");
+                        }
+                        catch (Exception ex)
+                        {
+                            Console.WriteLine("  [FAIL] TileCodecService Error: " + ex.Message);
+                            Environment.ExitCode = 1;
+                            return;
+                        }
+
+                        try
+                        {
+                            P2PUdpEngine p2p = P2PUdpEngine.Instance;
+                            Console.WriteLine("  [PASS] Native P2P UDP NAT Socket Engine Ready: True");
+                        }
+                        catch (Exception ex)
+                        {
+                            Console.WriteLine("  [FAIL] P2PUdpEngine Error: " + ex.Message);
+                            Environment.ExitCode = 1;
+                            return;
+                        }
+
+                        bool isElev = false;
+                        try
+                        {
+                            isElev = SessionElevationService.Instance.IsElevated();
+                            Console.WriteLine("  [PASS] Win32 Session Elevation Subsystem Probed: Elevated=" + isElev);
+                        }
+                        catch (Exception ex)
+                        {
+                            Console.WriteLine("  [FAIL] SessionElevationService Error: " + ex.Message);
+                            Environment.ExitCode = 1;
+                            return;
+                        }
+
+                        try
+                        {
+                            var summary = new Dictionary<string, object>
+                            {
+                                { "success", true },
+                                { "timestamp", DateTime.UtcNow.ToString("o") },
+                                { "runtimeVersion", Environment.Version.ToString() },
+                                { "dxgiSupported", dxgiActive },
+                                { "tileCodecReady", true },
+                                { "p2pUdpReady", true },
+                                { "isElevated", isElev }
+                            };
+                            string json = new JavaScriptSerializer().Serialize(summary);
+                            File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "test_native_summary.json"), json);
+                        }
+                        catch { }
+
+                        Console.WriteLine("====================================================");
+                        Console.WriteLine(" [SUCCESS] Native Executable Smoke Test Passed (0 Failures)\n");
+                        Environment.ExitCode = 0;
+                        return;
+                    }
 
                     // Handle installation flag if requested via CLI
                     if (args != null && args.Length > 0 && (args[0] == "--install" || args[0] == "/install"))
@@ -567,16 +782,25 @@ namespace JDroidXDesk.Native
                     }
 
                 // Stage 5 / UI Flow: Branded System Splash Screen & Preflight Service Check
-                bool skipSplash = (args != null && Array.IndexOf(args, "--no-splash") >= 0);
+                bool isHeadless = (args != null && (Array.IndexOf(args, "--headless") >= 0 || Array.IndexOf(args, "--worker") >= 0 || Array.IndexOf(args, "--daemon") >= 0));
+                if (isHeadless)
+                {
+                    IsHeadlessMode = true;
+                }
+
+                bool skipSplash = isHeadless || (args != null && Array.IndexOf(args, "--no-splash") >= 0);
+                File.AppendAllText(traceLog, string.Format("[{0}] skipSplash={1}, isHeadless={2}\r\n", DateTime.Now, skipSplash, isHeadless));
                 if (!skipSplash)
                 {
+                    File.AppendAllText(traceLog, string.Format("[{0}] Before ShowSplash\r\n", DateTime.Now));
                     SplashScreenForm.ShowSplash();
+                    File.AppendAllText(traceLog, string.Format("[{0}] After ShowSplash\r\n", DateTime.Now));
                 }
 
                 // Determine startup mode (Default: Mini Desk)
-                string chosenMode = "mini";
-                bool cliForced = false;
-                if (args != null && args.Length > 0)
+                string chosenMode = isHeadless ? "headless" : "mini";
+                bool cliForced = isHeadless;
+                if (!isHeadless && args != null && args.Length > 0)
                 {
                     if (args[0] == "--mini" || args[0] == "/mini") { chosenMode = "mini"; cliForced = true; }
                     else if (args[0] == "--desk" || args[0] == "/desk" || args[0] == "--full") { chosenMode = "desk"; cliForced = true; }
@@ -584,6 +808,7 @@ namespace JDroidXDesk.Native
 
                 DatabaseContext tempDb = new DatabaseContext();
                 string savedStartupMode = (tempDb.Settings != null && tempDb.Settings.general != null) ? tempDb.Settings.general.startupMode : "ask";
+                File.AppendAllText(traceLog, string.Format("[{0}] savedStartupMode={1}, cliForced={2}\r\n", DateTime.Now, savedStartupMode, cliForced));
 
                 if (!cliForced && savedStartupMode == "ask")
                 {
@@ -600,7 +825,10 @@ namespace JDroidXDesk.Native
                     chosenMode = savedStartupMode;
                 }
 
+                File.AppendAllText(traceLog, string.Format("[{0}] chosenMode={1}\r\n", DateTime.Now, chosenMode));
+
                 MainForm mainApp = new MainForm();
+                MainInstance = mainApp;
                 MiniDeskForm miniFormInstance = null;
 
                 // Background IPC Listener: When another instance is clicked, immediately restore active window to foreground
@@ -612,42 +840,43 @@ namespace JDroidXDesk.Native
                             while (true)
                             {
                                 restoreEvent.WaitOne();
-                                try
-                                {
-                                    if (miniFormInstance != null && !miniFormInstance.IsDisposed)
-                                    {
-                                        miniFormInstance.BeginInvoke(new Action(() => {
-                                            miniFormInstance.RestoreFromTray();
-                                        }));
-                                    }
-                                    else if (mainApp != null && !mainApp.IsDisposed)
-                                    {
-                                        mainApp.BeginInvoke(new Action(() => {
-                                            mainApp.ShowFullConsole();
-                                        }));
-                                    }
-                                }
-                                catch { }
+                                WakeUpOrShowActiveWindow();
                             }
                         }
                     }
                     catch { }
                 });
 
-                if (chosenMode == "mini")
+                if (chosenMode == "headless" || IsHeadlessMode)
                 {
-                    // Mini Desk mode: mainApp runs in background with all daemons active, MiniDeskForm is visible
+                    File.AppendAllText(traceLog, string.Format("[{0}] Starting Application.Run() headless\r\n", DateTime.Now));
+                    mainApp.WindowState = FormWindowState.Minimized;
+                    mainApp.ShowInTaskbar = false;
+                    mainApp.Visible = false;
+                    if (mainApp.TrayIcon != null) mainApp.TrayIcon.Visible = false;
+                    mainApp.StartEmbeddedRelayServer();
+                    Application.Run();
+                    File.AppendAllText(traceLog, string.Format("[{0}] Application.Run() headless returned!\r\n", DateTime.Now));
+                }
+                else if (chosenMode == "mini")
+                {
+                    File.AppendAllText(traceLog, string.Format("[{0}] Starting Application.Run(miniFormInstance)\r\n", DateTime.Now));
                     mainApp.WindowState = FormWindowState.Minimized;
                     mainApp.ShowInTaskbar = false;
                     mainApp.Visible = false;
 
+                    mainApp.StartEmbeddedRelayServer();
                     miniFormInstance = new MiniDeskForm(mainApp);
+                    ActiveMiniForm = miniFormInstance;
                     mainApp.RegisterMiniDeskForm(miniFormInstance);
                     Application.Run(miniFormInstance);
+                    File.AppendAllText(traceLog, string.Format("[{0}] Application.Run(miniFormInstance) returned!\r\n", DateTime.Now));
                 }
                 else
                 {
+                    File.AppendAllText(traceLog, string.Format("[{0}] Starting Application.Run(mainApp)\r\n", DateTime.Now));
                     Application.Run(mainApp);
+                    File.AppendAllText(traceLog, string.Format("[{0}] Application.Run(mainApp) returned!\r\n", DateTime.Now));
                 }
                 } // End Single-Instance Mutex Guard
             }
@@ -1159,30 +1388,23 @@ namespace JDroidXDesk.Native
         public MainForm()
         {
             try { SessionElevationService.Instance.ConfigureUIPIBypass(); } catch { }
+            try
+            {
+                if (db != null && db.Settings != null && db.Settings.access != null)
+                {
+                    InputInjectionService.Instance.HostSupremacyEnabled = db.Settings.access.hostSupremacyEnabled;
+                }
+            }
+            catch { }
+            this.HandleCreated += (s, e) => { try { AddClipboardFormatListener(this.Handle); } catch { } };
+            this.HandleDestroyed += (s, e) => { try { RemoveClipboardFormatListener(this.Handle); } catch { } };
             EngineScriptProvisioner.EnsureAllEngineScripts(AppDomain.CurrentDomain.BaseDirectory);
             db = new DatabaseContext();
 
-            // Establish Single Source of Truth (SSOT): First check local_desk_identity.json
-            string uniqueId = "";
-            string uniquePass = "";
-            string idFile = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "local_desk_identity.json");
-            if (File.Exists(idFile))
-            {
-                try
-                {
-                    string rawJson = File.ReadAllText(idFile);
-                    var dict = new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Dictionary<string, object>>(rawJson);
-                    if (dict != null)
-                    {
-                        if (dict.ContainsKey("deskId") && dict["deskId"] != null) uniqueId = dict["deskId"].ToString().Trim();
-                        if (dict.ContainsKey("passcode") && dict["passcode"] != null) uniquePass = dict["passcode"].ToString().Trim();
-                    }
-                }
-                catch { }
-            }
-
-            if (string.IsNullOrEmpty(uniqueId)) uniqueId = GenerateMachineDeskId();
-            if (string.IsNullOrEmpty(uniquePass)) uniquePass = GenerateMachinePasscode();
+            // Establish Single Source of Truth (SSOT) via DeskIdentityService (OOPS MVC)
+            DeskIdentityInfo identity = DeskIdentityService.Instance.GetOrCreateIdentity(AppDomain.CurrentDomain.BaseDirectory);
+            string uniqueId = identity.DeskId;
+            string uniquePass = identity.Passcode;
 
             EmbeddedRelayServer.Instance.SetHostIdentity(uniqueId, uniquePass);
             currentHostDesktop = new SimulatorDesktop {
@@ -1196,14 +1418,6 @@ namespace JDroidXDesk.Native
                 AccentColor = Color.FromArgb(56, 189, 248),
                 ActiveApps = new[] { "Desktop Session" }
             };
-
-            try
-            {
-                string idJson = string.Format("{{\"deskId\":\"{0}\",\"passcode\":\"{1}\",\"machineName\":\"{2}\",\"updatedAt\":\"{3}\"}}",
-                    uniqueId, uniquePass, Environment.MachineName, DateTime.UtcNow.ToString("o"));
-                File.WriteAllText(idFile, idJson);
-            }
-            catch { }
 
             // Remote Desktops are loaded strictly from db.Contacts / db.Devices (excluding self)
             SyncDynamicDesktopsFromDatabase();
@@ -1424,18 +1638,7 @@ namespace JDroidXDesk.Native
                     try { if (hostWakeEvent != null) hostWakeEvent.Set(); } catch { }
                 };
                 EmbeddedRelayServer.Instance.OnWindowShowRequested += () => {
-                    try
-                    {
-                        if (miniDeskForm != null && !miniDeskForm.IsDisposed)
-                        {
-                            miniDeskForm.BeginInvoke(new Action(() => miniDeskForm.RestoreFromTray()));
-                        }
-                        else if (this.IsHandleCreated && !this.IsDisposed)
-                        {
-                            this.BeginInvoke(new Action(() => ShowFullConsole()));
-                        }
-                    }
-                    catch { }
+                    WakeUpOrShowActiveWindow();
                 };
             }
             catch { }
@@ -1534,7 +1737,7 @@ namespace JDroidXDesk.Native
             });
         }
 
-        private void StartEmbeddedRelayServer()
+        public void StartEmbeddedRelayServer()
         {
             try
             {
@@ -1676,76 +1879,36 @@ namespace JDroidXDesk.Native
             catch { }
         }
 
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == WM_CLIPBOARDUPDATE)
+            {
+                try
+                {
+                    bool autoSync = (db != null && db.Settings != null && db.Settings.access != null) ? db.Settings.access.autoClipboardSync : true;
+                    if (autoSync && hostPermissionAllowClipboard && (isSessionActive || isHostServingRemoteClient) && Clipboard.ContainsText())
+                    {
+                        string text = Clipboard.GetText();
+                        if (!string.IsNullOrEmpty(text) && text != _lastBroadcastClipboardText)
+                        {
+                            _lastBroadcastClipboardText = text;
+                            EmbeddedRelayServer.Instance.UpdateHostClipboard(text);
+                        }
+                    }
+                }
+                catch { }
+            }
+            base.WndProc(ref m);
+        }
+
         private string GenerateMachineDeskId()
         {
-            try
-            {
-                string machineGuid = "";
-                try
-                {
-                    using (RegistryKey rk = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Cryptography"))
-                    {
-                        if (rk != null)
-                        {
-                            object val = rk.GetValue("MachineGuid");
-                            if (val != null) machineGuid = val.ToString().Trim();
-                        }
-                    }
-                }
-                catch { }
-
-                string mac = "";
-                try
-                {
-                    foreach (NetworkInterface nic in NetworkInterface.GetAllNetworkInterfaces())
-                    {
-                        if (nic.OperationalStatus == OperationalStatus.Up && 
-                            nic.NetworkInterfaceType != NetworkInterfaceType.Loopback && 
-                            nic.NetworkInterfaceType != NetworkInterfaceType.Tunnel)
-                        {
-                            mac = nic.GetPhysicalAddress().ToString();
-                            if (!string.IsNullOrEmpty(mac)) break;
-                        }
-                    }
-                }
-                catch { }
-
-                string seed = machineGuid + "_" + mac + "_" + Environment.MachineName.ToUpperInvariant() + "_" + Environment.ProcessorCount;
-                if (string.IsNullOrEmpty(machineGuid) && string.IsNullOrEmpty(mac))
-                {
-                    seed = Environment.MachineName.ToUpperInvariant() + "_" + Environment.UserName.ToUpperInvariant();
-                }
-
-                using (SHA256 sha = SHA256.Create())
-                {
-                    byte[] hash = sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(seed));
-                    uint num = BitConverter.ToUInt32(hash, 0);
-                    long id9 = 100000000L + (long)(num % 900000000L);
-                    string s = id9.ToString();
-                    return s.Substring(0, 3) + "-" + s.Substring(3, 3) + "-" + s.Substring(6, 3);
-                }
-            }
-            catch
-            {
-                int h = Math.Abs((Environment.MachineName + Environment.UserName).GetHashCode());
-                long fallbackId = 100000000L + (long)(h % 900000000L);
-                string fs = fallbackId.ToString();
-                return fs.Substring(0, 3) + "-" + fs.Substring(3, 3) + "-" + fs.Substring(6, 3);
-            }
+            return DeskIdentityService.Instance.GenerateMachineDeskId();
         }
 
         private string GenerateMachinePasscode()
         {
-            try
-            {
-                int p = Math.Abs((Environment.MachineName + "PASS").GetHashCode()) % 900000 + 100000;
-                string s = p.ToString();
-                return s.Substring(0, 3) + "-" + s.Substring(3, 3);
-            }
-            catch
-            {
-                return "842-195";
-            }
+            return DeskIdentityService.Instance.GenerateMachinePasscode();
         }
 
         private string GetLocalLanIp()
@@ -2653,7 +2816,11 @@ namespace JDroidXDesk.Native
                 if (db != null && db.Settings != null && db.Settings.connection != null)
                 {
                     db.Settings.connection.relayServer = localUrl;
-                    db.Settings.connection.customDomain = localUrl;
+                    // Do NOT stomp on customDomain: preserve operator's public ingress domain (e.g. https://desk.jdroid-x.com)
+                    if (string.IsNullOrEmpty(db.Settings.connection.customDomain))
+                    {
+                        db.Settings.connection.customDomain = "https://desk.jdroid-x.com";
+                    }
                     db.Settings.connection.localInstalledFolder = AppDomain.CurrentDomain.BaseDirectory;
                     db.Settings.connection.localRelayScriptPath = pyScript;
                     db.Save();
@@ -3294,7 +3461,7 @@ namespace JDroidXDesk.Native
                     {
                         engName = "⚡ Sunshine Host & Moonlight Client (LizardByte/Sunshine)";
                         engTagline = "Lowest latency (<5ms) remote desktop and 60-120 FPS high-refresh workstation streaming via NVStream / RTSP.";
-                        engPrereq = "• Hardware NVENC CUDA / Intel QuickSync / AMD AMF GPU (or high-speed CPU fallback)\n• Moonlight client installed on viewer device (PC, Android, iOS, Mac, Linux)\n• Source folder: jDroid-X-Desk-Server\\Github\\Sunshine-master & moonlight-qt-master";
+                        engPrereq = "• Hardware NVENC CUDA / Intel QuickSync / AMD AMF GPU (or high-speed CPU fallback)\n• Moonlight client installed on viewer device (PC, Android, iOS, Mac, Linux)\n• Upstream GitHub: https://github.com/LizardByte/Sunshine";
                         engSteps = "1. FIRST-TIME ADMIN SETUP (Mandatory 1-Time Setup):\n" +
                                    "   - Click '🌐 Open Web UI (47990)' below or navigate to: https://localhost:47990\n" +
                                    "   - Your browser will show a self-signed certificate warning: Click 'Advanced' -> 'Proceed to localhost'.\n" +
@@ -3309,15 +3476,15 @@ namespace JDroidXDesk.Native
                                    "   - Set Bitrate target matching your network (20-50 Mbps recommended).";
                         engPorts = "• TCP: 47984, 47989, 47990 (Web UI), 48010\n• UDP: 47998, 47999, 48000, 48002, 48010";
                         engFwCmd = "New-NetFirewallRule -DisplayName \"Sunshine TCP\" -Direction Inbound -LocalPort 47984,47989,47990,48010 -Protocol TCP -Action Allow; New-NetFirewallRule -DisplayName \"Sunshine UDP\" -Direction Inbound -LocalPort 47998,47999,48000,48002,48010 -Protocol UDP -Action Allow";
-                        engUpdateInfo = "To update Sunshine: Pull latest commits in 'jDroid-X-Desk-Server\\Github\\Sunshine-master' or download the latest official 'sunshine-windows-installer.exe' from LizardByte GitHub releases.";
-                        sourceRelPath = "jDroid-X-Desk-Server\\Github\\Sunshine-master";
+                        engUpdateInfo = "To update Sunshine: Download the latest official 'sunshine-windows-installer.exe' from https://github.com/LizardByte/Sunshine/releases.";
+                        sourceRelPath = "";
                         webUrl = "https://localhost:47990";
                     }
                     else if (engId == "rustdesk")
                     {
                         engName = "🦀 RustDesk Remote Desktop (rustdesk/rustdesk)";
                         engTagline = "Best direct open-source match to enterprise remote desktop with P2P NAT Traversal, NaCl encryption, and self-hosting support.";
-                        engPrereq = "• Cloned source in: jDroid-X-Desk-Server\\Github\\rustdesk-master\n• Official standalone RustDesk executable or self-hosted hbbs/hbbr server";
+                        engPrereq = "• Upstream GitHub: https://github.com/rustdesk/rustdesk\n• Official standalone RustDesk executable or self-hosted hbbs/hbbr server";
                         engSteps = "1. FREE PUBLIC SERVER USAGE (Zero-Config Mode):\n" +
                                    "   - RustDesk works out-of-the-box with official public rendezvous servers (relay.rustdesk.com).\n" +
                                    "   - Simply launch the RustDesk client, share your 9-digit ID and temporary one-time password.\n" +

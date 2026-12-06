@@ -55,13 +55,15 @@ else
 fi
 
 echo "[3/4] Installing background web server dependencies..."
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" &> /dev/null && pwd)"
+ROOT_DIR="$(cd "$SCRIPT_DIR/.." &> /dev/null && pwd)"
+cd "$ROOT_DIR" || exit 1
 npm install --no-audit
 if [ $? -ne 0 ]; then
     echo "[WARNING] NPM install encountered warnings, proceeding to launch..."
 fi
 
 echo "[4/4] Creating Desktop Shortcut..."
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" &> /dev/null && pwd)"
 
 if [ "$OS" = "Linux" ]; then
     DESKTOP_ENTRY="$HOME/.local/share/applications/jdroid-x-desk.desktop"
@@ -73,7 +75,7 @@ Version=1.0
 Type=Application
 Name=jDroid-X-Desk
 Comment=Unified Remote Desktop Console
-Exec=bash "$SCRIPT_DIR/Launch-Desk.sh"
+Exec=bash "$SCRIPT_DIR/launch-desk.sh"
 Terminal=false
 Categories=Utility;Network;
 EOL
@@ -90,8 +92,8 @@ elif [ "$OS" = "Darwin" ]; then
     MAC_DESKTOP="$HOME/Desktop/jDroid-X-Desk.command"
     cat > "$MAC_DESKTOP" <<EOL
 #!/bin/bash
-cd "$SCRIPT_DIR"
-bash ./Launch-Desk.sh
+cd "$ROOT_DIR"
+bash "$SCRIPT_DIR/launch-desk.sh"
 EOL
     chmod +x "$MAC_DESKTOP"
     echo "[SUCCESS] macOS Desktop shortcut (.command) created."

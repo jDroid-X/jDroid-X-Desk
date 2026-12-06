@@ -106,8 +106,8 @@ namespace JDroidXDesk.Native
             this.MinimumSize = new Size(800, 560);
             this.StartPosition = FormStartPosition.CenterScreen;
             this.FormBorderStyle = FormBorderStyle.Sizable;
-            this.BackColor = Color.FromArgb(248, 250, 252); // Light Theme Workspace
-            this.ForeColor = Color.FromArgb(15, 23, 42);
+            this.BackColor = Color.FromArgb(13, 20, 36); // Dark Obsidian Workspace (Login/Portal Parity)
+            this.ForeColor = Color.White;
             this.Font = new Font("Segoe UI", 9f);
             this.KeyPreview = true;
 
@@ -124,7 +124,7 @@ namespace JDroidXDesk.Native
             }
             try {
                 EmbeddedRelayServer.Instance.OnWindowShowRequested += () => {
-                    try { if (this.IsHandleCreated && !this.IsDisposed) { this.BeginInvoke(new Action(RestoreFromTray)); } } catch (Exception) {}
+                    MainForm.WakeUpOrShowActiveWindow();
                 };
             } catch (Exception) {}
 
@@ -179,7 +179,7 @@ namespace JDroidXDesk.Native
             {
                 Dock = DockStyle.Top,
                 Height = 74,
-                BackColor = Color.White
+                BackColor = Color.FromArgb(15, 23, 42)
             };
 
             // ROW 1: jDroid-X Tab Header
@@ -187,7 +187,7 @@ namespace JDroidXDesk.Native
             {
                 Dock = DockStyle.Top,
                 Height = 38,
-                BackColor = Color.FromArgb(248, 250, 252),
+                BackColor = Color.FromArgb(15, 23, 42),
                 Padding = new Padding(8, 2, 8, 2)
             };
             headerPanel.Paint += (s, e) => {
@@ -211,7 +211,7 @@ namespace JDroidXDesk.Native
             {
                 Text = "jDroid-X",
                 Font = new Font("Segoe UI", 10.5f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(15, 23, 42),
+                ForeColor = Color.White,
                 Location = new Point(28, 8),
                 AutoSize = true,
                 BackColor = Color.Transparent
@@ -222,7 +222,7 @@ namespace JDroidXDesk.Native
             {
                 Size = new Size(185, 28),
                 Location = new Point(105, 5),
-                BackColor = Color.White
+                BackColor = Color.FromArgb(19, 27, 48)
             };
             tabChip.Paint += (s, e) => {
                 using (Pen p = new Pen(Color.FromArgb(203, 213, 225), 1))
@@ -244,7 +244,7 @@ namespace JDroidXDesk.Native
             {
                 Text = "New Connection",
                 Font = new Font("Consolas", 9f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(30, 41, 59),
+                ForeColor = Color.FromArgb(234, 179, 8),
                 Location = new Point(26, 6),
                 AutoSize = true,
                 BackColor = Color.Transparent
@@ -350,7 +350,7 @@ namespace JDroidXDesk.Native
             {
                 Dock = DockStyle.Bottom,
                 Height = 36,
-                BackColor = Color.White,
+                BackColor = Color.FromArgb(15, 23, 42),
                 Padding = new Padding(6, 2, 6, 2)
             };
             toolbarPanel.Paint += (s, e) => {
@@ -500,27 +500,39 @@ namespace JDroidXDesk.Native
             pnlPreConnect = new Panel
             {
                 Dock = DockStyle.Fill,
-                BackColor = Color.FromArgb(248, 250, 252),
+                BackColor = Color.FromArgb(13, 20, 36),
                 Padding = new Padding(24, 20, 24, 20),
                 AutoScroll = true
             };
 
-            // CARD 1: THIS DESK CODE
+            // CARD 1: THIS DESK CODE (Context-Grouped Smart-Fit Layout)
             cardThisDesk = new ModernCardPanel
             {
+                Size = new Size(720, 118),
                 Dock = DockStyle.Top,
-                Height = 95,
-                BorderColor = Color.FromArgb(226, 232, 240),
-                BackColor = Color.White,
+                Height = 118,
+                BorderColor = Color.FromArgb(234, 179, 8),
+                BackColor = Color.FromArgb(19, 27, 48),
+                Padding = new Padding(16, 12, 16, 12),
                 Margin = new Padding(0, 0, 0, 16)
             };
             Label lblThisTitle = new Label
             {
-                Text = "THIS DESK CODE (Share with partner to allow remote control):",
+                Text = "YOUR DESK ID (GET SUPPORT)",
                 Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(100, 116, 139),
+                ForeColor = Color.FromArgb(251, 113, 133),
                 Location = new Point(16, 12),
                 AutoSize = true,
+                BackColor = Color.Transparent
+            };
+            Label lblThisUacBadge = new Label
+            {
+                Text = "🛡 UAC Ready",
+                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(74, 222, 128),
+                AutoSize = true,
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                Location = new Point(cardThisDesk.Width - 110, 12),
                 BackColor = Color.Transparent
             };
 
@@ -531,8 +543,8 @@ namespace JDroidXDesk.Native
             {
                 Text = myId,
                 Font = new Font("Consolas", 18f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(2, 132, 199), // Accent Sky
-                Location = new Point(16, 32),
+                ForeColor = Color.FromArgb(56, 189, 248), // Accent Sky
+                Location = new Point(16, 36),
                 AutoSize = true,
                 BackColor = Color.Transparent,
                 Cursor = Cursors.Hand
@@ -540,42 +552,12 @@ namespace JDroidXDesk.Native
             toolTip.SetToolTip(lblMyDeskId, "Click to copy your Desk ID");
             lblMyDeskId.Click += (s, e) => CopyDeskIdToClipboard();
 
-            btnCopyMyId = new ModernButton
-            {
-                Text = "📋 Copy Code",
-                Size = new Size(105, 34),
-                Location = new Point(275, 32),
-                NormalColor = Color.FromArgb(241, 245, 249),
-                HoverColor = Color.FromArgb(226, 232, 240),
-                TextColor = Color.FromArgb(15, 23, 42),
-                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold)
-            };
-            toolTip.SetToolTip(btnCopyMyId, "Copy your Desk ID to clipboard");
-            btnCopyMyId.Click += (s, e) => CopyDeskIdToClipboard();
-
-            Label lblMyPassBadge = new Label
-            {
-                Text = "🔑 Pass: " + myPass,
-                Font = new Font("Consolas", 10.5f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(71, 85, 105),
-                Location = new Point(390, 40),
-                AutoSize = true,
-                BackColor = Color.Transparent,
-                Cursor = Cursors.Hand
-            };
-            toolTip.SetToolTip(lblMyPassBadge, "Click to copy your One-Time Passcode");
-            lblMyPassBadge.Click += (s, e) => {
-                try {
-                    Clipboard.SetText(myPass);
-                    MessageBox.Show(this, "Passcode copied to clipboard: " + myPass, "Passcode Copied", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                } catch { }
-            };
-
             ModernButton btnOpenWeb = new ModernButton
             {
                 Text = "🌐 Open Web Console",
-                Size = new Size(165, 34),
-                Location = new Point(540, 32),
+                Size = new Size(165, 32),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                Location = new Point(cardThisDesk.Width - 181, 36),
                 NormalColor = Color.FromArgb(56, 189, 248),
                 HoverColor = Color.FromArgb(14, 165, 233),
                 TextColor = Color.White,
@@ -588,21 +570,55 @@ namespace JDroidXDesk.Native
                 } catch { }
             };
 
+            btnCopyMyId = new ModernButton
+            {
+                Text = "📋 Copy Code",
+                Size = new Size(110, 32),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                Location = new Point(cardThisDesk.Width - 299, 36),
+                NormalColor = Color.FromArgb(30, 41, 59),
+                HoverColor = Color.FromArgb(51, 65, 85),
+                TextColor = Color.White,
+                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold)
+            };
+            toolTip.SetToolTip(btnCopyMyId, "Copy your Desk ID to clipboard");
+            btnCopyMyId.Click += (s, e) => CopyDeskIdToClipboard();
+
+            Label lblMyPassBadge = new Label
+            {
+                Text = "One-Time Password: " + myPass,
+                Font = new Font("Consolas", 10f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(74, 222, 128),
+                Location = new Point(16, 84),
+                AutoSize = true,
+                BackColor = Color.Transparent,
+                Cursor = Cursors.Hand
+            };
+            toolTip.SetToolTip(lblMyPassBadge, "Click to copy your One-Time Passcode");
+            lblMyPassBadge.Click += (s, e) => {
+                try {
+                    Clipboard.SetText(myPass);
+                    MessageBox.Show(this, "Passcode copied to clipboard: " + myPass, "Passcode Copied", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                } catch { }
+            };
+
             lblMyDeskStatus = new Label
             {
-                Text = "🟢 Ready for Incoming Connections via Cloud Middle Bridge",
+                Text = "🟢 Ready via Cloud Bridge",
                 Font = new Font("Segoe UI", 8.5f),
                 ForeColor = Color.FromArgb(16, 185, 129),
-                Location = new Point(16, 70),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                Location = new Point(cardThisDesk.Width - 181, 84),
                 AutoSize = true,
                 BackColor = Color.Transparent
             };
 
             cardThisDesk.Controls.Add(lblThisTitle);
+            cardThisDesk.Controls.Add(lblThisUacBadge);
             cardThisDesk.Controls.Add(lblMyDeskId);
             cardThisDesk.Controls.Add(btnCopyMyId);
-            cardThisDesk.Controls.Add(lblMyPassBadge);
             cardThisDesk.Controls.Add(btnOpenWeb);
+            cardThisDesk.Controls.Add(lblMyPassBadge);
             cardThisDesk.Controls.Add(lblMyDeskStatus);
 
             // CARD 2: REMOTE DESK
@@ -610,15 +626,15 @@ namespace JDroidXDesk.Native
             {
                 Dock = DockStyle.Top,
                 Height = 100,
-                BorderColor = Color.FromArgb(2, 132, 199),
-                BackColor = Color.White,
+                BorderColor = Color.FromArgb(234, 179, 8),
+                BackColor = Color.FromArgb(19, 27, 48),
                 Margin = new Padding(0, 16, 0, 16)
             };
             Label lblRemoteTitle = new Label
             {
-                Text = "REMOTE DESK (Enter partner Desk ID to control remote machine):",
+                Text = "PARTNER DESK ID (GIVE SUPPORT):",
                 Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(100, 116, 139),
+                ForeColor = Color.FromArgb(251, 113, 133),
                 Location = new Point(16, 12),
                 AutoSize = true,
                 BackColor = Color.Transparent
@@ -647,12 +663,12 @@ namespace JDroidXDesk.Native
 
             btnConnect = new ModernButton
             {
-                Text = "⚡ Connect",
-                Size = new Size(125, 44),
+                Text = "Connect Screen",
+                Size = new Size(135, 44),
                 Location = new Point(406, 36),
-                NormalColor = Color.FromArgb(16, 185, 129),
-                HoverColor = Color.FromArgb(5, 150, 105),
-                TextColor = Color.White,
+                NormalColor = Color.FromArgb(234, 179, 8),
+                HoverColor = Color.FromArgb(245, 158, 11),
+                TextColor = Color.Black,
                 Font = new Font("Segoe UI", 10.5f, FontStyle.Bold)
             };
             toolTip.SetToolTip(btnConnect, "Initiate Remote Connection within this screen");
@@ -761,7 +777,7 @@ namespace JDroidXDesk.Native
             {
                 Dock = DockStyle.Bottom,
                 Height = 28,
-                BackColor = Color.FromArgb(255, 255, 255),
+                BackColor = Color.FromArgb(15, 23, 42),
                 Padding = new Padding(12, 4, 12, 4)
             };
             footerStatusBar.Paint += (s, e) => {
@@ -1092,11 +1108,10 @@ namespace JDroidXDesk.Native
                     lblMyDeskId.Text = activeDeskId;
                 }
 
-                // Desk 2 Check: If this machine is the Host being controlled remotely and window is visible, auto-hide to tray!
-                if (mainForm.IsHostServingRemoteClient && !mainForm.IsSessionActive && this.Visible)
+                // If remote host session is active, update status indicators without forcibly hiding the operator window
+                if (mainForm.IsHostServingRemoteClient && !mainForm.IsSessionActive)
                 {
-                    HideToTray("Remote connection active.\nMinimized to system tray for remote desktop control.");
-                    return;
+                    if (lblMyDeskStatus != null) lblMyDeskStatus.Text = "🟢 Active (Serving Remote Client)";
                 }
 
                 if (mainForm.IsSessionActive)

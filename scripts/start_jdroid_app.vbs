@@ -1,13 +1,7 @@
-' jDroid-X-Desk Silent Background Server Launcher
-Set FSO = CreateObject("Scripting.FileSystemObject")
-ScriptDir = FSO.GetParentFolderName(WScript.ScriptFullName)
+On Error Resume Next
+Dim WshShell, fso, scriptDir
 Set WshShell = CreateObject("WScript.Shell")
-WshShell.CurrentDirectory = ScriptDir
-
-' Run node server.js in hidden window (0) without waiting
-WshShell.Run "cmd /c node server.js", 0, False
-WScript.Sleep 2000
-
-' Open Browser in standalone App Mode with fallback to default browser
-WshShell.Run "cmd /c start msedge --app=http://localhost:12345 2>nul || start http://localhost:12345", 0, False
-
+Set fso = CreateObject("Scripting.FileSystemObject")
+scriptDir = fso.GetParentFolderName(WScript.ScriptFullName)
+WshShell.Run "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File """ & scriptDir & "\run-services.ps1""", 0, False
+WScript.Quit 0

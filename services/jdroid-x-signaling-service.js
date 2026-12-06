@@ -289,7 +289,8 @@ class JDroidXSignalingService extends EventEmitter {
             return { success: false, error: 'Connection request timed out (>60s).' };
         }
 
-        const isAccepted = String(decision).toUpperCase() === 'ACCEPTED';
+        const upperDecision = String(decision || '').toUpperCase();
+        const isAccepted = (upperDecision === 'ACCEPTED' || upperDecision === 'ACCEPT');
 
         if (!isAccepted) {
             proposal.status = 'REJECTED';
@@ -302,16 +303,8 @@ class JDroidXSignalingService extends EventEmitter {
             return { success: true, status: 'REJECTED' };
         }
 
-        // Authoritative Host Permission Bitmask Override
-        const effectivePermissions = {
-            screen: true,
-            keyboard: hostPermissions.keyboard !== false,
-            mouse: hostPermissions.mouse !== false,
-            clipboard: hostPermissions.clipboard !== false,
-            audio: hostPermissions.audio !== false,
-            fileTransfer: hostPermissions.fileTransfer !== false,
-            lockPhysicalInput: Boolean(hostPermissions.lockPhysicalInput)
-        };
+        // Authoritative Host Permission Bitmask Override (Normalized SSOT)
+        const effectivePermissions = this.normalizePermissions(hostPermissions);
 
         const sessionId = `SES-${Date.now()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
         const sessionRecord = {
@@ -473,6 +466,40 @@ class JDroidXSignalingService extends EventEmitter {
         }
 
         return messages;
+    }
+
+    /**
+     * Normalizes permission keys across Web, Native, and Signaling layers
+     * (e.g. fileTransfer <-> filemanager).
+     */
+    normalizePermissions(perms = {}) {
+        const p = perms || {};
+        const fileEnabled = (p.fileTransfer !== undefined) ? p.fileTransfer !== false : (p.filemanager !== false);
+        return {
+            screen: p.screen !== false,
+            keyboard: p.keyboard !== false,
+            mouse: p.mouse !== false,
+            clipboard: p.clipboard !== false,
+            audio: p.audio !== false,
+            fileTransfer: fileEnabled,
+            filemanager: fileEnabled,
+            lockPhysicalInput: Boolean(p.lockPhysicalInput)
+        };
+    }
+
+    /**
+     * Bridges sessions created via /api/invites or /api/sessions into activeSessions
+     * so /api/signaling/resolve-transport and /api/signaling/session/:id stay in sync.
+     */
+    syncExternalSession(sessionRecord) {
+        if (!sessionRecord || !sessionRecord.id) return null;
+        const normalized = {
+            ...sessionRecord,
+            permissions: this.normalizePermissions(sessionRecord.permissions),
+            status: sessionRecord.status || 'CONNECTED_CONTROL_ENABLED'
+        };
+        this.activeSessions.set(sessionRecord.id, normalized);
+        return normalized;
     }
 }
 

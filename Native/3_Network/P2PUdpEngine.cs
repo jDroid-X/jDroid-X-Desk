@@ -55,6 +55,12 @@ namespace JDroidXDesk.Native
             {
                 int port = preferredPort > 0 ? preferredPort : 0;
                 _udpClient = new UdpClient(new IPEndPoint(IPAddress.Any, port));
+                try
+                {
+                    const int SIO_UDP_CONNRESET = -1744830452; // 0x9800000C
+                    _udpClient.Client.IOControl(SIO_UDP_CONNRESET, new byte[] { 0 }, new byte[] { 0 });
+                }
+                catch { }
                 _bindPort = ((IPEndPoint)_udpClient.Client.LocalEndPoint).Port;
                 _isRunning = true;
 
@@ -157,6 +163,7 @@ namespace JDroidXDesk.Native
         {
             if (!_isRunning || _udpClient == null) return;
 
+            bool shouldContinue = true;
             try
             {
                 IPEndPoint remoteEp = new IPEndPoint(IPAddress.Any, 0);
@@ -179,7 +186,19 @@ namespace JDroidXDesk.Native
             }
             catch (ObjectDisposedException)
             {
+                shouldContinue = false;
                 return;
+            }
+            catch (SocketException sex)
+            {
+                if (sex.ErrorCode == 10054) // WSAECONNRESET from unreachable STUN server
+                {
+                    // Suppress error loop
+                }
+                else
+                {
+                    Log(string.Format("[P2P-UDP] Socket error {0}: {1}", sex.ErrorCode, sex.Message));
+                }
             }
             catch (Exception ex)
             {
@@ -187,7 +206,10 @@ namespace JDroidXDesk.Native
             }
             finally
             {
-                BeginListening();
+                if (shouldContinue && _isRunning && _udpClient != null)
+                {
+                    BeginListening();
+                }
             }
         }
 
@@ -334,6 +356,27 @@ namespace JDroidXDesk.Native
                 Log(string.Format("[P2P-UPNP] Router UPnP skipped (standard for strict routers): {0}", ex.Message));
                 return false;
             }
+        }
+
+        public bool TryReconnect(int maxRetries = 5, int intervalMs = 6000)
+        {
+            for (int attempt = 1; attempt <= maxRetries; attempt++)
+            {
+                try
+                {
+                    Log(string.Format("[P2P-RECONNECT] Attempt {0}/{1}...", attempt, maxRetries));
+                    Dispose();
+                    if (Start(_bindPort))
+                    {
+                        Log("[P2P-RECONNECT] Socket recovered.");
+                        return true;
+                    }
+                }
+                catch { }
+                Thread.Sleep(intervalMs);
+            }
+            Log("[P2P-RECONNECT] Exhausted retries; falling back to relay.");
+            return false;
         }
 
         private void Log(string msg)

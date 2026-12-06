@@ -49,6 +49,13 @@ Systematically eliminate token waste, maximize prompt cache reuse (>85%), suppre
 
 #### 7. CACHE (Prompt Caching Maximization & Telemetry)
 - Keep prompt prefixes (rules, tool schemas, base instructions) static and immutable to guarantee **>85% Prompt Cache Hit Rate**.
+- Enforce the 5 Checkpoint Gates (CP1 to CP5) defined in the master specification [Docs/TOKEN_OPTIMIZATION_STRUCTURED_WORKFLOW_V2.md](file:///c:/Users/jiten/jAnitGravity/.kit/Docs/TOKEN_OPTIMIZATION_STRUCTURED_WORKFLOW_V2.md):
+  1. **CP1 (Lane & Intent Gate)**: $\le 2$ tools for Lane 1; ambiguous prompts default to Lane 2.
+  2. **CP2 (Turn Depth Gate)**: Hard 40-turn limit; save state to `requirement/{screen}.txt` before `/compact`.
+  3. **CP3 (Tool Execution Gate)**: Mandatory targeted line slices ($\le 150$ lines on files $>10\text{ KB}$); composite diagnostic batching; strict command output paging (`Select-Object -First 15`).
+  4. **CP4 (Out-of-Band Telemetry Gate)**: Autonomous Agent 16 Daemon ([scripts/token_monitor_agent.py](file:///c:/Users/jiten/jAnitGravity/.kit/scripts/token_monitor_agent.py)) tracking delta bytes in $O(1)$ seek-pointer mode (<15MB RAM).
+  5. **CP5 (Self-Cleaning Retention Gate)**: Automated 7-day log purge in `logs/token_monitor/` with weekly milestone stats committed to `Docs/` and `requirement/`.
+- **Dynamic Context Variables**: Zero hardcoded paths. All tools and daemon scripts must resolve paths dynamically via environment variables (`AGY_BRAIN_DIR`, `AGY_WORKSPACE_ROOT`, `AGY_TARGET_FILTER`).
 - For every audit turn, produce the standard Telemetry Finding Table:
 
 | Finding | Severity | Evidence | Cost / Savings |
@@ -56,6 +63,8 @@ Systematically eliminate token waste, maximize prompt cache reuse (>85%), suppre
 | *Rule file bloat* | *HIGH / MED / LOW* | *File > 5k tokens* | *Saves ~40% input tokens* |
 | *Noisy CLI command* | *HIGH / MED / LOW* | *Unpaged git log* | *Saves ~5k tokens/turn* |
 | *Unused MCP tools* | *HIGH / MED / LOW* | *20+ schemas in prompt* | *Saves ~3k tokens/turn* |
+| *Tool churn loop* | *HIGH / MED / LOW* | *Steps > 15 in single turn* | *Saves ~90% gross turn tokens* |
+| *Zombie session (>40 turns)* | *HIGH / MED / LOW* | *Context > 100k tokens* | *Saves ~75% base prompt tokens* |
 
 ---
 
@@ -65,3 +74,4 @@ Systematically eliminate token waste, maximize prompt cache reuse (>85%), suppre
   2. Re-calculate context size.
   3. Merge back into the lean workflow.
   4. If context still exceeds threshold after 2 attempts -> Raise alert to user and proceed with compressed mode.
+  5. Telemetry stream is written to `logs/token_monitor/token_audit_YYYY-MM-DD.jsonl` and executive summaries to `token_summary_YYYY-MM-DD.md` with strict 7-day rolling auto-purge.

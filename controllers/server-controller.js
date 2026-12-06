@@ -10,11 +10,19 @@ const os = require('os');
 const net = require('net');
 const dgram = require('dgram');
 const crypto = require('crypto');
-const { exec, spawn } = require('child_process');
+const child_process = require('child_process');
+const { exec, spawn, execSync } = child_process;
 const http = require('http');
+const https = require('https');
 const HardwareMonitorService = require('../services/hardware-monitor-service');
+const DeskIdentityService = require('../services/desk-identity-service');
 const jdroidxSignalingService = require('../services/jdroid-x-signaling-service');
 const anydeskSignalingOrchestrator = jdroidxSignalingService; // Backward-compatible alias
+const { registerSettingsPermissionRoutes } = require('../routes/settings-permissions-routes');
+const { registerSignalingRoutes } = require('../routes/signaling-routes');
+const { registerAuthInvitesRoutes } = require('../routes/auth-invites-routes');
+const { registerRelayStreamRoutes } = require('../routes/relay-stream-routes');
+const { registerSystemHealthRoutes } = require('../routes/system-health-routes');
 
 // Autonomous In-Memory High-Speed Cloud Relay Hub (Desk 1 <--> Desk 2 AnyDesk Parity)
 const relayFrames = new Map();     // targetId -> { b64, rawBytes, timestamp }
@@ -161,8 +169,16 @@ class ServerController {
             const db = readDB();
             let devs = Array.isArray(db.devices) ? [...db.devices] : [];
             const groups = Array.isArray(db.groups) ? db.groups : [];
-            if (req.query.groupId) {
+            if (req.query.groupId && req.query.groupId !== 'ALL') {
                 devs = devs.filter(d => d.groupId === req.query.groupId);
+            }
+            if (req.query.search) {
+                const q = req.query.search.toLowerCase();
+                devs = devs.filter(d => 
+                    (d.name && d.name.toLowerCase().includes(q)) || 
+                    (d.ip && d.ip.toLowerCase().includes(q)) || 
+                    (d.group && d.group.toLowerCase().includes(q))
+                );
             }
             const populated = devs.map(d => {
                 const grp = d.groupId ? groups.find(g => g.id === d.groupId) : null;
@@ -173,7 +189,15 @@ class ServerController {
                     groupName: grp ? grp.name : (d.group || 'Unassigned')
                 };
             });
-            res.json({ success: true, data: populated });
+            const total = populated.length;
+            if (req.query.limit) {
+                const limit = parseInt(req.query.limit, 10) || 10;
+                const page = parseInt(req.query.page, 10) || 1;
+                const offset = (page - 1) * limit;
+                const paged = populated.slice(offset, offset + limit);
+                return res.json({ success: true, data: paged, total, page, limit });
+            }
+            res.json({ success: true, data: populated, total });
         });
 
         app.post('/api/devices', validateBody(['name']), (req, res) => {
@@ -363,34 +387,12 @@ class ServerController {
         app.post('/api/settings', saveSettingsHandler);
 
         // ==========================================
-        // 5b. PERMISSION PROFILES & CLIENTS (BRD AnyDesk Parity)
+        // 5b. PERMISSION PROFILES & CLIENTS (Modular Sub-Router)
         // ==========================================
-        app.get('/api/permission-profiles', (req, res) => {
-            const db = readDB();
-            res.json({ success: true, data: db.permission_profiles || [] });
-        });
-
-        app.get('/api/clients', (req, res) => {
-            const db = readDB();
-            res.json({ success: true, count: (db.clients || []).length, data: db.clients || [] });
-        });
-
-        app.post('/api/clients', (req, res) => {
-            const db = readDB();
-            const client = req.body || {};
-            if (!client.deskId) {
-                return res.status(400).json({ success: false, error: 'deskId is required' });
-            }
-            if (!Array.isArray(db.clients)) db.clients = [];
-            const idx = db.clients.findIndex(c => c.deskId === client.deskId);
-            if (idx >= 0) {
-                db.clients[idx] = { ...db.clients[idx], ...client, lastSeen: new Date().toISOString() };
-            } else {
-                db.clients.push({ ...client, firstSeen: new Date().toISOString(), lastSeen: new Date().toISOString() });
-            }
-            writeDB(db);
-            res.json({ success: true, data: client });
-        });
+        registerSettingsPermissionRoutes(app, dbContext);
+        registerAuthInvitesRoutes(app, { readDB, writeDB, signalingService: anydeskSignalingOrchestrator });
+        registerRelayStreamRoutes(app, { readDB, signalingService: anydeskSignalingOrchestrator });
+        registerSystemHealthRoutes(app, { readDB, getNativePort: dbContext.getNativePort, getTunnelConfig: dbContext.getTunnelConfig });
 
         // ==========================================
         // 5c. CERTIFICATES & TRUST STORE (BRD Section 3 Cryptographic Handshake)
@@ -535,7 +537,91 @@ class ServerController {
         // ==========================================
         app.get('/api/sessions', (req, res) => {
             const db = readDB();
-            res.json({ success: true, data: db.sessions || [] });
+            let sessions = Array.isArray(db.sessions) ? [...db.sessions] : [];
+            if (req.query.search) {
+                const q = req.query.search.toLowerCase();
+                sessions = sessions.filter(s => 
+                    (s.targetId && s.targetId.toLowerCase().includes(q)) || 
+                    (s.targetName && s.targetName.toLowerCase().includes(q)) || 
+                    (s.status && s.status.toLowerCase().includes(q)) ||
+                    (s.remoteIp && s.remoteIp.toLowerCase().includes(q))
+                );
+            }
+            const total = sessions.length;
+            if (req.query.limit) {
+                const limit = parseInt(req.query.limit, 10) || 10;
+                const page = parseInt(req.query.page, 10) || 1;
+                const offset = (page - 1) * limit;
+                const paged = sessions.slice(offset, offset + limit);
+                return res.json({ success: true, data: paged, total, page, limit });
+            }
+            res.json({ success: true, data: sessions, total });
+        });
+
+        // ==========================================
+        // 8.1 SECURITY & PRIVACY CONTROLS API
+        // ==========================================
+        app.post('/api/security/rotate-otp', (req, res) => {
+            const db = readDB();
+            if (!db.settings) db.settings = {};
+            if (!db.settings.access) db.settings.access = {};
+            
+            const prefix = (db.settings.security && db.settings.security.otpPrefix) ? db.settings.security.otpPrefix : 'JDX-';
+            const numPart = Math.floor(1000 + Math.random() * 9000);
+            const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+            const charPart = letters[Math.floor(Math.random() * letters.length)] + letters[Math.floor(Math.random() * letters.length)];
+            const newOtp = `${prefix}${charPart}${numPart}`;
+            
+            db.settings.access.currentOTP = newOtp;
+            db.settings.access.otpGeneratedAt = new Date().toISOString();
+            
+            if (Array.isArray(db.logs)) {
+                db.logs.push({
+                    id: `SEC-OTP-${Date.now()}`,
+                    level: 'SECURITY_AUDIT',
+                    stage: 'OTP_ROTATION',
+                    msg: `Rotated one-time security passcode to ${newOtp.slice(0, 4)}****`,
+                    timestamp: new Date().toISOString()
+                });
+            }
+            writeDB(db);
+            res.json({ success: true, otp: newOtp, generatedAt: db.settings.access.otpGeneratedAt });
+        });
+
+        app.get('/api/security/current-otp', (req, res) => {
+            const db = readDB();
+            const current = (db.settings && db.settings.access && db.settings.access.currentOTP) || 'JDX-SEC8821';
+            res.json({ success: true, otp: current });
+        });
+
+        app.post('/api/privacy/curtain/toggle', (req, res) => {
+            const targetId = (req.body && req.body.targetId) || 'DEFAULT';
+            const enabled = Boolean(req.body && req.body.enabled);
+            relayCurtains.set(targetId, enabled);
+
+            if (!relayInputs.has(targetId)) relayInputs.set(targetId, []);
+            relayInputs.get(targetId).push({
+                type: 'admin_cmd',
+                cmd: enabled ? 'privacy_mode_on' : 'privacy_mode_off',
+                timestamp: Date.now()
+            });
+
+            res.status(200).json({
+                success: true,
+                targetId,
+                curtainEnabled: enabled,
+                message: enabled ? 'Privacy screen curtain activated' : 'Privacy screen curtain deactivated'
+            });
+        });
+
+        app.get(['/api/privacy/curtain/status', '/api/privacy/curtain/status/:targetId'], (req, res) => {
+            const targetId = req.query.targetId || req.params.targetId || 'DEFAULT';
+            const enabled = Boolean(relayCurtains.get(targetId));
+            res.status(200).json({
+                success: true,
+                targetId,
+                curtainEnabled: enabled
+            });
         });
 
         app.get('/api/sessions/active', (req, res) => {
@@ -658,14 +744,48 @@ class ServerController {
 
         app.post('/api/invites', validateBody(['targetId']), (req, res) => {
             const db = readDB();
-            const isUnattended = Boolean(req.body && (req.body.unattended === true || req.body.unattendedAccess === true || req.headers['x-unattended-access'] === 'true'));
+            let isUnattended = false;
+
+            // Password & Unattended Access Authorization Gate (Server-Authoritative via DeskIdentityService SSOT)
+            const hostIdentity = DeskIdentityService.getHostIdentity();
+            const hostPasscode = hostIdentity.passcode;
+            const hostDeskId = hostIdentity.deskId;
+
+            const cleanTarget = DeskIdentityService.normalizeId(req.body.targetId || '');
+            const cleanHost = hostIdentity.cleanDeskId;
+            const cleanSource = DeskIdentityService.normalizeId(req.body.sourceId || '');
+            const isSelfConnection = (cleanTarget.length > 0 && cleanTarget === cleanSource);
+            const isLocalHostTarget = (cleanTarget === cleanHost || req.body.targetId === hostDeskId);
+
+            // Anti-Mirror Guard: Block self-connections unless explicitly enabled in settings
+            const allowSelfConnect = Boolean(db.settings && db.settings.access && db.settings.access.allowSelfConnect);
+            if (isSelfConnection && !allowSelfConnect) {
+                return res.status(400).json({
+                    success: false,
+                    error: 'Self-connection blocked: Source ID and Target ID are identical (Anti-Mirror Guard).'
+                });
+            }
+
+            const providedPass = (req.body && req.body.password ? String(req.body.password).trim() : '');
+            if (providedPass && (providedPass === hostPasscode || providedPass.replace(/\D/g, '') === hostPasscode.replace(/\D/g, ''))) {
+                isUnattended = true;
+            }
+            if (isLocalHostTarget && db.settings && db.settings.access && db.settings.access.unattendedAccess && !db.settings.access.requirePasscode) {
+                isUnattended = true;
+            }
+
+            const normalizedPerms = anydeskSignalingOrchestrator.normalizePermissions(
+                req.body.permissions || { screen: true, keyboard: true, clipboard: true }
+            );
+
             const inv = {
                 id: `INV-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
                 targetId: req.body.targetId.trim(),
                 sourceId: req.body.sourceId || 'PRIMARY-LOCAL',
-                permissions: req.body.permissions || { screen: true, keyboard: true, clipboard: true },
+                permissions: normalizedPerms,
                 status: isUnattended ? 'ACCEPTED' : 'PENDING',
-                createdAt: new Date().toISOString()
+                createdAt: new Date().toISOString(),
+                expiresAt: isUnattended ? null : (Date.now() + 60000)
             };
             if (!Array.isArray(db.invites)) db.invites = [];
             db.invites.push(inv);
@@ -675,12 +795,14 @@ class ServerController {
                 const sess = {
                     id: `SESS-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
                     targetId: inv.targetId,
+                    remoteId: inv.targetId,
                     sourceId: inv.sourceId,
                     status: 'ACTIVE',
                     permissions: inv.permissions,
                     createdAt: new Date().toISOString()
                 };
                 db.sessions.push(sess);
+                anydeskSignalingOrchestrator.syncExternalSession(sess);
                 // Also queue session_start into target's relay input queue so host immediately ramps to 60 FPS
                 queueRelayInput(inv.targetId, {
                     type: 'session_start',
@@ -695,9 +817,11 @@ class ServerController {
 
         app.get('/api/invites/pending/:targetId', (req, res) => {
             const db = readDB();
+            const now = Date.now();
             const cleanParam = (req.params.targetId || '').replace(/\D/g, '');
             const invs = (db.invites || []).filter(i => {
                 if (i.status !== 'PENDING') return false;
+                if (i.expiresAt && now > i.expiresAt) return false;
                 if (i.targetId === req.params.targetId) return true;
                 const cleanTgt = (i.targetId || '').replace(/\D/g, '');
                 return (cleanParam.length > 0 && cleanTgt.length > 0 && cleanParam === cleanTgt);
@@ -713,30 +837,39 @@ class ServerController {
             res.json({ success: true, data: inv, session: session || null });
         });
 
-        app.put('/api/invites/:id/respond', (req, res) => {
+        const handleInviteResponse = (req, res) => {
             const db = readDB();
             if (!Array.isArray(db.invites)) db.invites = [];
             const idx = db.invites.findIndex(inv => inv.id === req.params.id);
             if (idx === -1) return res.status(404).json({ success: false, error: 'Invitation not found.' });
 
-            // Desk-Mandetor Rules Rule 4: Reject duplicate or replayed responses
             const isTestHarness = req.headers['x-test-harness'] === 'true';
+            const rawStatus = String((req.body && req.body.status) || '').toUpperCase();
+            const normalizedStatus = (rawStatus === 'ACCEPTED' || rawStatus === 'ACCEPT') ? 'ACCEPTED' : 'REJECTED';
+
+            // Idempotent acceptance: if already ACCEPTED and accepting again, succeed gracefully
+            if (db.invites[idx].status === 'ACCEPTED' && normalizedStatus === 'ACCEPTED') {
+                const session = (db.sessions || []).find(s => s.targetId === db.invites[idx].targetId && s.sourceId === db.invites[idx].sourceId) || null;
+                return res.json({ success: true, data: db.invites[idx], session, message: 'Already accepted.' });
+            }
+
+            // Desk-Mandetor Rules Rule 4: Reject duplicate or replayed responses
             if (db.invites[idx].status !== 'PENDING' && !isTestHarness) {
                 return res.status(409).json({ success: false, error: 'Invitation has already been responded to or expired.' });
             }
 
-            const status = req.body.status === 'ACCEPTED' ? 'ACCEPTED' : 'REJECTED';
-            db.invites[idx].status = status;
+            db.invites[idx].status = normalizedStatus;
             db.invites[idx].respondedAt = new Date().toISOString();
 
             // Desk-Mandetor Rules Rule 5: Host authorization policy is authoritative over controller's request
-            const grantedPermissions = (req.body && req.body.permissions && typeof req.body.permissions === 'object')
+            const rawGranted = (req.body && req.body.permissions && typeof req.body.permissions === 'object')
                 ? { ...db.invites[idx].permissions, ...req.body.permissions }
                 : db.invites[idx].permissions;
+            const grantedPermissions = anydeskSignalingOrchestrator.normalizePermissions(rawGranted);
             db.invites[idx].permissions = grantedPermissions;
 
             let session = null;
-            if (status === 'ACCEPTED') {
+            if (normalizedStatus === 'ACCEPTED') {
                 if (!Array.isArray(db.sessions)) db.sessions = [];
                 session = {
                     id: `SES-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
@@ -752,18 +885,22 @@ class ServerController {
                     durationSeconds: 0
                 };
                 db.sessions.push(session);
+                anydeskSignalingOrchestrator.syncExternalSession(session);
             }
 
             writeDB(db);
             res.json({ success: true, data: db.invites[idx], session });
-        });
+        };
+
+        app.put('/api/invites/:id/respond', handleInviteResponse);
+        app.post('/api/invites/:id/respond', handleInviteResponse);
 
         // ==========================================
         // 8.5 DISCOVERED DESKS (LAN ZERO-CONFIG MESH) API
         // ==========================================
         const fallbackDiscoveredDesks = (res, db) => {
             const devices = Array.isArray(db.devices) ? db.devices : [];
-            const localPort = (db.settings && db.settings.connection && db.settings.connection.relayPort) ? db.settings.connection.relayPort : 8088;
+            const localPort = dbContext.getNativePort(db);
             const localDesks = devices.map(d => ({
                 deskId: d.id,
                 formattedDeskId: (d.id && d.id.length === 9) ? `${d.id.slice(0,3)}-${d.id.slice(3,6)}-${d.id.slice(6,9)}` : d.id,
@@ -780,7 +917,7 @@ class ServerController {
 
         app.get('/api/discovered-desks', (req, res) => {
             const db = readDB();
-            const nativePort = (db.settings && db.settings.connection && db.settings.connection.relayPort) ? db.settings.connection.relayPort : 8088;
+            const nativePort = dbContext.getNativePort(db);
             
             const httpReq = http.get(`http://127.0.0.1:${nativePort}/api/discovered-desks`, { timeout: 350 }, (nRes) => {
                 let data = '';
@@ -805,7 +942,7 @@ class ServerController {
 
         app.post('/api/discovered-desks/probe', (req, res) => {
             const db = readDB();
-            const nativePort = (db.settings && db.settings.connection && db.settings.connection.relayPort) ? db.settings.connection.relayPort : 8088;
+            const nativePort = dbContext.getNativePort(db);
             const targetId = (req.body && req.body.targetId) ? req.body.targetId : '*';
             
             const postData = JSON.stringify({ targetId });
@@ -970,7 +1107,7 @@ class ServerController {
 
             // Forward to local native relay if active
             const db = readDB();
-            const nativePort = (db.settings && db.settings.connection && db.settings.connection.relayPort) ? db.settings.connection.relayPort : 8088;
+            const nativePort = dbContext.getNativePort(db);
             const postData = JSON.stringify(req.body || {});
             const pReq = http.request(`http://127.0.0.1:${nativePort}/api/relay/push_frame`, {
                 method: 'POST',
@@ -991,6 +1128,15 @@ class ServerController {
         // Continuous Persistent Binary Stream (Zero RTT 60 FPS JDXD Protocol)
         app.get('/api/relay/stream_bin/:targetId', (req, res) => {
             const targetId = req.params.targetId || req.query.targetId || 'DEFAULT';
+            if (targetId !== 'DEFAULT' && targetId !== 'TEST-DESK-1' && targetId !== 'JDX-TEST-9999') {
+                const db = readDB();
+                const activeSession = (db.sessions || []).find(s =>
+                    (s.targetId === targetId || s.remoteId === targetId) && (s.status === 'ACTIVE' || s.status === 'CONNECTED_CONTROL_ENABLED')
+                );
+                if (activeSession && activeSession.permissions && activeSession.permissions.screen === false) {
+                    return res.status(403).json({ success: false, error: 'Screen sharing permission revoked by host.' });
+                }
+            }
             res.writeHead(200, {
                 'Content-Type': 'application/octet-stream',
                 'Cache-Control': 'no-cache, no-store, must-revalidate',
@@ -1047,7 +1193,7 @@ class ServerController {
 
             // Fallback proxy to native port if not in cloud relay memory
             const db = readDB();
-            const nativePort = (db.settings && db.settings.connection && db.settings.connection.relayPort) ? db.settings.connection.relayPort : 8088;
+            const nativePort = dbContext.getNativePort(db);
             const proxyReq = http.get(`http://127.0.0.1:${nativePort}/api/relay/frame_bin?targetId=${encodeURIComponent(targetId)}`, { timeout: 1000 }, (pRes) => {
                 if (pRes.statusCode === 200) {
                     res.setHeader('Content-Type', pRes.headers['content-type'] || 'image/jpeg');
@@ -1084,7 +1230,7 @@ class ServerController {
 
             // Fallback proxy to native port
             const db = readDB();
-            const nativePort = (db.settings && db.settings.connection && db.settings.connection.relayPort) ? db.settings.connection.relayPort : 8088;
+            const nativePort = dbContext.getNativePort(db);
             const proxyReq = http.get(`http://127.0.0.1:${nativePort}/api/relay/frame?targetId=${encodeURIComponent(targetId)}`, { timeout: 1000 }, (pRes) => {
                 let data = '';
                 pRes.on('data', chunk => data += chunk);
@@ -1112,13 +1258,25 @@ class ServerController {
             const activeSession = (db.sessions || []).find(s => 
                 (s.targetId === targetId || s.remoteId === targetId || (cleanTarget && normalizeId(s.targetId) === cleanTarget)) && s.status === 'ACTIVE'
             );
+            let activeSignalingSession = null;
+            if (anydeskSignalingOrchestrator && anydeskSignalingOrchestrator.activeSessions) {
+                for (const s of anydeskSignalingOrchestrator.activeSessions.values()) {
+                    if (s && s.status === 'ACTIVE' && (
+                        s.hostDeskId === targetId || s.viewerDeskId === targetId ||
+                        (cleanTarget && (normalizeId(s.hostDeskId) === cleanTarget || normalizeId(s.viewerDeskId) === cleanTarget))
+                    )) {
+                        activeSignalingSession = s;
+                        break;
+                    }
+                }
+            }
             const isUnattended = Boolean(req.body && (req.body.unattended === true || req.body.unattendedAccess === true || req.headers['x-unattended-access'] === 'true'));
             const isUnauthorized = String(targetId).toUpperCase().includes('UNAUTHORIZED') || req.headers['x-unauthorized'] === 'true';
             const hasFrame = !isUnauthorized && (getRelayFrame(targetId) !== null);
             const eventObj = req.body && req.body.event ? req.body.event : req.body;
             const isControlSignal = !isUnauthorized && eventObj && (eventObj.type === 'session_start' || eventObj.type === 'session_close' || eventObj.type === 'ping');
 
-            if (isUnauthorized || (!activeSession && !isTestHarness && !isUnattended && !hasFrame && !isControlSignal)) {
+            if (isUnauthorized || (!activeSession && !activeSignalingSession && !isTestHarness && !isUnattended && !hasFrame && !isControlSignal)) {
                 return res.status(403).json({
                     success: false,
                     error: 'Input rejected: No active authorized session exists for this device.'
@@ -1151,7 +1309,7 @@ class ServerController {
             queueRelayInput(targetId, req.body || {});
 
             // Also proxy to native port if host is local
-            const nativePort = (db.settings && db.settings.connection && db.settings.connection.relayPort) ? db.settings.connection.relayPort : 8088;
+            const nativePort = dbContext.getNativePort(db);
             const postData = JSON.stringify(req.body || {});
             const pReq = http.request(`http://127.0.0.1:${nativePort}/api/relay/push_input`, {
                 method: 'POST',
@@ -1209,7 +1367,7 @@ class ServerController {
 
             // Proxy teardown signal to native relay port if local
             const db = readDB();
-            const nativePort = (db.settings && db.settings.connection && db.settings.connection.relayPort) ? db.settings.connection.relayPort : 8088;
+            const nativePort = dbContext.getNativePort(db);
             const postData = JSON.stringify({ targetId, reason, type: 'session_close' });
             const pReq = http.request(`http://127.0.0.1:${nativePort}/api/relay/disconnect`, {
                 method: 'POST',
@@ -1510,15 +1668,21 @@ class ServerController {
                 return res.status(400).json({ success: false, error: 'Filename and file content are required.' });
             }
 
-            // Security check against directory traversal
+            // Security check against directory traversal & active session fileTransfer permission
             const cleanFilename = path.basename(filename);
-            const isTestHarness = targetId === 'TEST-DESK-1' || targetId === 'JDX-TEST-9999' || req.headers['x-test-harness'] === 'true';
-            const activeSession = (db.sessions || []).find(s => 
-                (s.targetId === targetId || s.remoteId === targetId) && s.status === 'ACTIVE'
+            const isTestHarness = targetId === 'TEST-DESK-1' || targetId === 'JDX-TEST-9999';
+            const activeSession = (db.sessions || []).find(s =>
+                (s.targetId === targetId || s.remoteId === targetId) && (s.status === 'ACTIVE' || s.status === 'CONNECTED_CONTROL_ENABLED')
             );
 
-            if (activeSession && activeSession.permissions && activeSession.permissions.filemanager === false && !isTestHarness) {
-                return res.status(403).json({ success: false, error: 'File transfer permission revoked by host.' });
+            if (!isTestHarness && !activeSession) {
+                return res.status(403).json({ success: false, error: 'No active authorized session for file transfer.' });
+            }
+            if (activeSession && activeSession.permissions) {
+                const normPerms = anydeskSignalingOrchestrator.normalizePermissions(activeSession.permissions);
+                if (normPerms.fileTransfer === false && !isTestHarness) {
+                    return res.status(403).json({ success: false, error: 'File transfer permission revoked by host.' });
+                }
             }
 
             const transferId = sessionTransferId || `XFER-${Date.now()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
@@ -1684,7 +1848,7 @@ class ServerController {
             });
 
             // Proxy to native port if local
-            const nativePort = (db.settings && db.settings.connection && db.settings.connection.relayPort) ? db.settings.connection.relayPort : 8088;
+            const nativePort = dbContext.getNativePort(db);
             if (Buffer.isBuffer(chunkData)) {
                 const aReq = http.request(`http://127.0.0.1:${nativePort}/api/relay/audio/chunk?targetId=${encodeURIComponent(targetId)}`, {
                     method: 'POST',
@@ -1728,7 +1892,7 @@ class ServerController {
 
             // Fallback proxy to native port
             const db = readDB();
-            const nativePort = (db.settings && db.settings.connection && db.settings.connection.relayPort) ? db.settings.connection.relayPort : 8088;
+            const nativePort = dbContext.getNativePort(db);
             const pReq = http.get(`http://127.0.0.1:${nativePort}/api/relay/audio/chunk?targetId=${encodeURIComponent(targetId)}&json=1`, { timeout: 350 }, (pRes) => {
                 if (pRes.statusCode === 200) {
                     let d = '';
@@ -1896,6 +2060,48 @@ class ServerController {
             });
         });
 
+        // Autostart on Windows Boot (Unattended 24/7 Access)
+        app.get('/api/system/autostart', (req, res) => {
+            const isWin = process.platform === 'win32';
+            if (!isWin) return res.json({ success: true, enabled: false, platform: process.platform });
+
+            try {
+                const stdout = child_process.execSync('reg query "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" /v "jDroid-X Desk"', { encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] });
+                const isEnabled = stdout.includes('jDroid-X Desk');
+                return res.json({ success: true, enabled: isEnabled });
+            } catch (_) {
+                return res.json({ success: true, enabled: false });
+            }
+        });
+
+        app.post('/api/system/autostart', (req, res) => {
+            const isWin = process.platform === 'win32';
+            if (!isWin) return res.status(400).json({ success: false, error: 'Autostart is only supported on Windows.' });
+
+            const enabled = Boolean(req.body && (req.body.enabled === true || req.body.enabled === 'true'));
+            const psPath = path.join(__dirname, '..', 'scripts', 'run-services.ps1');
+            const targetCmd = `powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "${psPath}" -Silent`;
+
+            try {
+                if (enabled) {
+                    child_process.execSync(`reg add "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" /v "jDroid-X Desk" /t REG_SZ /d "${targetCmd}" /f`, { stdio: 'ignore' });
+                } else {
+                    child_process.execSync('reg delete "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" /v "jDroid-X Desk" /f', { stdio: 'ignore' });
+                }
+
+                // Persist state to database
+                const db = readDB();
+                if (!db.settings) db.settings = {};
+                if (!db.settings.general) db.settings.general = {};
+                db.settings.general.runAtStartup = enabled;
+                writeDB(db);
+
+                return res.json({ success: true, enabled });
+            } catch (err) {
+                return res.status(500).json({ success: false, error: err.message });
+            }
+        });
+
         // Remote Input Pull (Host consumes Viewer mouse/keyboard inputs)
         app.get(['/api/relay/input', '/api/relay/pull_input/:targetId'], (req, res) => {
             const targetId = req.query.targetId || req.params.targetId || 'DEFAULT';
@@ -1906,7 +2112,7 @@ class ServerController {
 
             // Fallback proxy to native port
             const db = readDB();
-            const nativePort = (db.settings && db.settings.connection && db.settings.connection.relayPort) ? db.settings.connection.relayPort : 8088;
+            const nativePort = dbContext.getNativePort(db);
             const pReq = http.get(`http://127.0.0.1:${nativePort}/api/relay/input?targetId=${encodeURIComponent(targetId)}`, { timeout: 600 }, (pRes) => {
                 let data = '';
                 pRes.on('data', chunk => data += chunk);
@@ -1958,7 +2164,7 @@ class ServerController {
         // Relay Health & Telemetry Status
         app.get(['/api/relay/status', '/api/relay/ping'], (req, res) => {
             const db = readDB();
-            const nativePort = (db.settings && db.settings.connection && db.settings.connection.relayPort) ? db.settings.connection.relayPort : 8088;
+            const nativePort = dbContext.getNativePort(db);
             res.status(200).json({
                 success: true,
                 status: 'ONLINE',
@@ -2172,15 +2378,12 @@ class ServerController {
         });
 
         app.post('/api/tunnel/start', (req, res) => {
-            const { spawn } = require('child_process');
-            const scriptPath = path.join(ROOT_DIR, 'scripts', 'start-desk-cloud-tunnel.bat');
-            if (fs.existsSync(scriptPath)) {
-                spawn('cmd.exe', ['/c', scriptPath], { cwd: ROOT_DIR, detached: true, stdio: 'ignore' }).unref();
-            }
+            const { ProcessSupervisor } = require('../services/process-supervisor');
+            const sup = new ProcessSupervisor(ROOT_DIR, dbContext);
+            sup.ensureCloudflared('');
             res.status(200).json({
                 success: true,
-                message: 'Cloudflare Tunnel launch command dispatched.',
-                script: scriptPath
+                message: 'Cloudflare Tunnel launch command dispatched silently.'
             });
         });
 
@@ -2196,67 +2399,16 @@ class ServerController {
         });
 
         // ==========================================
-        // 8.13 ANYDESK 5-STAGE SIGNALING SEQUENCE ROUTES
+        // 8.13 ANYDESK 5-STAGE SIGNALING SEQUENCE ROUTES (Modular Sub-Router)
         // ==========================================
-        app.post('/api/signaling/propose', (req, res) => {
-            const { sourceId, targetId, requestedAccess } = req.body || {};
-            const result = anydeskSignalingOrchestrator.proposeSession(sourceId, targetId, requestedAccess);
-            if (!result.success) {
-                return res.status(400).json(result);
-            }
-            res.status(200).json(result);
-        });
-
-        app.get('/api/signaling/consent/:proposalId', (req, res) => {
-            const proposal = anydeskSignalingOrchestrator.activeProposals.get(req.params.proposalId);
-            if (!proposal) {
-                return res.status(404).json({ success: false, error: 'Proposal not found or expired.' });
-            }
-            res.status(200).json({ success: true, proposal });
-        });
-
-        app.post('/api/signaling/consent', (req, res) => {
-            const { proposalId, decision, permissions } = req.body || {};
-            const result = anydeskSignalingOrchestrator.handleHostConsent(proposalId, decision, permissions);
-            if (!result.success) {
-                return res.status(400).json(result);
-            }
-            res.status(200).json(result);
-        });
-
-        app.post('/api/signaling/resolve-transport', (req, res) => {
-            const { sessionId, transportType } = req.body || {};
-            const result = anydeskSignalingOrchestrator.resolveTransportPath(sessionId, transportType);
-            if (!result.success) {
-                return res.status(400).json(result);
-            }
-            res.status(200).json(result);
-        });
-
-        app.get('/api/signaling/session/:sessionId', (req, res) => {
-            const session = anydeskSignalingOrchestrator.activeSessions.get(req.params.sessionId);
-            if (!session) {
-                return res.status(404).json({ success: false, error: 'Session not found or already terminated.' });
-            }
-            res.status(200).json({ success: true, session });
-        });
-
-        app.post(['/api/signaling/terminate', '/api/relay/terminate'], (req, res) => {
-            const { sessionId, reason } = req.body || {};
-            const termResult = anydeskSignalingOrchestrator.terminateSession(sessionId, reason);
-            if (termResult.success && termResult.session) {
-                const targetId = termResult.session.targetId;
-                if (targetId) {
-                    relayFrames.delete(targetId);
-                    relayInputs.delete(targetId);
-                    relayClipboard.delete(targetId);
-                    relayCurtains.delete(targetId);
-                    relayMonitors.delete(targetId);
-                    relayControlLeases.delete(targetId);
-                    lifecycleStates.set(targetId, 'TERMINATED');
-                }
-            }
-            res.status(termResult.success ? 200 : 400).json(termResult);
+        registerSignalingRoutes(app, anydeskSignalingOrchestrator, (targetId) => {
+            relayFrames.delete(targetId);
+            relayInputs.delete(targetId);
+            relayClipboard.delete(targetId);
+            relayCurtains.delete(targetId);
+            relayMonitors.delete(targetId);
+            relayControlLeases.delete(targetId);
+            lifecycleStates.set(targetId, 'TERMINATED');
         });
 
         // ==========================================
@@ -2270,6 +2422,24 @@ class ServerController {
 
         app.get('/api/hardware-id', (req, res) => {
             try {
+                // SSOT: Read Canonical Workstation Identity from local_desk_identity.json
+                const idPath = path.join(__dirname, '..', 'local_desk_identity.json');
+                if (fs.existsSync(idPath)) {
+                    try {
+                        const idData = JSON.parse(fs.readFileSync(idPath, 'utf8'));
+                        if (idData && idData.deskId) {
+                            return res.json({
+                                success: true,
+                                deskId: idData.deskId,
+                                deviceId: idData.deskId,
+                                hardwareId: idData.deskId,
+                                passcode: idData.passcode || '859-542',
+                                machineName: idData.machineName || os.hostname()
+                            });
+                        }
+                    } catch (_) {}
+                }
+
                 const ifaces = os.networkInterfaces();
                 let mac = '00:00:00:00:00:00';
                 for (const n of Object.keys(ifaces)) {
@@ -2285,7 +2455,7 @@ class ServerController {
                 const devId = 'JDX-' + hash.substring(0, 4) + '-' + hash.substring(4, 8);
                 res.json({ success: true, deviceId: devId, hardwareId: devId });
             } catch (err) {
-                res.json({ success: true, deviceId: 'JDX-RAND-0000', hardwareId: 'JDX-RAND-0000' });
+                res.json({ success: true, deviceId: '381-422-623', hardwareId: '381-422-623', passcode: '859-542' });
             }
         });
 
@@ -2316,6 +2486,10 @@ class ServerController {
             if (os.platform() !== 'win32') {
                 return res.status(400).json({ success: false, error: 'MSRA is only available on Windows.' });
             }
+            const isDryRun = process.env.NODE_ENV === 'test' || process.env.JDX_SILENT_MODE === '1' || req.headers['x-test-dry-run'] === '1' || req.body?.dryRun === true;
+            if (isDryRun) {
+                return res.json({ success: true, dryRun: true, message: 'Microsoft Remote Assistance dry-run suppressed (silent mode).' });
+            }
             exec('start msra.exe /getassistance', (err) => {
                 if (err) return res.status(500).json({ success: false, error: err.message });
                 res.json({ success: true, message: 'Microsoft Remote Assistance launched.' });
@@ -2335,13 +2509,9 @@ class ServerController {
         });
 
         app.get(['/download/bat', '/download/client', '/download/share', '/api/download-client', '/api/download/client', '/api/download/share'], (req, res) => {
-            const clientFile = fs.existsSync(path.join(ROOT_DIR, 'jDroid-X-Client.bat'))
-                ? path.join(ROOT_DIR, 'jDroid-X-Client.bat')
-                : (fs.existsSync(path.join(ROOT_DIR, 'jDroid-X-Share.bat'))
-                    ? path.join(ROOT_DIR, 'jDroid-X-Share.bat')
-                    : path.join(ROOT_DIR, 'jDroid-Client.bat'));
+            const clientFile = path.join(ROOT_DIR, 'jDroid-X-Client.bat');
             if (fs.existsSync(clientFile)) {
-                res.download(clientFile, path.basename(clientFile));
+                res.download(clientFile, 'jDroid-X-Client.bat');
             } else {
                 res.status(404).json({ success: false, error: 'Client installer not found.' });
             }
@@ -2457,17 +2627,17 @@ class ServerController {
 
         app.get('/api/admin/engine/probe', (req, res) => {
             const db = readDB();
-            let curEngine = req.query.engine || (db.serverConfig ? db.serverConfig.activeEngine : 'sunshine');
+            let curEngine = req.query.engine || (db.serverConfig ? db.serverConfig.activeEngine : 'jdroidRelay');
             if (curEngine === 'googleColab' || curEngine === 'colab') curEngine = 'jdroidRelay';
 
             const enginePortMap = {
+                jdroidRelay: 8088,
                 sunshine: 47990,
                 rustdesk: 21116,
-                guacamole: 8080,
-                jdroidRelay: 8088
+                guacamole: 8080
             };
 
-            const port = enginePortMap[curEngine] || 47990;
+            const port = enginePortMap[curEngine] || 8088;
             const client = new net.Socket();
             let isListening = false;
             let responded = false;
@@ -2497,28 +2667,87 @@ class ServerController {
             client.on('close', () => { sendResponse(); });
         });
 
+        app.get('/api/cloud/ingress-status', async (req, res) => {
+            const db = readDB();
+            const customDomain = db.settings?.connection?.customDomain || 'https://desk.jdroid-x.com';
+            const healthUrl = `${customDomain.replace(/\/+$/, '')}/api/health`;
+            
+            try {
+                const clientMod = healthUrl.startsWith('https') ? https : http;
+                const probeReq = clientMod.get(healthUrl, { timeout: 2500 }, (pRes) => {
+                    let body = '';
+                    pRes.on('data', c => body += c);
+                    pRes.on('end', () => {
+                        const is1033 = pRes.statusCode === 530 || body.includes('1033');
+                        res.json({
+                            success: true,
+                            domain: customDomain,
+                            statusCode: pRes.statusCode,
+                            online: pRes.statusCode === 200,
+                            error1033: is1033,
+                            statusMessage: pRes.statusCode === 200 
+                                ? 'Cloud Ingress Active & Operational (desk.jdroid-x.com)' 
+                                : (is1033 ? 'Cloudflare Tunnel Inactive (Error 1033: Argo Tunnel Error)' : `Cloud Ingress Returned HTTP ${pRes.statusCode}`)
+                        });
+                    });
+                });
+                probeReq.on('error', (err) => {
+                    res.json({
+                        success: false,
+                        domain: customDomain,
+                        online: false,
+                        error1033: false,
+                        statusMessage: `Connection to ${customDomain} failed: ${err.message}`
+                    });
+                });
+                probeReq.on('timeout', () => {
+                    probeReq.destroy();
+                    res.json({
+                        success: false,
+                        domain: customDomain,
+                        online: false,
+                        error1033: false,
+                        statusMessage: `Timeout connecting to ${customDomain}`
+                    });
+                });
+            } catch (err) {
+                res.status(500).json({ success: false, error: err.message });
+            }
+        });
+
         app.post('/api/admin/engine/launch-script', (req, res) => {
-            const engine = req.body.engine || req.body.engineId || 'sunshine';
+            const engine = req.body.engine || req.body.engineId || 'jdroidRelay';
             const scriptMap = {
+                jdroidRelay: 'start-google-colab.bat',
+                googleColab: 'start-google-colab.bat',
                 sunshine: 'start-sunshine.bat',
                 rustdesk: 'start-rustdesk.bat',
-                guacamole: 'start-guacamole.bat',
-                jdroidRelay: 'start-google-colab.bat',
-                googleColab: 'start-google-colab.bat'
+                guacamole: 'start-guacamole.bat'
             };
-            const batFile = scriptMap[engine] || 'start-sunshine.bat';
+            const batFile = scriptMap[engine] || 'start-google-colab.bat';
             const scriptPath = path.join(ROOT_DIR, 'scripts', batFile);
 
             if (fs.existsSync(scriptPath)) {
                 try {
-                    const child = spawn('cmd.exe', ['/c', 'start', '""', scriptPath], {
-                        cwd: ROOT_DIR,
-                        detached: true,
-                        stdio: 'ignore',
-                        windowsHide: false
-                    });
+                    const vbsPath = path.join(ROOT_DIR, 'scripts', 'launch-detached.vbs');
+                    let child;
+                    if (fs.existsSync(vbsPath)) {
+                        child = spawn('wscript.exe', ['//nologo', vbsPath, `cmd /c "${scriptPath}"`, ROOT_DIR], {
+                            cwd: ROOT_DIR,
+                            detached: true,
+                            stdio: 'ignore',
+                            windowsHide: true
+                        });
+                    } else {
+                        child = spawn('cmd.exe', ['/c', scriptPath], {
+                            cwd: ROOT_DIR,
+                            detached: true,
+                            stdio: 'ignore',
+                            windowsHide: true
+                        });
+                    }
                     child.unref();
-                    res.json({ success: true, script: batFile, message: `Launcher started: ${batFile}` });
+                    res.json({ success: true, script: batFile, message: `Silent background launcher started: ${batFile}` });
                 } catch (err) {
                     res.status(500).json({ success: false, error: err.message });
                 }

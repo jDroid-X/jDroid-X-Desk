@@ -37,7 +37,7 @@ if not exist "!CF_BIN!" (
 if "%1"=="--stop" (
     echo [*] Stopping jDroid-X Tunnel and Gateway...
     taskkill /F /IM cloudflared.exe >nul 2>&1
-    for /f "tokens=5" %%p in ('netstat -ano ^| findstr ":!LOCAL_PORT! *LISTENING"') do (
+    for /f "tokens=5" %%p in ('netstat -ano ^| findstr ":!LOCAL_PORT!" ^| findstr "LISTENING"') do (
         taskkill /F /PID %%p >nul 2>&1
     )
     echo [OK] Stopped.
@@ -46,7 +46,7 @@ if "%1"=="--stop" (
 
 if "%1"=="--status" (
     echo [*] Checking jDroid-X Tunnel Status...
-    netstat -ano | findstr ":!LOCAL_PORT! *LISTENING" >nul 2>&1
+    netstat -ano | findstr :!LOCAL_PORT! | findstr LISTENING >nul 2>&1
     if !ERRORLEVEL! EQU 0 (
         echo [OK] Node.js Gateway listening on Port !LOCAL_PORT!
     ) else (
@@ -80,27 +80,27 @@ echo   Local Origin: http://127.0.0.1:!LOCAL_PORT!
 echo ========================================================
 echo.
 
-:: 1. Ensure Node.js Gateway is active on Port 7700 [Detached / Persistent]
-netstat -ano | findstr /R /C:":!LOCAL_PORT! *LISTENING" >nul 2>&1
+:: 1. Ensure Node.js Gateway is active on Port 7700 [Detached / Silent Background]
+netstat -ano | findstr :!LOCAL_PORT! | findstr LISTENING >nul 2>&1
 if !ERRORLEVEL! NEQ 0 (
-    echo [1/3] Starting jDroid-X Node.js Gateway on Port !LOCAL_PORT! [Background]
-    start "jDroid-X Gateway" /min cmd /c "node server.js"
+    echo [1/3] Starting jDroid-X Node.js Gateway on Port !LOCAL_PORT! [Silent Background]
+    powershell -NoProfile -ExecutionPolicy Bypass -Command "Start-Process node -ArgumentList 'server.js' -WorkingDirectory '!WORKSPACE!' -WindowStyle Hidden"
     timeout /t 3 /nobreak >nul 2>&1
 ) else (
     echo [1/3] Node.js Gateway already active on Port !LOCAL_PORT! [OK]
 )
 
-:: 2. Ensure Cloudflare Tunnel is active [Detached / Persistent]
+:: 2. Ensure Cloudflare Tunnel is active [Detached / Silent Background]
 tasklist /FI "IMAGENAME eq cloudflared.exe" 2>nul | findstr /I "cloudflared.exe" >nul 2>&1
 if !ERRORLEVEL! NEQ 0 (
     if exist "!USERPROFILE!\.cloudflared\config.yml" (
-        echo [2/3] Connecting Cloudflare Edge Named Tunnel to desk.jdroid-x.com [Background]
-        start "jDroid-X Cloudflare Tunnel" /min "!CF_BIN!" --config "!USERPROFILE!\.cloudflared\config.yml" tunnel run !TUNNEL_ID!
+        echo [2/3] Connecting Cloudflare Edge Named Tunnel to desk.jdroid-x.com [Silent Background]
+        powershell -NoProfile -ExecutionPolicy Bypass -Command "Start-Process '!CF_BIN!' -ArgumentList @('--config', '$env:USERPROFILE\.cloudflared\config.yml', 'tunnel', 'run', '!TUNNEL_ID!') -WorkingDirectory '!WORKSPACE!' -WindowStyle Hidden"
     ) else (
-        echo [2/3] Connecting Zero-Config Cloudflare Quick Tunnel to 127.0.0.1:!LOCAL_PORT! [Background]
-        start "jDroid-X Cloudflare Tunnel" /min "!CF_BIN!" tunnel --protocol http2 --url http://127.0.0.1:!LOCAL_PORT!
+        echo [2/3] Connecting Zero-Config Cloudflare Quick Tunnel to 127.0.0.1:!LOCAL_PORT! [Silent Background]
+        powershell -NoProfile -ExecutionPolicy Bypass -Command "Start-Process '!CF_BIN!' -ArgumentList @('tunnel', '--protocol', 'http2', '--url', 'http://127.0.0.1:!LOCAL_PORT!') -WorkingDirectory '!WORKSPACE!' -WindowStyle Hidden"
     )
-    timeout /t 5 /nobreak >nul 2>&1
+    timeout /t 4 /nobreak >nul 2>&1
 ) else (
     echo [2/3] Cloudflare Tunnel already active [OK]
 )
@@ -108,7 +108,7 @@ if !ERRORLEVEL! NEQ 0 (
 :: 3. Verify public endpoint with retry
 echo [3/3] Probing public endpoint: !PUBLIC_URL!...
 set "IS_ONLINE=0"
-for /L %%i in (1,1,5) do (
+for /L %%i in (1,1,4) do (
     curl.exe -f -I -m 5 !PUBLIC_URL! >nul 2>&1
     if !ERRORLEVEL! EQU 0 (
         set "IS_ONLINE=1"

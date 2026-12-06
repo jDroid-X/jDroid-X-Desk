@@ -39,3 +39,10 @@ backups/
 *.bak
 *.docx
 cloudflared*.exe
+
+# External REA reference binaries & runtime test summaries
+AnyDesk/
+test_native_summary.json
+
+Archive Rough/
+*.zip

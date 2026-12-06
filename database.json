@@ -1,1 +1,3988 @@
-{"settings":{"theme":"dark","language":"autoselect","general":{"hideLocalTaskbar":false,"requestComment":false,"openAddressBookOnStartup":true,"autoUpdate":true,"updateChannel":"stable","startupMode":"ask"},"connection":{"localPort":7070,"tunnelPort":7700,"relayPort":8088,"discoveryPort":8089,"lanDiscovery":true,"tunnelToken":"","directConnections":true,"colabCloudRelay":true,"proxyServer":"","idServer":"relay.jdroid-x.net:21116","relayServer":"http://127.0.0.1:8088","customDomain":"http://127.0.0.1:8088","webRepoUrl":"https://github.com/jDroid-X/jDroid-X-Web","colabNotebookUrl":"https://colab.research.google.com/drive/1pQW73zTBEOWPpm0IffnrQrybB8khhLai","githubBackendUrl":"https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main","localInstalledFolder":"C:\\Users\\jiten\\jAnitGravity\\jDroid-X-Desk\\","localRelayScriptPath":"C:\\Users\\jiten\\jAnitGravity\\jDroid-X-Desk\\colab_relay_server.py"},"wakeOnLan":{"enabled":true,"authorizedClients":[]},"access":{"unattendedAccess":true,"requirePasscode":false,"passwordHash":"argon2id$v=19$m=65536,t=3,p=4$jdroid$hash","enable2FA":false,"accessTimeout":30},"recording":{"recordIncoming":true,"recordOutgoing":false,"recordingPath":"C:\\jDroid-X\\Recordings"},"display":{"quality":"balanced","viewMode":"smartfit","hardwareAcceleration":true},"audio":{"transmitAudio":true,"outputAudio":true},"account":{"username":"JEET","licenseType":"Enterprise Platinum (Unlimited) - jDroid-X Studio","enterpriseTenant":"jDroid-X Studio Enterprise Network"}},"serverConfig":{"activeEngine":"jdroidRelay","processingLimits":{"maxConcurrentSessions":10,"bandwidthLimitMbps":50,"maxFps":60,"idleTimeoutMinutes":15,"logRetentionDays":7,"hardwareAcceleration":"nvenc_cuda"},"engines":{"rustdesk":{"id":"rustdesk","name":"RustDesk (rustdesk/rustdesk)","type":"Direct Match P2P Engine","version":"v1.3.x","enabled":true,"status":"Ready","ports":"21115 (NAT), 21116 (hbbs), 21117 (hbbr), 21118 (LAN Direct)","idServer":"relay.jdroid-x.net:21116","relayServer":"relay.jdroid-x.net:21117","apiServer":"http://127.0.0.1:21114","publicKey":"","directPort":21118,"webUiUrl":null,"streamPort":0,"controlPort":0,"encoder":null,"targetFps":0,"bitrateMbps":0,"guacdHost":null,"guacdPort":0,"clientPort":0,"rdpTargetPort":0,"rdpSecurity":null,"relayPort":0,"localPort":0,"binaryStream":false,"cudaActive":false,"manualConfigRequired":"Default public servers connect with zero configuration. For unlimited free bandwidth and private self-hosting, configure ID Server \u0026 Relay Server (hbbs/hbbr) with public key."},"sunshine":{"id":"sunshine","name":"Sunshine \u0026 Moonlight (LizardByte/Sunshine)","type":"Lowest Latency In The World","version":"v0.23.x","enabled":true,"status":"Active","ports":"47984 (HTTPS), 47989 (HTTP), 47990 (Web UI), 48010 (RTSP)","idServer":null,"relayServer":null,"apiServer":null,"publicKey":null,"directPort":0,"webUiUrl":"https://localhost:47990","streamPort":47989,"controlPort":47984,"encoder":"NVIDIA NVENC / DirectX Desktop Duplication (GPU VRAM sub-2ms)","targetFps":60,"bitrateMbps":20,"guacdHost":null,"guacdPort":0,"clientPort":0,"rdpTargetPort":0,"rdpSecurity":null,"relayPort":0,"localPort":0,"binaryStream":false,"cudaActive":false,"manualConfigRequired":"One-time setup: browse https://localhost:47990, create initial admin credentials, and enter Moonlight 4-digit PIN for device pairing authorization."},"guacamole":{"id":"guacamole","name":"Apache Guacamole + FreeRDP (apache/guacamole-server)","type":"Clientless HTML5 Browser Gateway","version":"v1.5.x","enabled":true,"status":"Ready","ports":"8080 (Client/Tomcat), 4822 (guacd), 3389 (RDP Target)","idServer":null,"relayServer":null,"apiServer":null,"publicKey":null,"directPort":0,"webUiUrl":null,"streamPort":0,"controlPort":0,"encoder":null,"targetFps":0,"bitrateMbps":0,"guacdHost":"127.0.0.1","guacdPort":4822,"clientPort":8080,"rdpTargetPort":3389,"rdpSecurity":"nla","relayPort":0,"localPort":0,"binaryStream":false,"cudaActive":false,"manualConfigRequired":"Runs inside Docker or Linux/WSL. Configure target Windows RDP hostname/IP, port 3389, and username/password with NLA enabled."},"jdroidRelay":{"id":"jdroidRelay","name":"jDroid-X Async Binary Relay","type":"Multi-Threaded Colab / Cloud Bridge","version":"v3.5 High-Throughput","enabled":true,"status":"Online","ports":"8088 (Relay), 12345 (Console Web)","idServer":null,"relayServer":null,"apiServer":null,"publicKey":null,"directPort":0,"webUiUrl":null,"streamPort":0,"controlPort":0,"encoder":null,"targetFps":0,"bitrateMbps":0,"guacdHost":null,"guacdPort":0,"clientPort":0,"rdpTargetPort":0,"rdpSecurity":null,"relayPort":8088,"localPort":12345,"binaryStream":true,"cudaActive":true,"manualConfigRequired":"Zero manual config. Runs automatically out-of-the-box with Cloudflare tunnel."}}},"devices":[],"groups":[{"id":"grp-1","name":"Workstations","desc":"Saved remote workstations"}],"sessions":[],"guardians":[],"safeZones":[],"contacts":[],"notifications":[],"logs":[{"timestamp":"2026-11-17 20:00:51","type":"CLOUD_SYNC","action":"GITHUB_OK","details":"Connected to GitHub SSOT: https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main"}]}
+{
+  "settings": {
+    "theme": "dark",
+    "language": "autoselect",
+    "general": {
+      "hideLocalTaskbar": false,
+      "requestComment": false,
+      "openAddressBookOnStartup": true,
+      "autoUpdate": true,
+      "updateChannel": "stable",
+      "startupMode": "ask"
+    },
+    "connection": {
+      "localPort": 7070,
+      "tunnelPort": 7700,
+      "relayPort": 8088,
+      "discoveryPort": 8089,
+      "lanDiscovery": true,
+      "tunnelToken": "",
+      "directConnections": true,
+      "colabCloudRelay": true,
+      "proxyServer": "",
+      "idServer": "relay.jdroid-x.net:21116",
+      "relayServer": "http://127.0.0.1:8088",
+      "customDomain": "http://127.0.0.1:8088",
+      "webRepoUrl": "https://github.com/jDroid-X/jDroid-X-Web",
+      "colabNotebookUrl": "https://colab.research.google.com/drive/1pQW73zTBEOWPpm0IffnrQrybB8khhLai",
+      "githubBackendUrl": "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main",
+      "localInstalledFolder": "C:\\Users\\jiten\\jAnitGravity\\jDroid-X-Desk\\",
+      "localRelayScriptPath": "C:\\Users\\jiten\\jAnitGravity\\jDroid-X-Desk\\colab_relay_server.py"
+    },
+    "wakeOnLan": {
+      "enabled": true,
+      "authorizedClients": []
+    },
+    "access": {
+      "unattendedAccess": true,
+      "requirePasscode": false,
+      "passwordHash": "argon2id$v=19$m=65536,t=3,p=4$jdroid$hash",
+      "enable2FA": false,
+      "accessTimeout": 30,
+      "hostSupremacyEnabled": true,
+      "autoClipboardSync": true,
+      "p2pAutoReconnect": true
+    },
+    "recording": {
+      "recordIncoming": true,
+      "recordOutgoing": false,
+      "recordingPath": "C:\\jDroid-X\\Recordings"
+    },
+    "display": {
+      "quality": "balanced",
+      "viewMode": "smartfit",
+      "hardwareAcceleration": true
+    },
+    "audio": {
+      "transmitAudio": true,
+      "outputAudio": true
+    },
+    "account": {
+      "username": "JEET",
+      "licenseType": "Enterprise Platinum (Unlimited) - jDroid-X Studio",
+      "enterpriseTenant": "jDroid-X Studio Enterprise Network"
+    }
+  },
+  "serverConfig": {
+    "activeEngine": "jdroidRelay",
+    "processingLimits": {
+      "maxConcurrentSessions": 10,
+      "bandwidthLimitMbps": 50,
+      "maxFps": 60,
+      "idleTimeoutMinutes": 15,
+      "logRetentionDays": 7,
+      "hardwareAcceleration": "nvenc_cuda"
+    },
+    "engines": {
+      "rustdesk": {
+        "id": "rustdesk",
+        "name": "RustDesk (rustdesk/rustdesk)",
+        "type": "Direct Match P2P Engine",
+        "version": "v1.3.x",
+        "enabled": true,
+        "status": "Ready",
+        "ports": "21115 (NAT), 21116 (hbbs), 21117 (hbbr), 21118 (LAN Direct)",
+        "idServer": "relay.jdroid-x.net:21116",
+        "relayServer": "relay.jdroid-x.net:21117",
+        "apiServer": "http://127.0.0.1:21114",
+        "publicKey": "",
+        "directPort": 21118,
+        "webUiUrl": null,
+        "streamPort": 0,
+        "controlPort": 0,
+        "encoder": null,
+        "targetFps": 0,
+        "bitrateMbps": 0,
+        "guacdHost": null,
+        "guacdPort": 0,
+        "clientPort": 0,
+        "rdpTargetPort": 0,
+        "rdpSecurity": null,
+        "relayPort": 0,
+        "localPort": 0,
+        "binaryStream": false,
+        "cudaActive": false,
+        "manualConfigRequired": "Default public servers connect with zero configuration. For unlimited free bandwidth and private self-hosting, configure ID Server & Relay Server (hbbs/hbbr) with public key."
+      },
+      "sunshine": {
+        "id": "sunshine",
+        "name": "Sunshine & Moonlight (LizardByte/Sunshine)",
+        "type": "Lowest Latency In The World",
+        "version": "v0.23.x",
+        "enabled": true,
+        "status": "Active",
+        "ports": "47984 (HTTPS), 47989 (HTTP), 47990 (Web UI), 48010 (RTSP)",
+        "idServer": null,
+        "relayServer": null,
+        "apiServer": null,
+        "publicKey": null,
+        "directPort": 0,
+        "webUiUrl": "https://localhost:47990",
+        "streamPort": 47989,
+        "controlPort": 47984,
+        "encoder": "NVIDIA NVENC / DirectX Desktop Duplication (GPU VRAM sub-2ms)",
+        "targetFps": 60,
+        "bitrateMbps": 20,
+        "guacdHost": null,
+        "guacdPort": 0,
+        "clientPort": 0,
+        "rdpTargetPort": 0,
+        "rdpSecurity": null,
+        "relayPort": 0,
+        "localPort": 0,
+        "binaryStream": false,
+        "cudaActive": false,
+        "manualConfigRequired": "One-time setup: browse https://localhost:47990, create initial admin credentials, and enter Moonlight 4-digit PIN for device pairing authorization."
+      },
+      "guacamole": {
+        "id": "guacamole",
+        "name": "Apache Guacamole + FreeRDP (apache/guacamole-server)",
+        "type": "Clientless HTML5 Browser Gateway",
+        "version": "v1.5.x",
+        "enabled": true,
+        "status": "Ready",
+        "ports": "8080 (Client/Tomcat), 4822 (guacd), 3389 (RDP Target)",
+        "idServer": null,
+        "relayServer": null,
+        "apiServer": null,
+        "publicKey": null,
+        "directPort": 0,
+        "webUiUrl": null,
+        "streamPort": 0,
+        "controlPort": 0,
+        "encoder": null,
+        "targetFps": 0,
+        "bitrateMbps": 0,
+        "guacdHost": "127.0.0.1",
+        "guacdPort": 4822,
+        "clientPort": 8080,
+        "rdpTargetPort": 3389,
+        "rdpSecurity": "nla",
+        "relayPort": 0,
+        "localPort": 0,
+        "binaryStream": false,
+        "cudaActive": false,
+        "manualConfigRequired": "Runs inside Docker or Linux/WSL. Configure target Windows RDP hostname/IP, port 3389, and username/password with NLA enabled."
+      },
+      "jdroidRelay": {
+        "id": "jdroidRelay",
+        "name": "jDroid-X Async Binary Relay",
+        "type": "Multi-Threaded Colab / Cloud Bridge",
+        "version": "v3.5 High-Throughput",
+        "enabled": true,
+        "status": "Online",
+        "ports": "8088 (Relay), 12345 (Console Web)",
+        "idServer": null,
+        "relayServer": null,
+        "apiServer": null,
+        "publicKey": null,
+        "directPort": 0,
+        "webUiUrl": null,
+        "streamPort": 0,
+        "controlPort": 0,
+        "encoder": null,
+        "targetFps": 0,
+        "bitrateMbps": 0,
+        "guacdHost": null,
+        "guacdPort": 0,
+        "clientPort": 0,
+        "rdpTargetPort": 0,
+        "rdpSecurity": null,
+        "relayPort": 8088,
+        "localPort": 12345,
+        "binaryStream": true,
+        "cudaActive": true,
+        "manualConfigRequired": "Zero manual config. Runs automatically out-of-the-box with Cloudflare tunnel."
+      }
+    }
+  },
+  "devices": [
+    {
+      "id": "dev-1",
+      "name": "HQ Primary Workstation",
+      "ip": "192.168.1.44",
+      "groupId": "grp-1",
+      "group": "Core Workstations",
+      "status": "ONLINE",
+      "accessLevel": "Admin"
+    },
+    {
+      "id": "dev-2",
+      "name": "Lab Render Station",
+      "ip": "192.168.1.105",
+      "groupId": "grp-1",
+      "group": "Core Workstations",
+      "status": "ONLINE",
+      "accessLevel": "Full Control"
+    },
+    {
+      "id": "dev-3",
+      "name": "Field Mobile Node",
+      "ip": "10.0.4.120",
+      "groupId": "grp-2",
+      "group": "Field Fleet",
+      "status": "STANDBY",
+      "accessLevel": "Standard"
+    }
+  ],
+  "groups": [
+    {
+      "id": "grp-1",
+      "name": "Workstations",
+      "desc": "Saved remote workstations",
+      "description": "Saved remote workstations",
+      "members": 2
+    },
+    {
+      "id": "grp-2",
+      "name": "Field Fleet",
+      "desc": "Mobile client workstations and support endpoints",
+      "description": "Mobile client workstations and support endpoints",
+      "members": 1
+    }
+  ],
+  "sessions": [],
+  "guardians": [
+    {
+      "id": "grd-1",
+      "name": "jDroid-X Systems Architect",
+      "role": "Senior Systems Architect (Level 5)",
+      "contact": "jeet@jdroid-x.enterprise",
+      "status": "Active"
+    },
+    {
+      "id": "grd-2",
+      "name": "Enterprise Security Auditor",
+      "role": "Security & Compliance Officer",
+      "contact": "sec-ops@jdroid-x.enterprise",
+      "status": "Active"
+    }
+  ],
+  "safeZones": [
+    {
+      "id": "SZ-01",
+      "name": "Corporate HQ Subnet",
+      "ip": "192.168.1.0/24"
+    },
+    {
+      "id": "SZ-02",
+      "name": "Secure VPN Perimeter",
+      "ip": "10.0.0.0/16"
+    }
+  ],
+  "contacts": [
+    {
+      "id": "cnt-1",
+      "name": "Lead Architect JEET",
+      "remoteId": "984-102-391",
+      "group": "Core Workstations"
+    },
+    {
+      "id": "cnt-2",
+      "name": "Support Specialist Alpha",
+      "remoteId": "520-310-884",
+      "group": "Field Fleet",
+      "groupId": "grp-2"
+    }
+  ],
+  "notifications": [
+    {
+      "id": "notif-1",
+      "title": "System Security Baseline Verified",
+      "message": "All workstations running AES-GCM-256 encrypted peer-to-peer tunnels.",
+      "type": "success",
+      "timestamp": "2026-10-16T15:20:00.000Z"
+    },
+    {
+      "id": "notif-2",
+      "title": "Google Colab Relay Standby",
+      "message": "Cloud relay bridge available for high-bandwidth remote screen acceleration.",
+      "type": "info",
+      "timestamp": "2026-10-16T14:45:00.000Z"
+    }
+  ],
+  "logs": [
+    {
+      "timestamp": "2026-12-06 23:55:11",
+      "type": "SESSION_ATTEMPT",
+      "action": "P2P_CONNECT",
+      "details": "Initiated connection to Workstation (370-328-437) [370-328-437]"
+    },
+    {
+      "timestamp": "2026-12-06 23:23:19",
+      "type": "CLOUD_SYNC",
+      "action": "GITHUB_OK",
+      "details": "Connected to GitHub SSOT: https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main"
+    },
+    {
+      "timestamp": "2026-12-06 23:22:44",
+      "type": "CLOUD_SYNC",
+      "action": "GITHUB_OK",
+      "details": "Connected to GitHub SSOT: https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main"
+    },
+    {
+      "timestamp": "2026-12-06 18:13:55",
+      "type": "CLOUD_SYNC",
+      "action": "GITHUB_OK",
+      "details": "Connected to GitHub SSOT: https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main"
+    },
+    {
+      "timestamp": "2026-12-06T12:42:49.053Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:43:48.189Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:43:48.250Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:43:48.346Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:43:48.462Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:43:49.124Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:43:49.345Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:43:50.115Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:43:50.201Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:43:50.251Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:43:50.326Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:43:50.414Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:43:51.344Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:00.142Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:00.527Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:00.667Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:00.803Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:01.065Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:01.173Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:01.264Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:01.386Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:01.520Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:02.139Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:02.333Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:03.344Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:03.603Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:03.658Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:03.908Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:04.115Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:04.171Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:04.224Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:04.287Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:04.340Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:05.220Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:05.330Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:06.118Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:06.225Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:06.255Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:06.335Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:07.333Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:08.113Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:08.154Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:08.261Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:08.332Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:09.327Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:10.125Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:10.212Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:10.277Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:10.336Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:11.337Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:12.118Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:12.151Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:12.209Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:12.340Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:13.349Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:14.123Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:14.269Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:14.341Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:14.447Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:15.329Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:16.108Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:16.146Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:16.216Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:16.328Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:17.326Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:18.122Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:18.345Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:18.601Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:18.659Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:19.118Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:19.327Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:20.115Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:20.172Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:20.241Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:20.305Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:20.388Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:21.329Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:22.108Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:22.201Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:22.231Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:22.326Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:23.339Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:24.124Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:24.166Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:24.249Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:24.326Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:25.328Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:26.118Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:26.285Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:26.332Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:26.386Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:27.337Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:28.116Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:28.178Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:28.336Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:28.401Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:29.326Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:30.121Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:30.212Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:30.239Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:30.340Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:31.335Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:32.117Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:32.158Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:32.260Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:32.332Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:33.331Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:34.118Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:34.188Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:34.275Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:34.323Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:34.390Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:35.299Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:35.365Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:36.114Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:36.174Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:36.343Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:36.380Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:37.340Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:38.123Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:38.229Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:38.286Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:38.343Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:39.336Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:40.115Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:40.171Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:40.277Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:40.345Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:41.331Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:42.259Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:42.278Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:44.229Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:46.209Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:46.224Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:48.199Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:50.222Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:50.253Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:50.279Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "timestamp": "2026-12-06T12:44:52.227Z",
+      "type": null,
+      "action": null,
+      "details": null
+    },
+    {
+      "id": "REQ-1796581524075-5333",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "POST",
+      "url": "/api/signaling/heartbeat",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 4,
+      "msg": "[IN/OUT] POST /api/signaling/heartbeat -> HTTP 200 (4ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:25:24.075Z"
+    },
+    {
+      "id": "REQ-1796581524094-5334",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 16,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (16ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:25:24.094Z"
+    },
+    {
+      "id": "REQ-1796581524112-5335",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/directory",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/signaling/directory -> HTTP 200 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:25:24.112Z"
+    },
+    {
+      "id": "REQ-1796581524131-5336",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/messages/923-864-377 -> HTTP 304 (0ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:25:24.131Z"
+    },
+    {
+      "id": "REQ-1796581524489-5337",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/discovered-desks",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 373,
+      "msg": "[IN/OUT] GET /api/discovered-desks -> HTTP 200 (373ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:25:24.489Z"
+    },
+    {
+      "id": "REQ-1796581564263-5338",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "POST",
+      "url": "/api/signaling/heartbeat",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 200,
+      "rttMs": 2,
+      "msg": "[IN/OUT] POST /api/signaling/heartbeat -> HTTP 200 (2ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:26:04.263Z"
+    },
+    {
+      "id": "REQ-1796581564285-5339",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/discovered-desks",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 200,
+      "rttMs": 17,
+      "msg": "[IN/OUT] GET /api/discovered-desks -> HTTP 200 (17ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:26:04.286Z"
+    },
+    {
+      "id": "REQ-1796581564306-5340",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/directory",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 200,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/signaling/directory -> HTTP 200 (1ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:26:04.306Z"
+    },
+    {
+      "id": "REQ-1796581564324-5341",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/861-464-024",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 304,
+      "rttMs": 14,
+      "msg": "[IN/OUT] GET /api/invites/pending/861-464-024 -> HTTP 304 (14ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:26:04.324Z"
+    },
+    {
+      "id": "REQ-1796581564341-5342",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/861-464-024",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 304,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/messages/861-464-024 -> HTTP 304 (0ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:26:04.341Z"
+    },
+    {
+      "id": "REQ-1796581584054-5343",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:26:24.054Z"
+    },
+    {
+      "id": "REQ-1796581584072-5344",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/signaling/messages/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:26:24.072Z"
+    },
+    {
+      "id": "REQ-1796581584091-5345",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "POST",
+      "url": "/api/signaling/heartbeat",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 15,
+      "msg": "[IN/OUT] POST /api/signaling/heartbeat -> HTTP 200 (15ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:26:24.091Z"
+    },
+    {
+      "id": "REQ-1796581584113-5346",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/directory",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/directory -> HTTP 200 (0ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:26:24.113Z"
+    },
+    {
+      "id": "REQ-1796581584131-5347",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/discovered-desks",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 22,
+      "msg": "[IN/OUT] GET /api/discovered-desks -> HTTP 200 (22ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:26:24.131Z"
+    },
+    {
+      "id": "REQ-1796581624601-5348",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/861-464-024",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 304,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/invites/pending/861-464-024 -> HTTP 304 (0ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:27:04.601Z"
+    },
+    {
+      "id": "REQ-1796581624627-5349",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/861-464-024",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 304,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/messages/861-464-024 -> HTTP 304 (0ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:27:04.627Z"
+    },
+    {
+      "id": "REQ-1796581624648-5350",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "POST",
+      "url": "/api/signaling/heartbeat",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 200,
+      "rttMs": 17,
+      "msg": "[IN/OUT] POST /api/signaling/heartbeat -> HTTP 200 (17ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:27:04.648Z"
+    },
+    {
+      "id": "REQ-1796581624669-5351",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/directory",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 200,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/signaling/directory -> HTTP 200 (1ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:27:04.669Z"
+    },
+    {
+      "id": "REQ-1796581624690-5352",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/discovered-desks",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 200,
+      "rttMs": 20,
+      "msg": "[IN/OUT] GET /api/discovered-desks -> HTTP 200 (20ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:27:04.690Z"
+    },
+    {
+      "id": "REQ-1796581644075-5353",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:24.075Z"
+    },
+    {
+      "id": "REQ-1796581644103-5354",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "POST",
+      "url": "/api/signaling/heartbeat",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 1,
+      "msg": "[IN/OUT] POST /api/signaling/heartbeat -> HTTP 200 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:24.103Z"
+    },
+    {
+      "id": "REQ-1796581644128-5355",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/discovered-desks",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 23,
+      "msg": "[IN/OUT] GET /api/discovered-desks -> HTTP 200 (23ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:24.128Z"
+    },
+    {
+      "id": "REQ-1796581644145-5356",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/signaling/messages/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:24.145Z"
+    },
+    {
+      "id": "REQ-1796581644173-5357",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/directory",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/signaling/directory -> HTTP 200 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:24.173Z"
+    },
+    {
+      "id": "REQ-1796581645577-5358",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:25.577Z"
+    },
+    {
+      "id": "REQ-1796581645611-5359",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/messages/923-864-377 -> HTTP 304 (0ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:25.611Z"
+    },
+    {
+      "id": "REQ-1796581646056-5360",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 2,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (2ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:26.056Z"
+    },
+    {
+      "id": "REQ-1796581646077-5361",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/discovered-desks",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 18,
+      "msg": "[IN/OUT] GET /api/discovered-desks -> HTTP 200 (18ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:26.077Z"
+    },
+    {
+      "id": "REQ-1796581647089-5362",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:27.089Z"
+    },
+    {
+      "id": "REQ-1796581647437-5363",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/directory",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/signaling/directory -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:27.437Z"
+    },
+    {
+      "id": "REQ-1796581647454-5364",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/messages/923-864-377 -> HTTP 304 (0ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:27.454Z"
+    },
+    {
+      "id": "REQ-1796581648049-5365",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:28.049Z"
+    },
+    {
+      "id": "REQ-1796581649055-5366",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:29.055Z"
+    },
+    {
+      "id": "REQ-1796581649423-5367",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/signaling/messages/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:29.423Z"
+    },
+    {
+      "id": "REQ-1796581650081-5368",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:30.081Z"
+    },
+    {
+      "id": "REQ-1796581650109-5369",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/discovered-desks",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 21,
+      "msg": "[IN/OUT] GET /api/discovered-desks -> HTTP 200 (21ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:30.109Z"
+    },
+    {
+      "id": "REQ-1796581651059-5370",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:31.059Z"
+    },
+    {
+      "id": "REQ-1796581652081-5371",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/signaling/messages/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:32.081Z"
+    },
+    {
+      "id": "REQ-1796581652109-5372",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/directory",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/signaling/directory -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:32.109Z"
+    },
+    {
+      "id": "REQ-1796581652134-5373",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 20,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (20ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:32.134Z"
+    },
+    {
+      "id": "REQ-1796581653060-5374",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:33.060Z"
+    },
+    {
+      "id": "REQ-1796581654085-5375",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:34.085Z"
+    },
+    {
+      "id": "REQ-1796581654101-5376",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/signaling/messages/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:34.101Z"
+    },
+    {
+      "id": "REQ-1796581654122-5377",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/discovered-desks",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 17,
+      "msg": "[IN/OUT] GET /api/discovered-desks -> HTTP 200 (17ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:34.122Z"
+    },
+    {
+      "id": "REQ-1796581655052-5378",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "POST",
+      "url": "/api/signaling/heartbeat",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 1,
+      "msg": "[IN/OUT] POST /api/signaling/heartbeat -> HTTP 200 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:35.052Z"
+    },
+    {
+      "id": "REQ-1796581655071-5379",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 14,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (14ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:35.071Z"
+    },
+    {
+      "id": "REQ-1796581656052-5380",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/signaling/messages/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:36.052Z"
+    },
+    {
+      "id": "REQ-1796581656071-5381",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 12,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (12ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:36.071Z"
+    },
+    {
+      "id": "REQ-1796581656094-5382",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/directory",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/directory -> HTTP 200 (0ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:36.094Z"
+    },
+    {
+      "id": "REQ-1796581657068-5383",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:37.068Z"
+    },
+    {
+      "id": "REQ-1796581658057-5384",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/messages/923-864-377 -> HTTP 304 (0ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:38.057Z"
+    },
+    {
+      "id": "REQ-1796581658074-5385",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 14,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (14ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:38.074Z"
+    },
+    {
+      "id": "REQ-1796581659052-5386",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/discovered-desks",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 2,
+      "msg": "[IN/OUT] GET /api/discovered-desks -> HTTP 200 (2ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:39.052Z"
+    },
+    {
+      "id": "REQ-1796581659069-5387",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 11,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (11ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:39.069Z"
+    },
+    {
+      "id": "REQ-1796581660076-5388",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/messages/923-864-377 -> HTTP 304 (0ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:40.076Z"
+    },
+    {
+      "id": "REQ-1796581660097-5389",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/directory",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/signaling/directory -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:40.097Z"
+    },
+    {
+      "id": "REQ-1796581660121-5390",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 20,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (20ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:40.121Z"
+    },
+    {
+      "id": "REQ-1796581661062-5391",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:41.062Z"
+    },
+    {
+      "id": "REQ-1796581662052-5392",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/messages/923-864-377 -> HTTP 304 (0ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:42.052Z"
+    },
+    {
+      "id": "REQ-1796581662076-5393",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 18,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (18ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:42.076Z"
+    },
+    {
+      "id": "REQ-1796581663068-5394",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/discovered-desks",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 2,
+      "msg": "[IN/OUT] GET /api/discovered-desks -> HTTP 200 (2ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:43.068Z"
+    },
+    {
+      "id": "REQ-1796581663087-5395",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 15,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (15ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:43.087Z"
+    },
+    {
+      "id": "REQ-1796581664059-5396",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/signaling/messages/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:44.059Z"
+    },
+    {
+      "id": "REQ-1796581664081-5397",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/directory",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/signaling/directory -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:44.081Z"
+    },
+    {
+      "id": "REQ-1796581664110-5398",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 25,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (25ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:44.110Z"
+    },
+    {
+      "id": "REQ-1796581665073-5399",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:45.073Z"
+    },
+    {
+      "id": "REQ-1796581666087-5400",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/signaling/messages/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:46.087Z"
+    },
+    {
+      "id": "REQ-1796581666111-5401",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 2,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (2ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:46.111Z"
+    },
+    {
+      "id": "REQ-1796581666132-5402",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/discovered-desks",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 25,
+      "msg": "[IN/OUT] GET /api/discovered-desks -> HTTP 200 (25ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:46.132Z"
+    },
+    {
+      "id": "REQ-1796581667064-5403",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 2,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (2ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:47.065Z"
+    },
+    {
+      "id": "REQ-1796581668057-5404",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/messages/923-864-377 -> HTTP 304 (0ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:48.057Z"
+    },
+    {
+      "id": "REQ-1796581668076-5405",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/directory",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/signaling/directory -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:48.076Z"
+    },
+    {
+      "id": "REQ-1796581668094-5406",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 14,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (14ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:48.094Z"
+    },
+    {
+      "id": "REQ-1796581669061-5407",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:49.061Z"
+    },
+    {
+      "id": "REQ-1796581670053-5408",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "POST",
+      "url": "/api/signaling/heartbeat",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 1,
+      "msg": "[IN/OUT] POST /api/signaling/heartbeat -> HTTP 200 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:50.053Z"
+    },
+    {
+      "id": "REQ-1796581670069-5409",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/messages/923-864-377 -> HTTP 304 (0ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:50.069Z"
+    },
+    {
+      "id": "REQ-1796581670089-5410",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 16,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (16ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:50.089Z"
+    },
+    {
+      "id": "REQ-1796581670111-5411",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/discovered-desks",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 17,
+      "msg": "[IN/OUT] GET /api/discovered-desks -> HTTP 200 (17ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:50.111Z"
+    },
+    {
+      "id": "REQ-1796581671089-5412",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:51.089Z"
+    },
+    {
+      "id": "REQ-1796581672102-5413",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/signaling/messages/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:52.102Z"
+    },
+    {
+      "id": "REQ-1796581672124-5414",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/directory",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/signaling/directory -> HTTP 200 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:52.124Z"
+    },
+    {
+      "id": "REQ-1796581672149-5415",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 20,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (20ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:52.149Z"
+    },
+    {
+      "id": "REQ-1796581673074-5416",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 2,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (2ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:53.074Z"
+    },
+    {
+      "id": "REQ-1796581674089-5417",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:54.089Z"
+    },
+    {
+      "id": "REQ-1796581674106-5418",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/messages/923-864-377 -> HTTP 304 (0ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:54.106Z"
+    },
+    {
+      "id": "REQ-1796581674124-5419",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/discovered-desks",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 14,
+      "msg": "[IN/OUT] GET /api/discovered-desks -> HTTP 200 (14ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:54.124Z"
+    },
+    {
+      "id": "REQ-1796581675137-5420",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 2,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (2ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:55.137Z"
+    },
+    {
+      "id": "REQ-1796581676049-5421",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/messages/923-864-377 -> HTTP 304 (0ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:56.049Z"
+    },
+    {
+      "id": "REQ-1796581676070-5422",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/directory",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/directory -> HTTP 304 (0ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:56.070Z"
+    },
+    {
+      "id": "REQ-1796581676178-5423",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:56.178Z"
+    },
+    {
+      "id": "REQ-1796581677055-5424",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:57.055Z"
+    },
+    {
+      "id": "REQ-1796581678061-5425",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/messages/923-864-377 -> HTTP 304 (0ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:58.061Z"
+    },
+    {
+      "id": "REQ-1796581678084-5426",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 15,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (15ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:58.084Z"
+    },
+    {
+      "id": "REQ-1796581678107-5427",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/discovered-desks",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 17,
+      "msg": "[IN/OUT] GET /api/discovered-desks -> HTTP 200 (17ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:58.107Z"
+    },
+    {
+      "id": "REQ-1796581679074-5428",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 2,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (2ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:27:59.074Z"
+    },
+    {
+      "id": "REQ-1796581680081-5429",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/signaling/messages/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:00.081Z"
+    },
+    {
+      "id": "REQ-1796581680105-5430",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/directory",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/directory -> HTTP 304 (0ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:00.105Z"
+    },
+    {
+      "id": "REQ-1796581680127-5431",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 15,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (15ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:00.127Z"
+    },
+    {
+      "id": "REQ-1796581681059-5432",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 2,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (2ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:01.059Z"
+    },
+    {
+      "id": "REQ-1796581682061-5433",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/messages/923-864-377 -> HTTP 304 (0ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:02.061Z"
+    },
+    {
+      "id": "REQ-1796581682103-5434",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 2,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (2ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:02.103Z"
+    },
+    {
+      "id": "REQ-1796581682136-5435",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/discovered-desks",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 13,
+      "msg": "[IN/OUT] GET /api/discovered-desks -> HTTP 200 (13ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:02.136Z"
+    },
+    {
+      "id": "REQ-1796581683063-5436",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:03.063Z"
+    },
+    {
+      "id": "REQ-1796581684074-5437",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/signaling/messages/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:04.074Z"
+    },
+    {
+      "id": "REQ-1796581684093-5438",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/directory",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/directory -> HTTP 304 (0ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:04.093Z"
+    },
+    {
+      "id": "REQ-1796581684115-5439",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 17,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (17ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:04.115Z"
+    },
+    {
+      "id": "REQ-1796581684264-5440",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/861-464-024",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 304,
+      "rttMs": 3,
+      "msg": "[IN/OUT] GET /api/invites/pending/861-464-024 -> HTTP 304 (3ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:28:04.264Z"
+    },
+    {
+      "id": "REQ-1796581684301-5441",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "POST",
+      "url": "/api/signaling/heartbeat",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 200,
+      "rttMs": 31,
+      "msg": "[IN/OUT] POST /api/signaling/heartbeat -> HTTP 200 (31ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:28:04.301Z"
+    },
+    {
+      "id": "REQ-1796581684332-5442",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/861-464-024",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 304,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/messages/861-464-024 -> HTTP 304 (0ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:28:04.332Z"
+    },
+    {
+      "id": "REQ-1796581684366-5443",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/directory",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 200,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/signaling/directory -> HTTP 200 (1ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:28:04.366Z"
+    },
+    {
+      "id": "REQ-1796581684405-5444",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/discovered-desks",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 200,
+      "rttMs": 33,
+      "msg": "[IN/OUT] GET /api/discovered-desks -> HTTP 200 (33ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:28:04.405Z"
+    },
+    {
+      "id": "REQ-1796581685047-5445",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "POST",
+      "url": "/api/signaling/heartbeat",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 3,
+      "msg": "[IN/OUT] POST /api/signaling/heartbeat -> HTTP 200 (3ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:05.047Z"
+    },
+    {
+      "id": "REQ-1796581685084-5446",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 21,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (21ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:05.084Z"
+    },
+    {
+      "id": "REQ-1796581686052-5447",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:06.052Z"
+    },
+    {
+      "id": "REQ-1796581686069-5448",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/signaling/messages/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:06.069Z"
+    },
+    {
+      "id": "REQ-1796581687089-5449",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 2,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (2ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:07.089Z"
+    },
+    {
+      "id": "REQ-1796581687111-5450",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/discovered-desks",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 10,
+      "msg": "[IN/OUT] GET /api/discovered-desks -> HTTP 200 (10ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:07.111Z"
+    },
+    {
+      "id": "REQ-1796581688066-5451",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/messages/923-864-377 -> HTTP 304 (0ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:08.066Z"
+    },
+    {
+      "id": "REQ-1796581688093-5452",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/directory",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/directory -> HTTP 200 (0ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:08.093Z"
+    },
+    {
+      "id": "REQ-1796581688113-5453",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 15,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (15ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:08.113Z"
+    },
+    {
+      "id": "REQ-1796581689058-5454",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 2,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (2ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:09.058Z"
+    },
+    {
+      "id": "REQ-1796581690069-5455",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 2,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (2ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:10.069Z"
+    },
+    {
+      "id": "REQ-1796581690106-5456",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/messages/923-864-377 -> HTTP 304 (0ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:10.106Z"
+    },
+    {
+      "id": "REQ-1796581691056-5457",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/discovered-desks",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 3,
+      "msg": "[IN/OUT] GET /api/discovered-desks -> HTTP 200 (3ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:11.056Z"
+    },
+    {
+      "id": "REQ-1796581691089-5458",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:11.089Z"
+    },
+    {
+      "id": "REQ-1796581692068-5459",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 2,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (2ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:12.069Z"
+    },
+    {
+      "id": "REQ-1796581692091-5460",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/signaling/messages/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:12.091Z"
+    },
+    {
+      "id": "REQ-1796581692111-5461",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/directory",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/signaling/directory -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:12.111Z"
+    },
+    {
+      "id": "REQ-1796581693073-5462",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 2,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (2ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:13.073Z"
+    },
+    {
+      "id": "REQ-1796581694054-5463",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/messages/923-864-377 -> HTTP 304 (0ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:14.054Z"
+    },
+    {
+      "id": "REQ-1796581694082-5464",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 21,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (21ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:14.082Z"
+    },
+    {
+      "id": "REQ-1796581695065-5465",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/discovered-desks",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 4,
+      "msg": "[IN/OUT] GET /api/discovered-desks -> HTTP 200 (4ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:15.065Z"
+    },
+    {
+      "id": "REQ-1796581695090-5466",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 17,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (17ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:15.090Z"
+    },
+    {
+      "id": "REQ-1796581696060-5467",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/signaling/messages/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:16.060Z"
+    },
+    {
+      "id": "REQ-1796581696083-5468",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/directory",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/signaling/directory -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:16.083Z"
+    },
+    {
+      "id": "REQ-1796581696364-5469",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 2,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (2ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:16.364Z"
+    },
+    {
+      "id": "REQ-1796581697074-5470",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 2,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (2ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:17.074Z"
+    },
+    {
+      "id": "REQ-1796581698061-5471",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/messages/923-864-377 -> HTTP 304 (0ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:18.061Z"
+    },
+    {
+      "id": "REQ-1796581698088-5472",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 2,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (2ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:18.088Z"
+    },
+    {
+      "id": "REQ-1796581698114-5473",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/discovered-desks",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 25,
+      "msg": "[IN/OUT] GET /api/discovered-desks -> HTTP 200 (25ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:18.114Z"
+    },
+    {
+      "id": "REQ-1796581699107-5474",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:19.107Z"
+    },
+    {
+      "id": "REQ-1796581700052-5475",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "POST",
+      "url": "/api/signaling/heartbeat",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 1,
+      "msg": "[IN/OUT] POST /api/signaling/heartbeat -> HTTP 200 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:20.052Z"
+    },
+    {
+      "id": "REQ-1796581700074-5476",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/messages/923-864-377 -> HTTP 304 (0ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:20.074Z"
+    },
+    {
+      "id": "REQ-1796581700096-5477",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/directory",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/directory -> HTTP 200 (0ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:20.096Z"
+    },
+    {
+      "id": "REQ-1796581700119-5478",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 17,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (17ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:20.119Z"
+    },
+    {
+      "id": "REQ-1796581701052-5479",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 3,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (3ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:21.052Z"
+    },
+    {
+      "id": "REQ-1796581702052-5480",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/signaling/messages/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:22.052Z"
+    },
+    {
+      "id": "REQ-1796581702076-5481",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:22.076Z"
+    },
+    {
+      "id": "REQ-1796581702097-5482",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/discovered-desks",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 16,
+      "msg": "[IN/OUT] GET /api/discovered-desks -> HTTP 200 (16ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:22.097Z"
+    },
+    {
+      "id": "REQ-1796581703063-5483",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 2,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (2ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:23.063Z"
+    },
+    {
+      "id": "REQ-1796581704072-5484",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/signaling/messages/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:24.072Z"
+    },
+    {
+      "id": "REQ-1796581704094-5485",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/directory",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/signaling/directory -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:24.094Z"
+    },
+    {
+      "id": "REQ-1796581704119-5486",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 20,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (20ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:24.119Z"
+    },
+    {
+      "id": "REQ-1796581705060-5487",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 2,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (2ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:25.060Z"
+    },
+    {
+      "id": "REQ-1796581706056-5488",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/messages/923-864-377 -> HTTP 304 (0ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:26.056Z"
+    },
+    {
+      "id": "REQ-1796581706075-5489",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 14,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (14ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:26.075Z"
+    },
+    {
+      "id": "REQ-1796581706098-5490",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/discovered-desks",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 27,
+      "msg": "[IN/OUT] GET /api/discovered-desks -> HTTP 200 (27ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:26.098Z"
+    },
+    {
+      "id": "REQ-1796581707060-5491",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:27.060Z"
+    },
+    {
+      "id": "REQ-1796581708052-5492",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/signaling/messages/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:28.052Z"
+    },
+    {
+      "id": "REQ-1796581708075-5493",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/directory",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/signaling/directory -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:28.075Z"
+    },
+    {
+      "id": "REQ-1796581708096-5494",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 15,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (15ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:28.096Z"
+    },
+    {
+      "id": "REQ-1796581709058-5495",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:28:29.058Z"
+    },
+    {
+      "id": "REQ-1796581744236-5496",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "POST",
+      "url": "/api/signaling/heartbeat",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 200,
+      "rttMs": 2,
+      "msg": "[IN/OUT] POST /api/signaling/heartbeat -> HTTP 200 (2ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:29:04.236Z"
+    },
+    {
+      "id": "REQ-1796581744262-5497",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/861-464-024",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 304,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/messages/861-464-024 -> HTTP 304 (0ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:29:04.262Z"
+    },
+    {
+      "id": "REQ-1796581744291-5498",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/directory",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 200,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/directory -> HTTP 200 (0ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:29:04.291Z"
+    },
+    {
+      "id": "REQ-1796581744315-5499",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/861-464-024",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 304,
+      "rttMs": 17,
+      "msg": "[IN/OUT] GET /api/invites/pending/861-464-024 -> HTTP 304 (17ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:29:04.315Z"
+    },
+    {
+      "id": "REQ-1796581744341-5500",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/discovered-desks",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 200,
+      "rttMs": 53,
+      "msg": "[IN/OUT] GET /api/discovered-desks -> HTTP 200 (53ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:29:04.341Z"
+    },
+    {
+      "id": "REQ-1796581764056-5501",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/messages/923-864-377 -> HTTP 304 (0ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:29:24.056Z"
+    },
+    {
+      "id": "REQ-1796581764084-5502",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 22,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (22ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:29:24.084Z"
+    },
+    {
+      "id": "REQ-1796581764108-5503",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "POST",
+      "url": "/api/signaling/heartbeat",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 16,
+      "msg": "[IN/OUT] POST /api/signaling/heartbeat -> HTTP 200 (16ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:29:24.108Z"
+    },
+    {
+      "id": "REQ-1796581764140-5504",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/directory",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/directory -> HTTP 200 (0ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:29:24.140Z"
+    },
+    {
+      "id": "REQ-1796581764160-5505",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/discovered-desks",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 32,
+      "msg": "[IN/OUT] GET /api/discovered-desks -> HTTP 200 (32ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:29:24.160Z"
+    },
+    {
+      "id": "REQ-1796581804243-5506",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/directory",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 200,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/directory -> HTTP 200 (0ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:30:04.243Z"
+    },
+    {
+      "id": "REQ-1796581804268-5507",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/861-464-024",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 304,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/messages/861-464-024 -> HTTP 304 (0ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:30:04.268Z"
+    },
+    {
+      "id": "REQ-1796581804295-5508",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "POST",
+      "url": "/api/signaling/heartbeat",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 200,
+      "rttMs": 2,
+      "msg": "[IN/OUT] POST /api/signaling/heartbeat -> HTTP 200 (2ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:30:04.295Z"
+    },
+    {
+      "id": "REQ-1796581804312-5509",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/discovered-desks",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 200,
+      "rttMs": 27,
+      "msg": "[IN/OUT] GET /api/discovered-desks -> HTTP 200 (27ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:30:04.312Z"
+    },
+    {
+      "id": "REQ-1796581804332-5510",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/861-464-024",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 304,
+      "rttMs": 15,
+      "msg": "[IN/OUT] GET /api/invites/pending/861-464-024 -> HTTP 304 (15ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:30:04.332Z"
+    },
+    {
+      "id": "REQ-1796581824059-5511",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/messages/923-864-377 -> HTTP 304 (0ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:30:24.059Z"
+    },
+    {
+      "id": "REQ-1796581824085-5512",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 21,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (21ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:30:24.085Z"
+    },
+    {
+      "id": "REQ-1796581824107-5513",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "POST",
+      "url": "/api/signaling/heartbeat",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 15,
+      "msg": "[IN/OUT] POST /api/signaling/heartbeat -> HTTP 200 (15ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:30:24.107Z"
+    },
+    {
+      "id": "REQ-1796581824131-5514",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/directory",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/directory -> HTTP 200 (0ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:30:24.131Z"
+    },
+    {
+      "id": "REQ-1796581824151-5515",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/discovered-desks",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 24,
+      "msg": "[IN/OUT] GET /api/discovered-desks -> HTTP 200 (24ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:30:24.151Z"
+    },
+    {
+      "id": "REQ-1796581864228-5516",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/861-464-024",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 304,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/messages/861-464-024 -> HTTP 304 (0ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:31:04.228Z"
+    },
+    {
+      "id": "REQ-1796581864273-5517",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/861-464-024",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 304,
+      "rttMs": 24,
+      "msg": "[IN/OUT] GET /api/invites/pending/861-464-024 -> HTTP 304 (24ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:31:04.273Z"
+    },
+    {
+      "id": "REQ-1796581864319-5518",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "POST",
+      "url": "/api/signaling/heartbeat",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 200,
+      "rttMs": 36,
+      "msg": "[IN/OUT] POST /api/signaling/heartbeat -> HTTP 200 (36ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:31:04.319Z"
+    },
+    {
+      "id": "REQ-1796581864365-5519",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/directory",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 200,
+      "rttMs": 2,
+      "msg": "[IN/OUT] GET /api/signaling/directory -> HTTP 200 (2ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:31:04.365Z"
+    },
+    {
+      "id": "REQ-1796581864414-5520",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/discovered-desks",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 200,
+      "rttMs": 43,
+      "msg": "[IN/OUT] GET /api/discovered-desks -> HTTP 200 (43ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:31:04.414Z"
+    },
+    {
+      "id": "REQ-1796581884070-5521",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "POST",
+      "url": "/api/signaling/heartbeat",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 3,
+      "msg": "[IN/OUT] POST /api/signaling/heartbeat -> HTTP 200 (3ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:31:24.070Z"
+    },
+    {
+      "id": "REQ-1796581884106-5522",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/messages/923-864-377 -> HTTP 304 (0ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:31:24.106Z"
+    },
+    {
+      "id": "REQ-1796581884148-5523",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 27,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (27ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:31:24.148Z"
+    },
+    {
+      "id": "REQ-1796581884206-5524",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/directory",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/signaling/directory -> HTTP 200 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:31:24.206Z"
+    },
+    {
+      "id": "REQ-1796581884242-5525",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/discovered-desks",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 60,
+      "msg": "[IN/OUT] GET /api/discovered-desks -> HTTP 200 (60ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:31:24.242Z"
+    },
+    {
+      "id": "REQ-1796581924230-5526",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/861-464-024",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 304,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/messages/861-464-024 -> HTTP 304 (0ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:32:04.230Z"
+    },
+    {
+      "id": "REQ-1796581924257-5527",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "POST",
+      "url": "/api/signaling/heartbeat",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 200,
+      "rttMs": 2,
+      "msg": "[IN/OUT] POST /api/signaling/heartbeat -> HTTP 200 (2ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:32:04.257Z"
+    },
+    {
+      "id": "REQ-1796581924281-5528",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/discovered-desks",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 200,
+      "rttMs": 27,
+      "msg": "[IN/OUT] GET /api/discovered-desks -> HTTP 200 (27ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:32:04.281Z"
+    },
+    {
+      "id": "REQ-1796581924311-5529",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/861-464-024",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 304,
+      "rttMs": 24,
+      "msg": "[IN/OUT] GET /api/invites/pending/861-464-024 -> HTTP 304 (24ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:32:04.311Z"
+    },
+    {
+      "id": "REQ-1796581924330-5530",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/directory",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 200,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/signaling/directory -> HTTP 200 (1ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:32:04.330Z"
+    },
+    {
+      "id": "REQ-1796581944053-5531",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/messages/923-864-377 -> HTTP 304 (0ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:32:24.053Z"
+    },
+    {
+      "id": "REQ-1796581944075-5532",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:32:24.075Z"
+    },
+    {
+      "id": "REQ-1796581944095-5533",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "POST",
+      "url": "/api/signaling/heartbeat",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 15,
+      "msg": "[IN/OUT] POST /api/signaling/heartbeat -> HTTP 200 (15ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:32:24.095Z"
+    },
+    {
+      "id": "REQ-1796581944114-5534",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/directory",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/signaling/directory -> HTTP 200 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:32:24.114Z"
+    },
+    {
+      "id": "REQ-1796581944133-5535",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/discovered-desks",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 60,
+      "msg": "[IN/OUT] GET /api/discovered-desks -> HTTP 200 (60ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:32:24.133Z"
+    },
+    {
+      "id": "REQ-1796581984338-5536",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/861-464-024",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 304,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/messages/861-464-024 -> HTTP 304 (0ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:33:04.338Z"
+    },
+    {
+      "id": "REQ-1796581984362-5537",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/discovered-desks",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 200,
+      "rttMs": 16,
+      "msg": "[IN/OUT] GET /api/discovered-desks -> HTTP 200 (16ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:33:04.362Z"
+    },
+    {
+      "id": "REQ-1796581984382-5538",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/directory",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 200,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/signaling/directory -> HTTP 200 (1ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:33:04.382Z"
+    },
+    {
+      "id": "REQ-1796581984406-5539",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "POST",
+      "url": "/api/signaling/heartbeat",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 200,
+      "rttMs": 18,
+      "msg": "[IN/OUT] POST /api/signaling/heartbeat -> HTTP 200 (18ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:33:04.406Z"
+    },
+    {
+      "id": "REQ-1796581984433-5540",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/861-464-024",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 304,
+      "rttMs": 19,
+      "msg": "[IN/OUT] GET /api/invites/pending/861-464-024 -> HTTP 304 (19ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:33:04.433Z"
+    },
+    {
+      "id": "REQ-1796582004623-5541",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/messages/923-864-377 -> HTTP 304 (0ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:33:24.623Z"
+    },
+    {
+      "id": "REQ-1796582004651-5542",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "POST",
+      "url": "/api/signaling/heartbeat",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 1,
+      "msg": "[IN/OUT] POST /api/signaling/heartbeat -> HTTP 200 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:33:24.651Z"
+    },
+    {
+      "id": "REQ-1796582004670-5543",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/discovered-desks",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 26,
+      "msg": "[IN/OUT] GET /api/discovered-desks -> HTTP 200 (26ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:33:24.670Z"
+    },
+    {
+      "id": "REQ-1796582004690-5544",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/directory",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/directory -> HTTP 200 (0ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:33:24.690Z"
+    },
+    {
+      "id": "REQ-1796582004712-5545",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 17,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (17ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:33:24.712Z"
+    },
+    {
+      "id": "REQ-1796582044281-5546",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "POST",
+      "url": "/api/signaling/heartbeat",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 200,
+      "rttMs": 1,
+      "msg": "[IN/OUT] POST /api/signaling/heartbeat -> HTTP 200 (1ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:34:04.281Z"
+    },
+    {
+      "id": "REQ-1796582044303-5547",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/directory",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 200,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/directory -> HTTP 200 (0ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:34:04.304Z"
+    },
+    {
+      "id": "REQ-1796582044331-5548",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/861-464-024",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 304,
+      "rttMs": 2,
+      "msg": "[IN/OUT] GET /api/invites/pending/861-464-024 -> HTTP 304 (2ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:34:04.331Z"
+    },
+    {
+      "id": "REQ-1796582044351-5549",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/861-464-024",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 304,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/messages/861-464-024 -> HTTP 304 (0ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:34:04.351Z"
+    },
+    {
+      "id": "REQ-1796582044371-5550",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/discovered-desks",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 200,
+      "rttMs": 44,
+      "msg": "[IN/OUT] GET /api/discovered-desks -> HTTP 200 (44ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:34:04.371Z"
+    },
+    {
+      "id": "REQ-1796582064062-5551",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/signaling/messages/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:34:24.062Z"
+    },
+    {
+      "id": "REQ-1796582064089-5552",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "POST",
+      "url": "/api/signaling/heartbeat",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 20,
+      "msg": "[IN/OUT] POST /api/signaling/heartbeat -> HTTP 200 (20ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:34:24.089Z"
+    },
+    {
+      "id": "REQ-1796582064109-5553",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 16,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (16ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:34:24.109Z"
+    },
+    {
+      "id": "REQ-1796582064130-5554",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/directory",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/directory -> HTTP 200 (0ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:34:24.130Z"
+    },
+    {
+      "id": "REQ-1796582064149-5555",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/discovered-desks",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 22,
+      "msg": "[IN/OUT] GET /api/discovered-desks -> HTTP 200 (22ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:34:24.149Z"
+    },
+    {
+      "id": "REQ-1796582104254-5556",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/861-464-024",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 304,
+      "rttMs": 2,
+      "msg": "[IN/OUT] GET /api/invites/pending/861-464-024 -> HTTP 304 (2ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:35:04.254Z"
+    },
+    {
+      "id": "REQ-1796582104277-5557",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/861-464-024",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 304,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/messages/861-464-024 -> HTTP 304 (0ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:35:04.277Z"
+    },
+    {
+      "id": "REQ-1796582104299-5558",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "POST",
+      "url": "/api/signaling/heartbeat",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 200,
+      "rttMs": 17,
+      "msg": "[IN/OUT] POST /api/signaling/heartbeat -> HTTP 200 (17ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:35:04.299Z"
+    },
+    {
+      "id": "REQ-1796582104321-5559",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/directory",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 200,
+      "rttMs": 0,
+      "msg": "[IN/OUT] GET /api/signaling/directory -> HTTP 200 (0ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:35:04.321Z"
+    },
+    {
+      "id": "REQ-1796582104348-5560",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/discovered-desks",
+      "ip": "2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "statusCode": 200,
+      "rttMs": 23,
+      "msg": "[IN/OUT] GET /api/discovered-desks -> HTTP 200 (23ms) from 2402:e280:3e17:6ea:71bc:3470:5020:7351",
+      "timestamp": "2026-12-06T18:35:04.348Z"
+    },
+    {
+      "id": "REQ-1796582124062-5561",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/messages/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/signaling/messages/923-864-377 -> HTTP 304 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:35:24.062Z"
+    },
+    {
+      "id": "REQ-1796582124092-5562",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/923-864-377",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 304,
+      "rttMs": 25,
+      "msg": "[IN/OUT] GET /api/invites/pending/923-864-377 -> HTTP 304 (25ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:35:24.092Z"
+    },
+    {
+      "id": "REQ-1796582124114-5563",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/signaling/directory",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 1,
+      "msg": "[IN/OUT] GET /api/signaling/directory -> HTTP 200 (1ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:35:24.114Z"
+    },
+    {
+      "id": "REQ-1796582124141-5564",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "POST",
+      "url": "/api/signaling/heartbeat",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 21,
+      "msg": "[IN/OUT] POST /api/signaling/heartbeat -> HTTP 200 (21ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:35:24.141Z"
+    },
+    {
+      "id": "REQ-1796582124177-5565",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/discovered-desks",
+      "ip": "2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "statusCode": 200,
+      "rttMs": 28,
+      "msg": "[IN/OUT] GET /api/discovered-desks -> HTTP 200 (28ms) from 2402:e280:3e17:6ea:dcae:4d5e:eba0:ea6e",
+      "timestamp": "2026-12-06T18:35:24.177Z"
+    }
+  ],
+  "sessions_active": [],
+  "sessions_history": [],
+  "clients": [],
+  "certificates": [],
+  "permission_profiles": [
+    {
+      "id": "prof-full",
+      "name": "Full Control",
+      "allowInput": true,
+      "allowClipboard": true,
+      "allowAudio": true,
+      "allowFiles": true,
+      "lockLocalInput": false
+    },
+    {
+      "id": "prof-screen-only",
+      "name": "View Only",
+      "allowInput": false,
+      "allowClipboard": false,
+      "allowAudio": true,
+      "allowFiles": false,
+      "lockLocalInput": false
+    }
+  ],
+  "file_transfers": [],
+  "chat_messages": [],
+  "invitation_tokens": [],
+  "invites": []
+}

@@ -80,6 +80,10 @@ namespace JDroidXDesk.Native
         private string _hostDeskId = "";
         private string _hostPasscode = "";
 
+        private string _hostClipboardText = "";
+        public void UpdateHostClipboard(string text) { _hostClipboardText = text ?? ""; }
+        public string GetHostClipboard() { return _hostClipboardText; }
+
         public void SetHostIdentity(string deskId, string passcode)
         {
             _hostDeskId = deskId;

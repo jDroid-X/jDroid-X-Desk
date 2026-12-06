@@ -1,0 +1,77 @@
+/**
+ * jDroid-X-Desk | Unified Process Supervisor Service
+ * Architecture: OOPS MVC Service Layer (Single Source of Truth)
+ * Eliminates duplicate watchdogs and visible cmd.exe popups by enforcing
+ * non-blocking tasklist probes and windowsHide: true across all child spawns.
+ */
+const fs = require('fs');
+const path = require('path');
+const { execFile, spawn } = require('child_process');
+
+class ProcessSupervisor {
+    constructor(rootDir, dbContext) {
+        this.rootDir = rootDir;
+        this.dbContext = dbContext;
+        this._busy = false;
+    }
+
+    spawnSilentBinary(binPath, args = []) {
+        if (!fs.existsSync(binPath)) return false;
+        spawn(binPath, args, {
+            cwd: this.rootDir,
+            detached: true,
+            stdio: 'ignore',
+            windowsHide: true
+        }).unref();
+        return true;
+    }
+
+    ensureCloudflared(tasklistLower = '') {
+        if (tasklistLower.includes('cloudflared.exe')) return false;
+        const db = (this.dbContext && this.dbContext.readDB) ? this.dbContext.readDB() : {};
+        const tunnelCfg = (this.dbContext && this.dbContext.getTunnelConfig)
+            ? this.dbContext.getTunnelConfig(db)
+            : { tunnelId: 'ad79a58a-f017-49a0-a560-7f654565a482', tunnelPort: 7700 };
+
+        const cfBin = path.join(this.rootDir, 'cloudflared.exe');
+        const cfgPath = path.join(process.env.USERPROFILE || '', '.cloudflared', 'config.yml');
+        if (fs.existsSync(cfBin) && fs.existsSync(cfgPath)) {
+            return this.spawnSilentBinary(cfBin, ['--config', cfgPath, 'tunnel', 'run', tunnelCfg.tunnelId]);
+        }
+        return false;
+    }
+
+    ensureNativeCompanion(tasklistLower = '') {
+        if (tasklistLower.includes('jdroid-x-desk.exe')) return false;
+        const exePath = path.join(this.rootDir, 'jDroid-X-Desk.exe');
+        return this.spawnSilentBinary(exePath, ['--headless', '--no-splash']);
+    }
+
+    reconcileAll(callback) {
+        if (this._busy) {
+            if (typeof callback === 'function') callback(null, []);
+            return;
+        }
+        this._busy = true;
+        execFile('tasklist', ['/NH'], { windowsHide: true }, (err, stdout) => {
+            this._busy = false;
+            if (err || !stdout) {
+                if (typeof callback === 'function') callback(err || new Error('tasklist unavailable'), []);
+                return;
+            }
+            const lower = stdout.toLowerCase();
+            const actions = [];
+            if (this.ensureCloudflared(lower)) {
+                actions.push('Started Cloudflare Tunnel silently (windowsHide)');
+            }
+            if (this.ensureNativeCompanion(lower)) {
+                const db = (this.dbContext && this.dbContext.readDB) ? this.dbContext.readDB() : {};
+                const port = (this.dbContext && this.dbContext.getNativePort) ? this.dbContext.getNativePort(db) : 8088;
+                actions.push(`Launched jDroid-X-Desk native companion worker (Port ${port}, Headless)`);
+            }
+            if (typeof callback === 'function') callback(null, actions);
+        });
+    }
+}
+
+module.exports = { ProcessSupervisor };

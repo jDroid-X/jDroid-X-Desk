@@ -210,12 +210,7 @@ namespace JDroidXDesk.Native
             try
             {
                 string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-                string scriptPath = Path.Combine(baseDir, "scripts", "start-desk-cloud-tunnel.bat");
-
-                if (!File.Exists(scriptPath))
-                {
-                    scriptPath = Path.Combine(baseDir, "start_desk_tunnel.bat");
-                }
+                string scriptPath = Path.Combine(baseDir, "scripts", "jdroid-x-desk-tunnel.bat");
 
                 if (File.Exists(scriptPath))
                 {

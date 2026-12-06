@@ -435,3 +435,188 @@ STAGE 13: ULTRA-COMPACT PORTAL LAYOUT, VIBGYOR SPINE & DESK CODE SYNC (2026-10-2
    - C# Native Build: Authenticode Status VALID (CN=jDroid-X Studio Enterprise).
    - Automated Verification Suite (node test.js): 246 PASSED, 0 FAILED (100% Pass Rate).
 ================================================================================
+
+================================================================================
+SECTION 10: MASTER COORDINATE TREE (ROOT ⊃ BR ⊃ EL ⊃ FE ⊃ BE ⊃ DB) STRUCTURED PLAN
+================================================================================
+ROOT: APPLICATION MASTER PLAN
+│
+├── 💼 [BR]₁: Operator Authentication & Identity
+│    ├── 🖱️ [EL]₁․₁: Email Entry Affordance
+│    │    ├── 🖥️ [FE]₁․₁․₁: Input Field & Floating Label (FR1: Normalize lowercase; FR2: Regex validation; Test: PASS on valid email, FAIL on malformed)
+│    │    │    ├── ⚙️ [BE]₁․₁․₁․₁: Email Normalization & Sanitizer API (BFR1: Trim whitespace; BFR2: Reject disposable domains)
+│    │    │    │    ├── 🗄️ [DB]₁․₁․₁․₁․₁: `users.normalized_email` Column & Unique Index
+│    │    │    │    ├── 🗄️ [Master DB [Online/Offline]]₁․₁․₁․₁․₁: `users.normalized_email` Record
+│    │    │    │    │    └── 🗄️ [Sub Master/Fact DB]₁․₁․₁․₁․₁․₂: `change_log.email_query` Record
+│    │    │    │    │    │    └── 🗄️ [TransactionDB]₁․₁․₁․₁․₁․₁․₂: `audit_log.email_query` Record
+│    │    │    └── ⚙️ [BE]₁․₁․₁․₂: Disposable Domain Blocklist Filter
+│    │    │         └── 🗄️ [DB]₁․₁․₁․₂․₁: `security.disposable_domains` Set
+│    │    └── 🖥️ [FE]₁․₁․₂: Real-Time Error Micro-Badge
+│    │         └── ⚙️ [BE]₁․₁․₂․₁: Inline Syntax Validation Endpoint
+│    └── 🖱️ [EL]₁․₂: Password Entry Affordance
+│         └── 🖥️ [FE]₁․₂․₁: Password Field & Visibility Toggle (FR3: Enforce min 8 chars; FR4: Mask input)
+│              └── ⚙️ [BE]₁․₂․₁․₁: Argon2id Hash Verifier (BFR3: Salted hash match; BFR4: Rate limit 5 attempts)
+│                   ├── 🗄️ [Master DB [Online/Offline]]₁․₂․₁․₁․₁: `users.password_hash` Column
+│                   │    └── 🗄️ [Sub Master/Fact DB]₁․₂․₁․₁․₂: `security_log.auth_attempts` Record
+│                   │    │    └── 🗄️ [TransactionDB]₁․₂․₁․₁․₃: `audit_log.login_events` Record
+│
+├── 💼 [BR]₂: Remote Console & Desk Connection
+│    ├── 🖱️ [EL]₂․₁: 9-Digit Desk Identifier Affordance
+│    │    ├── 🖥️ [FE]₂․₁․₁: Formatted Masked Input `___-___-___` (FR5: Numeric digits only; FR6: Anti-Mirror self-connect block)
+│    │    │    ├── ⚙️ [BE]₂․₁․₁․₁: `GET /api/signaling/lookup/:deskId` (BFR5: Normalize digits; BFR6: Query live directory)
+│    │    │    │    ├── 🗄️ [DB]₂․₁․₁․₁․₁: `devices.desk_id` Column & Index
+│    │    │    │    ├── 🗄️ [Master DB [Online]]₂․₁․₁․₁․₁: `signaling_directory.active_nodes`
+│    │    │    │    │    └── 🗄️ [Sub Master/Fact DB]₂․₁․₁․₁․₁․₂: `session_history.initiator_desk`
+│    │    │    │    │    │    └── 🗄️ [TransactionDB]₂․₁․₁․₁․₁․₁․₂: `connection_logs.session_trace`
+│    └── 🖱️ [EL]₂․₂: Host 5-Permission Consent Modal
+│         └── 🖥️ [FE]₂․₂․₁: Granular Permission Checkboxes (FR7: Mouse/Key, FR8: Clipboard, FR9: Audio, FR10: Files, FR11: Host Supremacy)
+│              └── ⚙️ [BE]₂․₂․₁․₁: `POST /api/signaling/consent` (BFR7: Enforce host lease; BFR8: Issue scoped session JWT)
+│                   └── 🗄️ [DB]₂․₂․₁․₁․₁: `sessions.permissions` JSON Column
+│
+├── 💼 [BR]₃: Ingress Health & Dual-Scenario Preflight
+│    ├── 🖱️ [EL]₃․₁: Dual-Scenario Splash Screen Preflight Affordance
+│    │    ├── 🖥️ [FE]₃․₁․₁: Reactive Status Cards (`lblStatusTunnel`, `lblStatusGateway`, `lblFooterStatus`)
+│    │    │    ├── FR12: Probe `https://desk.jdroid-x.com/api/health` with 1500ms bounded timeout.
+│    │    │    ├── FR13 (Scenario 1 - Client Mode): If ingress is down and local service files (`server.js`) are absent:
+│    │    │    │    Show `⚠️ desk.jdroid-x.com offline (Error 1033) | ℹ️ Client Mode: Relevant service files not found`.
+│    │    │    │    Poll every 2 seconds until host brings gateway online.
+│    │    │    ├── FR14 (Scenario 2 - Host Mode): If ingress is down and local service files (`server.js`, `cloudflared.exe`) are present:
+│    │    │    │    Show `🟡 Ingress Offline - Primary Host Detected`.
+│    │    │    │    Silently autostart Node Gateway (Port 7700) and Cloudflare Tunnel (`CREATE_NO_WINDOW`).
+│    │    │    │    Wait up to 8s for HTTP 200 verification (resolving Error 1033).
+│    │    │    └── FR15: Zero Command Windows (Prevent `cmd.exe` allocation; reuse existing processes if already running).
+│    │    ├── ⚙️ [BE]₃․₁․₁․₁: `GET /api/health` & `GET /ping` Health Probes
+│    │    │    ├── BFR9: Return HTTP 200 with dynamic system telemetry and gateway uptime.
+│    │    │    └── BFR10: Detect Cloudflare header `cf-connecting-ip` to register external ingress IP.
+│    │    └── 🗄️ [DB]₃․₁․₁․₁․₁: `settings.connection.customDomain` & `tunnelPort` in `database.json`
+│    │         └── 🗄️ [Master DB [Disk/JSON]]₃․₁․₁․₁․₁: Persistent Configuration Store
+│    │              └── 🗄️ [TransactionDB]₃․₁․₁․₁․₁․₁․₂: `logs.ingress_audit` Records
+│
+├── 💼 [BR]₄: Multi-Desk Cloud Rendezvous & P2P Stream Pipeline
+│    ├── 🖱️ [EL]₄․₁: Live Presence Heartbeat Affordance
+│    │    ├── 🖥️ [FE]₄․₁․₁: Edge Ingress Status Pill (FR16: Green dot when connected, Yellow dot during reconnect)
+│    │    └── ⚙️ [BE]₄․₁․₁․₁: `POST /api/signaling/heartbeat` (BFR11: Ingest 15s heartbeats; BFR12: Sweep stale nodes after 45s)
+│    │         └── 🗄️ [DB]₄․₁․₁․₁․₁: `signaling_directory` In-Memory / SQLite Lease Table
+│    └── 🖱️ [EL]₄․₂: Dual-Path Video & Input Transport
+│         ├── 🖥️ [FE]₄․₂․₁: Direct3D 11 / WebGL 60 FPS Viewport Canvas (FR17: Render 32x32 differential tiles)
+│         └── ⚙️ [BE]₄․₂․₁․₁: DXGI Desktop Duplication & STUN NAT Hole-Punching (BFR13: WebRTC DataChannels + Fallback Relay)
+│              └── 🗄️ [DB]₄․₂․₁․₁․₁: `connection.stunServers` Cluster in `database.json`
+│
+├── 💼 [BR]₅: System Monitor & 2-System Traceability Audit
+│    ├── 🖱️ [EL]₅․₁: Live Log Streamer & Telemetry HUD
+│    │    ├── 🖥️ [FE]₅․₁․₁: Terminal Table & Level Filter Dropdown (FR18: Filter ALL, INFO, WARN, ERROR, SECURITY_AUDIT)
+│    │    ├── 🖥️ [FE]₅․₁․₂: Lifecycle Active-View Guard (FR19: Pause stream interval on view leave to save CPU/RAM)
+│    │    └── ⚙️ [BE]₅․₁․₁․₁: `GET /api/logs` & `POST /api/logs` Traceability Engine
+│    │         └── 🗄️ [DB]₅․₁․₁․₁․₁: `logs` Array in `database.json` (Automated 7-day retention purge)
+│    └── 🖱️ [EL]₅․₂: 1-Click JSON Audit Export Affordance
+│         ├── 🖥️ [FE]₅․₂․₁: Export Button & Signed JSON File Blob Downloader
+│         └── ⚙️ [BE]₅․₂․₁․₁: Serialized Memory Dump Verifier
+│
+├── 💼 [BR]₆: Device Fleet & Address Book
+│    ├── 🖱️ [EL]₆․₁: Batch-Loaded Device Cards Affordance
+│    │    ├── 🖥️ [FE]₆․₁․₁: Paginated Card View (FR20: Batch load 8 items; FR21: "Load More Devices" button)
+│    │    ├── 🖥️ [FE]₆․₁․₂: Details-on-Demand Toggle (FR22: Expandable drawer for MAC, IP, Access, and Cipher)
+│    │    └── ⚙️ [BE]₆․₁․₁․₁: `GET /api/devices?limit=8&page=1` (BFR14: In-memory slicing; BFR15: Relational group join)
+│    │         └── 🗄️ [DB]₆․₁․₁․₁․₁: `devices` & `groups` in `database.json`
+│    └── 🖱️ [EL]₆․₂: Wake-on-LAN Magic Packet Dispatcher
+│         ├── 🖥️ [FE]₆․₂․₁: Wake Button with MAC Validator Regex `^([0-9A-F]{2}[:-]){5}([0-9A-F]{2})$`
+│         └── ⚙️ [BE]₆․₂․₁․₁: `POST /api/relay/wake` Bound UDP Broadcast Socket (Port 9 / Subnet Directed)
+│
+├── 💼 [BR]₇: Live Connection & Mesh Map
+│    ├── 🖱️ [EL]₇․₁: Interactive Peer Mesh Graph Affordance
+│    │    ├── 🖥️ [FE]₇․₁․₁: SVG / HTML5 Canvas P2P Node Network (FR23: Real-time RTT ping lines; FR24: Canvas memory cleanup on leave)
+│    │    └── ⚙️ [BE]₇․₁․₁․₁: `GET /api/system-telemetry` & Node Latency Matrix
+│    │         └── 🗄️ [DB]₇․₁․₁․₁․₁: `interfaces` & Network Subnet Bounds
+│
+├── 💼 [BR]₈: Session & Audit History
+│    ├── 🖱️ [EL]₈․₁: Historical Session Ledger Affordance
+│    │    ├── 🖥️ [FE]₈․₁․₁: Batch Table (FR25: 10 items per batch; FR26: "Load More Historical Sessions")
+│    │    ├── 🖥️ [FE]₈․₁․₂: Debounced Real-Time Search Filter (Target ID, IP, Status)
+│    │    └── ⚙️ [BE]₈․₁․₁․₁: `GET /api/sessions?limit=10&page=1&search=...`
+│    │         └── 🗄️ [DB]₈․₁․₁․₁․₁: `sessions` Array & Completed Logs
+│
+├── 💼 [BR]₉: Remote Contacts & Workstation Groups
+│    ├── 🖱️ [EL]₉․₁: MeetMyFriend Partner Directory Affordance
+│    │    ├── 🖥️ [FE]₉․₁․₁: Partner Card Grid & Group Filter Pill Bar
+│    │    └── ⚙️ [BE]₉․₁․₁․₁: `GET /api/contacts` & `GET /api/groups`
+│    │         └── 🗄️ [DB]₉․₁․₁․₁․₁: `contacts` & `groups` Tables in `database.json`
+│
+├── 💼 [BR]₁₀: Safe Zones & CIDR Perimeter Whitelist
+│    ├── 🖱️ [EL]₁₀․₁: IP & Subnet Firewall Rule Affordance
+│    │    ├── 🖥️ [FE]₁₀․₁․₁: CIDR Mask Form Field & Quick Add Modal
+│    │    └── ⚙️ [BE]₁₀․₁․₁․₁: `POST /api/safe-zones` (BFR16: Validate IP / CIDR format; BFR17: Reject duplicate rules)
+│    │         └── 🗄️ [DB]₁₀․₁․₁․₁․₁: `safeZones` Array
+│
+├── 💼 [BR]₁₁: Security Guardians & Admin Tech Roster
+│    ├── 🖱️ [EL]₁₁․₁: Emergency Access Guardian Affordance
+│    │    ├── 🖥️ [FE]₁₁․₁․₁: Guardian Card List & Multi-Factor Approval Trigger
+│    │    └── ⚙️ [BE]₁₁․₁․₁․₁: `GET /api/guardians` & `POST /api/guardians`
+│    │         └── 🗄️ [DB]₁₁․₁․₁․₁․₁: `guardians` Array
+│
+├── 💼 [BR]₁₂: Notification Center & Security Alert Dispatcher
+│    ├── 🖱️ [EL]₁₂․₁: Real-Time Security Alert Stream
+│    │    ├── 🖥️ [FE]₁₂․₁․₁: Toast Dispatcher & Notification Badge Counter
+│    │    └── ⚙️ [BE]₁₂․₁․₁․₁: `GET /api/notifications` & `DELETE /api/notifications/:id`
+│    │         └── 🗄️ [DB]₁₂․₁․₁․₁․₁: `notifications` Queue
+│
+├── 💼 [BR]₁₃: Device Health & Hardware Telemetry
+│    ├── 🖱️ [EL]₁₃․₁: Live Hardware Vitals HUD
+│    │    ├── 🖥️ [FE]₁₃․₁․₁: CPU Cores %, RAM Total/Free/Used, Uptime, NIC Cards
+│    │    └── ⚙️ [BE]₁₃․₁․₁․₁: `GET /api/system-telemetry` Hardware Monitor Service
+│    │         └── 🗄️ [DB]₁₃․₁․₁․₁․₁: OS Level Probe (`os.cpus()`, `os.totalmem()`, `os.networkInterfaces()`)
+│
+├── 💼 [BR]₁₄: Operator Profile & Keyring
+│    ├── 🖱️ [EL]₁₄․₁: Operator Identity & Security Clearance Affordance
+│    │    ├── 🖥️ [FE]₁₄․₁․₁: Call Sign Input, Organization, Role Dropdown, Save Profile
+│    │    └── ⚙️ [BE]₁₄․₁․₁․₁: `PUT /api/settings` Profile Persistence
+│    │         └── 🗄️ [DB]₁₄․₁․₁․₁․₁: `settings.profile` Store & LocalStorage Mirror
+│
+├── 💼 [BR]₁₅: System Settings & Settings Studio
+│    ├── 🖱️ [EL]₁₅․₁: AnyDesk 10-Tab Preference Studio
+│    │    ├── 🖥️ [FE]₁₅․₁․₁: Tab Navigation (General, Security, Privacy, Display, Audio, Connection, Cloud)
+│    │    └── ⚙️ [BE]₁₅․₁․₁․₁: `GET /api/settings` & `PUT /api/settings`
+│    │         └── 🗄️ [DB]₁₅․₁․₁․₁․₁: `settings` Root Object in `database.json`
+│
+├── 💼 [BR]₁₆: Privacy Controls & Security Governance
+│    ├── 🖱️ [EL]₁₆․₁: Dynamic Cryptographic OTP Passcode Rotation
+│    │    ├── 🖥️ [FE]₁₆․₁․₁: Live OTP Display & "Rotate Passcode" Button (FR27: Instant crypto token generation)
+│    │    └── ⚙️ [BE]₁₆․₁․₁․₁: `POST /api/security/rotate-otp` & `GET /api/security/current-otp`
+│    │         └── 🗄️ [DB]₁₆․₁․₁․₁․₁: `settings.access.currentOTP` Store
+│    └── 🖱️ [EL]₁₆․₂: Privacy Screen Curtain (Host Blackout)
+│         ├── 🖥️ [FE]₁₆․₂․₁: Toggle Button with Reactive Badge (Curtain Active / Inactive)
+│         └── ⚙️ [BE]₁₆․₂․₁․₁: `POST /api/privacy/curtain/toggle` & `GET /api/privacy/curtain/status`
+│              └── 🗄️ [DB]₁₆․₂․₁․₁․₁: In-Memory `relayCurtains` Map & Host Input Queue
+│
+├── 💼 [BR]₁₇: Server Admin & Multi-Engine Switcher
+│    ├── 🖱️ [EL]₁₇․₁: Open-Source Engine Toggle Affordance
+│    │    ├── 🖥️ [FE]₁₇․₁․₁: 1-Click Engine Selector (Sunshine, RustDesk, Guacamole, jDroid-X Relay)
+│    │    └── ⚙️ [BE]₁₇․₁․₁․₁: `POST /api/admin/engine/switch` & `GET /api/admin/config`
+│    │         └── 🗄️ [DB]₁₇․₁․₁․₁․₁: `serverConfig.activeEngine` in `database.json`
+│
+└── 💼 [BR]₁₈: User Manual & Help Diagnostic Center
+     ├── 🖱️ [EL]₁₈․₁: Interactive Documentation & Keyboard Shortcuts
+     │    ├── 🖥️ [FE]₁₈․₁․₁: Accordion Manual & Diagnostic Test Wizard
+     │    └── ⚙️ [BE]₁₈․₁․₁․₁: Static Markdown / HTML Doc Loader & `/api/system/diagnostics`
+     │         └── 🗄️ [DB]₁₈․₁․₁․₁․₁: Embedded Assets & Runtime Diagnostic Telemetry
+================================================================================
+
+[CHANGE LOG: 2026-11-22 - Master Architecture Merged & Landing Portal Enhancements]
+1. Unified Master Ingress Instance & Headless Companion Worker:
+   - Consolidated dual conflicting server instances (Node 7700 vs Native C# 8088) into ONE master ingress instance on Port 7700.
+   - `jDroid-X-Desk.exe` updated with `--headless` and `--no-splash` flags; runs purely as an in-memory hardware companion (DXGI 60 FPS GPU capture, WASAPI audio, and Win32 UAC input injection) with zero second GUI windows and zero duplicate system tray icons.
+   - Single Windows System Tray Supervisor (`scripts/tray_icon.ps1`) manages console restore, copy ID, and service power states.
+2. Master Theme Restoration & CSS Parity:
+   - Cleaned `styles.css` syntax: eliminated extra closing brace at line 3128, restoring 100% AST brace balance (`CSS depth: 0`).
+   - Fixed `app.js` theme controller: Mode is locked to `dark` by default with `yellow` accent, restoring the authentic Dark Obsidian Navy background (`rgba(13, 20, 36, 0.94)`) and Golden Yellow Aura (`#eab308`).
+   - Decoupled VIBGYOR color dots (aura accent selection) from mode toggles (Sun = Light, Moon = Dark).
+3. SOP Connection Timeout & Return-to-Screen Flow:
+   - Enforced bounded 45-second timeout window (`MAX_POLL_TIMEOUT_SECONDS = 45`) per Desk-Mandator Rule 7 & Section 4 B1.
+   - On timeout, remote rejection, or network dispatch failure: app automatically displays warning toast, dismisses connecting keyframe overlay, tears down remote workspace, and returns smoothly to the Landing Portal connect card (`#landing-portal-wrapper`).
+4. Landing Portal 1-Click Direct Download Button:
+   - Added `#portal-btn-download-top` (`.portal-download-btn`) to the Desk 1 Action Bar next to `[Copy]` and `[Invite]`.
+   - Directly streams `jDroid-X-Desk.exe` from `/api/download/exe` with browser `download` attribute and reactive user notification toast.
+   - Asset cache versions bumped to `?v=2026.11.22.02` for instant global propagation across Cloudflare Edge.
+5. Verification & Telemetry:
+   - Automated test suite: 270/270 tests pass (`270 PASSED, 0 FAILED`).
+   - Cold-boot HTTP 200 telemetry verified on both `http://127.0.0.1:7700` and `https://desk.jdroid-x.com`.
+   - Zero command or console windows opened during execution.
