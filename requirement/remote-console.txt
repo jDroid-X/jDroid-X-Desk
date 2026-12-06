@@ -306,3 +306,27 @@ Viewport Screen:
 - Future Recurrence Prevention Guardrails:
   7. Rule: Never implement Desk ID generation, regex normalization, or formatting inline in Views/Controllers—always route through DeskIdentityService.
   8. Rule: Never trust portable local_desk_identity.json without matching machineName; never use legacy mouse_event/keybd_event.
+
+---
+[2026-12-07] Responsive Multi-Device UI/UX Realignment, Batch-Load Architecture & Coordinate Tree Plan (RCA + REA):
+- Root Cause Analysis (RCA):
+  1. Native WinForms `MainForm.ConsoleView.cs` locked `containerW = Math.Max(720, ...)` and lacked `pnlOxaamPortal.Resize` reflow, causing `WORKSPACE PALETTE (VIBGYOR)` to clip `Connect` card and overlap lower cards on narrow/resized viewports.
+  2. Web UI (`styles.css` + `index.html`) needed strict 5-tier viewport governance: Mobile (<=640px), Tablet (641-1024px), Laptop (1025-1440px), Desktop (1441-1920px), HD/4K TV (>1920px) with batch-load + lazy-detail hydration.
+- Coordinate Tree Structured Plan (ROOT ⊃ BR ⊃ EL ⊃ FE ⊃ BE ⊃ DB):
+ROOT: jDroid-X-Desk APPLICATION MASTER PLAN
+├── 💼 [BR]₁: Responsive Multi-Device Workspace & Theme Governance
+│    ├── 🖱️ [EL]₁․₁: VIBGYOR Workspace Portal & 2-Column Adaptive Grid
+│    │    ├── 🖥️ [FE]₁․₁․₁: `pnlOxaamPortal` (Native) & `.portal-grid` (Web) Responsive Reflow (FR1: 2-col >=760px, 1-col <760px; FR2: Zero horizontal overflow; Pass: all 5 device tiers render without clipping; Fail: any card overlaps or clips)
+│    │    │    ├── ⚙️ [BE]₁․₁․₁․₁: `GET /api/config/ui-theme` + `ThemePalette.SetTheme()` (BFR1: Return active theme token; Pass: HTTP 200 JSON; Fail: fallback to Light Enterprise)
+│    │    │    │    ├── 🗄️ [Master DB [Online/Offline]]₁․₁․₁․₁․₁: `config/valuebase.json` (`ui.theme`, `ui.compactFit`)
+│    │    │    │    │    └── 🗄️ [Sub Master/Fact DB]₁․₁․₁․₁․₁․₂: `database.json` (`settings_history`)
+│    │    │    │    │    │    └── 🗄️ [Transaction DB]₁․₁․₁․₁․₁․₁․₂: `audit_log.theme_change`
+└── 💼 [BR]₂: Low-Resource Batch-Load & Lazy-Detail Hydration
+     └── 🖱️ [EL]₂․₁: Fleet Workstations & Session Logs Batch Loader
+          └── 🖥️ [FE]₂․₁․₁: Paginated Summary Cards (FR1: Render summary metadata only on initial load; FR2: Fetch full telemetry/logs on-demand click; Pass: initial payload <50KB; Fail: full dump on boot)
+               └── ⚙️ [BE]₂․₁․₁․₁: `GET /api/fleet?summary=true&limit=20` & `GET /api/fleet/:id/details` (BFR1: Strip heavy blobs in summary mode)
+                    └── 🗄️ [Master DB [Online/Offline]]₂․₁․₁․₁․₁: `database.json` (`devices`, `sessions`)
+- Human-in-the-Loop (HITL) SOP Sequence:
+  1. [Parallel] Squad 1 (View: `MainForm.ConsoleView.cs`, `styles.css`) + Squad 3 (Model: `requirement/remote-console.txt`).
+  2. [Sequential Gate] Syntax/Build check (`compile_native.bat` for Native, `node -c` for JS).
+  3. [HITL Gate] Operator verifies 5-tier viewport fit & approves before `git push` / `.exe` release.

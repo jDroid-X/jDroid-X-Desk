@@ -16,6 +16,14 @@
                 { urls: 'stun:stun2.l.google.com:19302' },
                 { urls: 'stun:stun.cloudflare.com:3478' }
             ];
+            this.ui = {
+                portalBreakpointPx: 760,
+                containerMinWidthPx: 340,
+                containerMaxWidthPx: 1400
+            };
+            this.input = {
+                hostOverrideCooldownMs: 1500
+            };
         }
 
         async load() {

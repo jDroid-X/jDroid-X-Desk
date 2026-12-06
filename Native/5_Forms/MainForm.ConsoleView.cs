@@ -21,6 +21,8 @@ namespace JDroidXDesk.Native
 {
     public partial class MainForm
     {
+        private Panel pnlOxaamPortal;
+
         // ======================================================================
         // SUBVIEW 1: REMOTE DESKTOP CONSOLE
         // ======================================================================
@@ -285,24 +287,32 @@ namespace JDroidXDesk.Native
             {
                 isRelayingOutCards = true;
                 cardContainer.SuspendLayout();
-                int curW = Math.Max(500, panelWelcomeCards.ClientSize.Width);
-                int dynW = Math.Max(640, Math.Min(1400, curW - 48));
+                int curW = Math.Max(360, panelWelcomeCards.ClientSize.Width);
+                int dynW = Math.Max(340, Math.Min(1400, curW - 32));
                 cardContainer.Width = dynW;
                 cardContainer.Location = new Point(Math.Max(16, (curW - dynW) / 2), 16);
 
                 // Re-arrange Engine Pill
                 if (pnlEnginePill != null) pnlEnginePill.Width = dynW;
 
-                // Calculate responsive columns for Step 1 and Step 2
+                // Calculate responsive columns inside pnlOxaamPortal
                 bool isTwoCol = dynW >= 760;
-                int colW = isTwoCol ? (dynW - 16) / 2 : dynW;
+                int colW = isTwoCol ? (dynW - 36) / 2 : (dynW - 24);
                 int colH = 176;
 
                 int step2Y = (pnlEnginePill != null ? pnlEnginePill.Bottom : 0) + 12;
+                int portalH = isTwoCol ? (colH + 82) : ((colH * 2) + 98);
+
+                if (pnlOxaamPortal != null)
+                {
+                    pnlOxaamPortal.Location = new Point(0, step2Y);
+                    pnlOxaamPortal.Size = new Size(dynW, portalH);
+                    pnlOxaamPortal.Invalidate();
+                }
 
                 if (cardShare != null)
                 {
-                    cardShare.Location = new Point(0, step2Y);
+                    cardShare.Location = new Point(12, 40);
                     cardShare.Size = new Size(colW, colH);
                     if (codeBox != null) codeBox.Width = Math.Min(220, colW - 28);
                     if (shareBtns != null) shareBtns.Width = colW - 28;
@@ -310,18 +320,18 @@ namespace JDroidXDesk.Native
 
                 if (flipperConnect != null)
                 {
-                    int step3Y = isTwoCol ? step2Y : (cardShare != null ? cardShare.Bottom + 14 : step2Y + colH + 14);
-                    int step3X = isTwoCol ? colW + 16 : 0;
+                    int step3Y = isTwoCol ? 40 : (40 + colH + 10);
+                    int step3X = isTwoCol ? (colW + 24) : 12;
                     flipperConnect.Location = new Point(step3X, step3Y);
                     flipperConnect.Size = new Size(colW, colH);
 
                     if (modernCardTargetBox != null)
                     {
-                        int targetInputW = Math.Max(120, Math.Min(240, colW - 120));
-                        modernCardTargetBox.Size = new Size(targetInputW, 38);
+                        int targetInputW = Math.Max(120, Math.Min(220, colW - 130));
+                        modernCardTargetBox.Size = new Size(targetInputW, 36);
                         if (btnCardConnect != null)
                         {
-                            btnCardConnect.Location = new Point(modernCardTargetBox.Right + 8, 58);
+                            btnCardConnect.Location = new Point(modernCardTargetBox.Right + 8, 54);
                         }
                     }
                     if (cboSavedFleet != null)
@@ -330,8 +340,8 @@ namespace JDroidXDesk.Native
                     }
                 }
 
-                // Re-arrange Card Discovered
-                int afterStep2Y = Math.Max(cardShare != null ? cardShare.Bottom : 0, flipperConnect != null ? flipperConnect.Bottom : 0) + 14;
+                // Re-arrange Card Discovered below pnlOxaamPortal
+                int afterStep2Y = (pnlOxaamPortal != null ? pnlOxaamPortal.Bottom : step2Y + portalH) + 14;
                 if (cardDiscovered != null)
                 {
                     cardDiscovered.Location = new Point(0, afterStep2Y);
@@ -360,8 +370,8 @@ namespace JDroidXDesk.Native
             panelWelcomeCards.Controls.Clear();
             panelWelcomeCards.BackColor = ThemePalette.ColorBgWorkspace;
 
-            int clientW = Math.Max(600, panelWelcomeCards.ClientSize.Width);
-            int containerW = Math.Max(720, Math.Min(1400, clientW - 48));
+            int clientW = Math.Max(360, panelWelcomeCards.ClientSize.Width);
+            int containerW = Math.Max(340, Math.Min(1400, clientW - 32));
             bool isTwoCol = containerW >= 760;
             int colW = isTwoCol ? (containerW - 16) / 2 : containerW;
 
@@ -466,7 +476,7 @@ namespace JDroidXDesk.Native
             // ==================================================================
             int colH = 176;
             int portalH = isTwoCol ? (colH + 82) : ((colH * 2) + 98);
-            Panel pnlOxaamPortal = new Panel {
+            pnlOxaamPortal = new Panel {
                 Size = new Size(containerW, portalH),
                 Location = new Point(0, y),
                 BackColor = Color.Transparent
