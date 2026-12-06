@@ -22,6 +22,7 @@ namespace JDroidXDesk.Native
     public partial class MainForm
     {
         private Panel pnlOxaamPortal;
+        private int lastRelayoutWidth = -1;
 
         // ======================================================================
         // SUBVIEW 1: REMOTE DESKTOP CONSOLE
@@ -283,11 +284,14 @@ namespace JDroidXDesk.Native
         private void RelayoutWelcomeCards()
         {
             if (isRelayingOutCards || panelWelcomeCards == null || cardContainer == null) return;
+            int curW = Math.Max(360, panelWelcomeCards.ClientSize.Width);
+            if (lastRelayoutWidth == curW) return;
+            lastRelayoutWidth = curW;
             try
             {
                 isRelayingOutCards = true;
                 cardContainer.SuspendLayout();
-                int curW = Math.Max(360, panelWelcomeCards.ClientSize.Width);
+                if (pnlOxaamPortal != null) pnlOxaamPortal.SuspendLayout();
                 int dynW = Math.Max(340, Math.Min(1400, curW - 32));
                 cardContainer.Width = dynW;
                 cardContainer.Location = new Point(Math.Max(16, (curW - dynW) / 2), 16);
@@ -359,7 +363,8 @@ namespace JDroidXDesk.Native
             }
             finally
             {
-                if (cardContainer != null) cardContainer.ResumeLayout(true);
+                if (pnlOxaamPortal != null) pnlOxaamPortal.ResumeLayout(false);
+                if (cardContainer != null) cardContainer.ResumeLayout(false);
                 isRelayingOutCards = false;
             }
         }
@@ -803,6 +808,7 @@ namespace JDroidXDesk.Native
 
             cardContainer.Controls.Add(cardRecent);
             panelWelcomeCards.Controls.Add(cardContainer);
+            lastRelayoutWidth = -1;
             RelayoutWelcomeCards();
         }
 
