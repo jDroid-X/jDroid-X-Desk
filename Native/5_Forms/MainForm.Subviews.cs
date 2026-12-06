@@ -1417,7 +1417,9 @@ namespace JDroidXDesk.Native
             }
 
             db.AddLog("ENGINE", "SWITCH_ENGINE", string.Format("Switched active remote engine from {0} to {1}", prev, engineId));
-            db.Save();
+            ThreadPool.QueueUserWorkItem(delegate {
+                try { db.Save(); } catch { }
+            });
 
             // Auto-bind / auto-activate the required localhost port for the switched engine
             if (engineId == "jdroidRelay")
@@ -1452,14 +1454,20 @@ namespace JDroidXDesk.Native
                 ProbeEngineLiveStatus(engineId);
             });
 
-            // Re-render UI
+            // Re-render UI (non-blocking: defer heavy rebuilds & skip off-screen tabs)
             UpdateHeaderEngineTelemetryUI(engineId);
-            RenderEngineCards(pnlEngineCardsContainer);
-            UpdateDrawerForCurrentView("ServerAdmin");
-            RefreshAdminLogs();
+            if (activeViewKey == "ServerAdmin")
+            {
+                RenderEngineCards(pnlEngineCardsContainer);
+                RefreshAdminLogs();
+            }
+            UpdateDrawerForCurrentView(activeViewKey);
             if (activeViewKey == "Console" && panelWelcomeCards != null && panelWelcomeCards.Visible)
             {
-                BuildWelcomeCardsContent();
+                this.BeginInvoke(new Action(delegate {
+                    if (activeViewKey == "Console" && panelWelcomeCards != null && panelWelcomeCards.Visible)
+                        BuildWelcomeCardsContent();
+                }));
             }
 
             ShowToast(string.Format("jDroid-Engine switched to: {0}", engineId.ToUpper()));

@@ -2753,13 +2753,10 @@ namespace JDroidXDesk.Native
                 if (File.Exists(batPath)) {
                     Process.Start(new ProcessStartInfo(batPath) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(batPath) });
                     ShowToast(string.Format("🚀 Launched automated startup script: {0}", scriptName));
-                    System.Windows.Forms.Timer probeTimer = new System.Windows.Forms.Timer { Interval = 2500 };
-                    probeTimer.Tick += (s, e) => {
-                        probeTimer.Stop();
-                        probeTimer.Dispose();
+                    ThreadPool.QueueUserWorkItem(delegate {
+                        Thread.Sleep(2500);
                         ProbeEngineLiveStatus(engineId);
-                    };
-                    probeTimer.Start();
+                    });
                 } else {
                     ShowToast(string.Format("Script not found: {0}", batPath));
                 }
