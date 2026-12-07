@@ -1652,8 +1652,18 @@ namespace JDroidXDesk.Native
             // Initialize Autonomous Enterprise Dependency & Integration Supervisor
             try
             {
+                string lastBrokenToastMsg = "";
+                DateTime lastBrokenToastUtc = DateTime.MinValue;
+
                 DependencySupervisor.Instance.OnIntegrationBroken += (msg) => {
                     try {
+                        if (string.Equals(msg, lastBrokenToastMsg, StringComparison.OrdinalIgnoreCase) &&
+                            (DateTime.UtcNow - lastBrokenToastUtc).TotalSeconds < 300)
+                        {
+                            return; // Suppress repeated 8s port-toast spam
+                        }
+                        lastBrokenToastMsg = msg;
+                        lastBrokenToastUtc = DateTime.UtcNow;
                         if (this.IsHandleCreated && !this.IsDisposed)
                         {
                             this.BeginInvoke(new Action(() => {
@@ -1665,6 +1675,7 @@ namespace JDroidXDesk.Native
 
                 DependencySupervisor.Instance.OnSelfHealed += (msg) => {
                     try {
+                        lastBrokenToastMsg = "";
                         if (this.IsHandleCreated && !this.IsDisposed)
                         {
                             this.BeginInvoke(new Action(() => {

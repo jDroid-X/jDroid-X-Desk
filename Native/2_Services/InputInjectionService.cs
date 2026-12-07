@@ -173,7 +173,7 @@ namespace JDroidXDesk.Native
                         int dx = Math.Abs(pt.X - _lastInjectedX);
                         int dy = Math.Abs(pt.Y - _lastInjectedY);
                         int elapsedSinceInject = unchecked(now - _lastInjectedTick);
-                        if (elapsedSinceInject > 80 && (dx > LOCAL_MOUSE_OVERRIDE_DELTA_PX || dy > LOCAL_MOUSE_OVERRIDE_DELTA_PX))
+                        if (elapsedSinceInject > 250 && (dx > 40 || dy > 40))
                         {
                             LASTINPUTINFO lii = new LASTINPUTINFO();
                             lii.cbSize = (uint)Marshal.SizeOf(typeof(LASTINPUTINFO));
@@ -290,8 +290,17 @@ namespace JDroidXDesk.Native
                     SendInput((uint)list.Count, list.ToArray(), Marshal.SizeOf(typeof(INPUT)));
                 }
 
-                _lastInjectedX = screenX;
-                _lastInjectedY = screenY;
+                POINT actualPt;
+                if (GetCursorPos(out actualPt))
+                {
+                    _lastInjectedX = actualPt.X;
+                    _lastInjectedY = actualPt.Y;
+                }
+                else
+                {
+                    _lastInjectedX = screenX;
+                    _lastInjectedY = screenY;
+                }
                 _lastInjectedTick = Environment.TickCount;
             });
 
