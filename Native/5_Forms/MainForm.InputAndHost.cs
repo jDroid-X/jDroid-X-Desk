@@ -1510,6 +1510,15 @@ namespace JDroidXDesk.Native
         {
             StopFrameReceiver();
             isFrameReceiverActive = true;
+            try
+            {
+                string myIp = LanDiscoveryEngine.GetPrimaryLocalIp();
+                if (!string.IsNullOrEmpty(myIp) && myIp != "127.0.0.1")
+                {
+                    LanDiscoveryEngine.Instance.SendConnectSignal(targetRemoteId, "http://" + myIp + ":8088");
+                }
+            }
+            catch { }
             activeReceiverTargetId = targetRemoteId;
             SendRemoteConnectSignal(targetRemoteId);
             frameReceiverThread = new Thread(new ThreadStart(FrameReceiverWorker)) { IsBackground = true };

@@ -51,6 +51,7 @@ namespace JDroidXDesk.Native
         private readonly object _lock = new object();
 
         public bool IsRunning { get { return _isRunning; } }
+        public event Action<string> OnConnectSignalReceived;
 
         public void Start(string localDeskId, int localHttpPort = 8088, int discoveryPort = 8089)
         {
@@ -274,6 +275,21 @@ namespace JDroidXDesk.Native
             catch { }
         }
 
+        public void SendConnectSignal(string targetDeskId, string viewerRelayUrl)
+        {
+            try
+            {
+                if (_udpBroadcastSender != null && !string.IsNullOrEmpty(targetDeskId) && !string.IsNullOrEmpty(viewerRelayUrl))
+                {
+                    string msg = "JDX_CONNECT|" + targetDeskId + "|" + viewerRelayUrl;
+                    byte[] data = System.Text.Encoding.UTF8.GetBytes(msg);
+                    IPEndPoint ep = new IPEndPoint(IPAddress.Broadcast, _discoveryPort);
+                    _udpBroadcastSender.Send(data, data.Length, ep);
+                }
+            }
+            catch { }
+        }
+
         private void BroadcastLoop()
         {
             while (_isRunning)
@@ -345,6 +361,20 @@ namespace JDroidXDesk.Native
                                 if (!string.IsNullOrEmpty(senderTun))
                                 {
                                     RegisterDiscoveredDesk(senderDeskId + "_tunnel", senderTun, machineName, senderTun);
+                                }
+                            }
+                        }
+                        else if (msg.StartsWith("JDX_CONNECT|"))
+                        {
+                            string[] parts = msg.Split('|');
+                            if (parts.Length >= 3)
+                            {
+                                string targetClean = parts[1].Trim().Replace("-", "");
+                                string myCleanId = _localDeskId.Trim().Replace("-", "");
+                                if (!string.IsNullOrEmpty(myCleanId) && targetClean == myCleanId)
+                                {
+                                    var handler = OnConnectSignalReceived;
+                                    if (handler != null) handler(parts[2].Trim());
                                 }
                             }
                         }
