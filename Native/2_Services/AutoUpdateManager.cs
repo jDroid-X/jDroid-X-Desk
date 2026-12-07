@@ -31,6 +31,7 @@ namespace JDroidXDesk.Native
             UpdateCheckResult res = new UpdateCheckResult();
             try
             {
+                try { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; } catch { }
                 string localExePath = Assembly.GetExecutingAssembly().Location;
                 FileInfo fi = new FileInfo(localExePath);
                 res.LocalFileSize = fi.Exists ? fi.Length : 0;
@@ -48,6 +49,7 @@ namespace JDroidXDesk.Native
                 string remoteSha = null;
 
                 // 1. Try reading version.json
+                string manifestErr = null;
                 try
                 {
                     using (WebClient wc = new WebClient())
@@ -65,9 +67,10 @@ namespace JDroidXDesk.Native
                         }
                     }
                 }
-                catch { }
+                catch (Exception exM) { manifestErr = exM.Message; }
 
                 // 2. Query HTTP HEAD on the remote EXE to check Content-Length
+                string headErr = null;
                 try
                 {
                     HttpWebRequest req = (HttpWebRequest)WebRequest.Create(res.DownloadUrl);
@@ -79,7 +82,14 @@ namespace JDroidXDesk.Native
                         remoteSize = resp.ContentLength;
                     }
                 }
-                catch { }
+                catch (Exception exH) { headErr = exH.Message; }
+
+                if (string.IsNullOrEmpty(remoteVer) && remoteSize <= 0)
+                {
+                    res.ErrorMessage = !string.IsNullOrEmpty(headErr) ? headErr : (!string.IsNullOrEmpty(manifestErr) ? manifestErr : "Unable to reach update server.");
+                    res.UpdateAvailable = false;
+                    return res;
+                }
 
                 res.RemoteFileSize = remoteSize;
                 res.RemoteVersion = !string.IsNullOrEmpty(remoteVer) ? remoteVer : "2.5.0.0";
@@ -157,9 +167,16 @@ namespace JDroidXDesk.Native
             ThreadPool.QueueUserWorkItem(delegate {
                 UpdateCheckResult res = CheckForUpdate(backendUrl);
                 Control parent = owner as Control;
-                if (parent != null && parent.IsHandleCreated && !parent.IsDisposed)
+                if (parent == null || !parent.IsHandleCreated || parent.IsDisposed)
                 {
-                    parent.BeginInvoke(new Action(delegate {
+                    if (Application.OpenForms.Count > 0)
+                    {
+                        parent = Application.OpenForms[0];
+                        owner = parent;
+                    }
+                }
+
+                Action showUi = new Action(delegate {
                         if (res.UpdateAvailable)
                         {
                             string msg = string.Format(
@@ -173,7 +190,9 @@ namespace JDroidXDesk.Native
                                 !string.IsNullOrEmpty(res.ReleaseNotes) ? "• Details: " + res.ReleaseNotes + "\n" : ""
                             );
 
-                            DialogResult dr = MessageBox.Show(owner, msg, "jDroid-X-Desk Auto-Updater", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+                            DialogResult dr = (parent != null && parent.IsHandleCreated && !parent.IsDisposed)
+                                ? MessageBox.Show(owner, msg, "jDroid-X-Desk Auto-Updater", MessageBoxButtons.YesNo, MessageBoxIcon.Information)
+                                : MessageBox.Show(msg, "jDroid-X-Desk Auto-Updater", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
                             if (dr == DialogResult.Yes)
                             {
                                 PerformDownloadAndApply(owner, res.DownloadUrl);
@@ -185,19 +204,31 @@ namespace JDroidXDesk.Native
                             {
                                 if (!string.IsNullOrEmpty(res.ErrorMessage))
                                 {
-                                    MessageBox.Show(owner,
-                                        string.Format("Could not verify updates at this time:\n{0}\n\nPlease verify internet connectivity.", res.ErrorMessage),
-                                        "Update Check Notice", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                                    string errText = string.Format("Could not verify updates at this time:\n{0}\n\nPlease verify internet connectivity.", res.ErrorMessage);
+                                    if (parent != null && parent.IsHandleCreated && !parent.IsDisposed)
+                                        MessageBox.Show(owner, errText, "Update Check Notice", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                                    else
+                                        MessageBox.Show(errText, "Update Check Notice", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                                 }
                                 else
                                 {
-                                    MessageBox.Show(owner,
-                                        string.Format("Your jDroid-X-Desk is up-to-date!\n\nLocal Version: {0}\nExecutable Size: {1:N0} bytes\nRemote Status: Verified matching SSOT release.", res.LocalVersion, res.LocalFileSize),
-                                        "jDroid-X-Desk Up to Date", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                                    string okText = string.Format("Your jDroid-X-Desk is up-to-date!\n\nLocal Version: {0}\nExecutable Size: {1:N0} bytes\nRemote Status: Verified matching SSOT release.", res.LocalVersion, res.LocalFileSize);
+                                    if (parent != null && parent.IsHandleCreated && !parent.IsDisposed)
+                                        MessageBox.Show(owner, okText, "jDroid-X-Desk Up to Date", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                                    else
+                                        MessageBox.Show(okText, "jDroid-X-Desk Up to Date", MessageBoxButtons.OK, MessageBoxIcon.Information);
                                 }
                             }
                         }
-                    }));
+                });
+
+                if (parent != null && parent.IsHandleCreated && !parent.IsDisposed)
+                {
+                    parent.BeginInvoke(showUi);
+                }
+                else
+                {
+                    showUi();
                 }
             });
         }
