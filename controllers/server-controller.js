@@ -899,6 +899,7 @@ class ServerController {
         // 8.5 DISCOVERED DESKS (LAN ZERO-CONFIG MESH) API
         // ==========================================
         const fallbackDiscoveredDesks = (res, db) => {
+            if (!res || res.headersSent || res.writableEnded) return;
             const devices = Array.isArray(db.devices) ? db.devices : [];
             const localPort = dbContext.getNativePort(db);
             const localDesks = devices.map(d => ({

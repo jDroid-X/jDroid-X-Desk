@@ -1362,28 +1362,38 @@ namespace JDroidXDesk.Native
                    "  frames = 0;\r\n" +
                    "  lastFrameTime = now;\r\n" +
                    "}, 1000);\r\n" +
+                   "var lastMoveTs = 0;\r\n" +
+                   "function mapBtn(b) { return b === 2 ? 'Right' : (b === 1 ? 'Middle' : 'Left'); }\r\n" +
                    "function sendInput(action, ev) {\r\n" +
                    "  var rect = img.getBoundingClientRect();\r\n" +
                    "  if (!rect.width || !rect.height) return;\r\n" +
-                   "  var scaleX = 1920 / rect.width;\r\n" +
-                   "  var scaleY = 1080 / rect.height;\r\n" +
-                   "  var payload = {\r\n" +
-                   "    targetId: targetId,\r\n" +
-                   "    type: 'mouse',\r\n" +
-                   "    action: action,\r\n" +
-                   "    x: Math.round((ev.clientX - rect.left) * scaleX),\r\n" +
-                   "    y: Math.round((ev.clientY - rect.top) * scaleY),\r\n" +
-                   "    button: ev.button === 2 ? 'right' : 'left'\r\n" +
-                   "  };\r\n" +
+                   "  var fw = img.naturalWidth || 1280;\r\n" +
+                   "  var fh = img.naturalHeight || 720;\r\n" +
+                   "  var scaleX = fw / rect.width;\r\n" +
+                   "  var scaleY = fh / rect.height;\r\n" +
+                   "  var rx = Math.round((ev.clientX - rect.left) * scaleX);\r\n" +
+                   "  var ry = Math.round((ev.clientY - rect.top) * scaleY);\r\n" +
+                   "  var evBody = { action: action, x: rx, y: ry, frameW: fw, frameH: fh, btn: mapBtn(ev.button) };\r\n" +
+                   "  if (action === 'wheel') evBody.delta = ev.deltaY < 0 ? 120 : -120;\r\n" +
+                   "  var payload = { targetId: targetId, type: action === 'wheel' ? 'wheel' : 'mouse', event: evBody };\r\n" +
                    "  fetch('/api/relay/push_input', {\r\n" +
                    "    method: 'POST',\r\n" +
                    "    headers: { 'Content-Type': 'application/json' },\r\n" +
                    "    body: JSON.stringify(payload)\r\n" +
                    "  }).catch(function() {});\r\n" +
                    "}\r\n" +
+                   "function sendKey(action, ev) {\r\n" +
+                   "  var payload = { targetId: targetId, type: 'key', event: { action: action, keyCode: ev.keyCode, key: ev.key, shift: ev.shiftKey, ctrl: ev.ctrlKey, alt: ev.altKey } };\r\n" +
+                   "  fetch('/api/relay/push_input', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }).catch(function() {});\r\n" +
+                   "}\r\n" +
                    "img.addEventListener('mousedown', function(e) { sendInput('down', e); e.preventDefault(); });\r\n" +
                    "img.addEventListener('mouseup', function(e) { sendInput('up', e); e.preventDefault(); });\r\n" +
+                   "img.addEventListener('dblclick', function(e) { sendInput('dblclick', e); e.preventDefault(); });\r\n" +
+                   "img.addEventListener('mousemove', function(e) { var now = Date.now(); if (now - lastMoveTs >= 30) { lastMoveTs = now; sendInput('move', e); } });\r\n" +
+                   "img.addEventListener('wheel', function(e) { sendInput('wheel', e); e.preventDefault(); }, { passive: false });\r\n" +
                    "img.addEventListener('contextmenu', function(e) { e.preventDefault(); });\r\n" +
+                   "window.addEventListener('keydown', function(e) { sendKey('down', e); if (e.keyCode !== 116 && e.keyCode !== 123) e.preventDefault(); });\r\n" +
+                   "window.addEventListener('keyup', function(e) { sendKey('up', e); });\r\n" +
                    "function toggleFullscreen() {\r\n" +
                    "  if (!document.fullscreenElement) document.documentElement.requestFullscreen();\r\n" +
                    "  else document.exitFullscreen();\r\n" +

@@ -693,8 +693,10 @@ namespace JDroidXDesk.Native
                     Rectangle sRect = targetScreen.Bounds;
                     int hostSw = sRect.Width;
                     int hostSh = sRect.Height;
-                    int tw = lastStreamedFrameWidth > 0 ? lastStreamedFrameWidth : Math.Min(1280, hostSw);
-                    int th = lastStreamedFrameHeight > 0 ? lastStreamedFrameHeight : (int)(hostSh * ((float)tw / hostSw));
+                    int evFw = ev.ContainsKey("frameW") ? Convert.ToInt32(ev["frameW"]) : 0;
+                    int evFh = ev.ContainsKey("frameH") ? Convert.ToInt32(ev["frameH"]) : 0;
+                    int tw = evFw > 0 ? evFw : (lastStreamedFrameWidth > 0 ? lastStreamedFrameWidth : Math.Min(1280, hostSw));
+                    int th = evFh > 0 ? evFh : (lastStreamedFrameHeight > 0 ? lastStreamedFrameHeight : (int)(hostSh * ((float)tw / hostSw)));
                     int realX = tw > 0 ? (int)((float)rx / tw * hostSw) : rx;
                     int realY = th > 0 ? (int)((float)ry / th * hostSh) : ry;
 
@@ -1063,6 +1065,16 @@ namespace JDroidXDesk.Native
                     }
 
                     details["type"] = eventType;
+                    if ((eventType == "mouse" || eventType == "wheel") && !details.ContainsKey("frameW"))
+                    {
+                        int fw = 1280, fh = 720;
+                        lock (frameLock)
+                        {
+                            if (latestRemoteFrame != null) { fw = latestRemoteFrame.Width; fh = latestRemoteFrame.Height; }
+                        }
+                        details["frameW"] = fw;
+                        details["frameH"] = fh;
+                    }
                     Dictionary<string, object> payload = new Dictionary<string, object>();
                     payload["targetId"] = activeReceiverTargetId;
                     payload["sourceId"] = currentHostDesktop != null ? currentHostDesktop.RemoteId : "Remote Desk";
@@ -1562,6 +1574,7 @@ namespace JDroidXDesk.Native
 
                 if (currentConnectionState == SessionConnectionState.Connecting)
                 {
+                    sessionStartTime = DateTime.Now;
                     currentConnectionState = SessionConnectionState.Connected;
                     if (this.IsHandleCreated && !this.IsDisposed)
                     {

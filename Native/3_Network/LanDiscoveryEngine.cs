@@ -123,8 +123,27 @@ namespace JDroidXDesk.Native
         public void RegisterDiscoveredDesk(string deskId, string endpoint, string machineName = "", string tunnelUrl = "")
         {
             if (string.IsNullOrEmpty(deskId) || string.IsNullOrEmpty(endpoint)) return;
-            string cleanId = DeskIdentityService.Instance.NormalizeId(deskId);
-            string formattedId = DeskIdentityService.Instance.FormatId(deskId);
+            bool isTunnelOnly = deskId.EndsWith("_tunnel", StringComparison.OrdinalIgnoreCase);
+            string baseRawId = isTunnelOnly ? deskId.Substring(0, deskId.Length - "_tunnel".Length) : deskId;
+            string cleanId = DeskIdentityService.Instance.NormalizeId(baseRawId);
+            if (string.IsNullOrEmpty(cleanId)) return;
+            string formattedId = DeskIdentityService.Instance.FormatId(baseRawId);
+
+            if (isTunnelOnly)
+            {
+                lock (_lock)
+                {
+                    _discoveredEndpoints[cleanId + "_tunnel"] = endpoint;
+                    _discoveredEndpoints[formattedId + "_tunnel"] = endpoint;
+                    DiscoveredDeskInfo existing;
+                    if (_discoveredDesks.TryGetValue(cleanId, out existing))
+                    {
+                        existing.tunnelUrl = endpoint;
+                        existing.lastSeen = DateTime.UtcNow;
+                    }
+                }
+                return;
+            }
 
             string ip = "";
             int port = 8088;
@@ -155,7 +174,12 @@ namespace JDroidXDesk.Native
                 info.port = port;
                 if (!string.IsNullOrEmpty(machineName)) info.machineName = machineName;
                 else if (string.IsNullOrEmpty(info.machineName)) info.machineName = "Remote Desk " + formattedId;
-                if (!string.IsNullOrEmpty(tunnelUrl)) info.tunnelUrl = tunnelUrl;
+                if (!string.IsNullOrEmpty(tunnelUrl))
+                {
+                    info.tunnelUrl = tunnelUrl;
+                    _discoveredEndpoints[cleanId + "_tunnel"] = tunnelUrl;
+                    _discoveredEndpoints[formattedId + "_tunnel"] = tunnelUrl;
+                }
                 info.lastSeen = DateTime.UtcNow;
             }
         }
@@ -200,13 +224,30 @@ namespace JDroidXDesk.Native
         {
             endpoint = null;
             if (string.IsNullOrEmpty(deskId)) return false;
-            string cleanId = DeskIdentityService.Instance.NormalizeId(deskId);
+            bool wantTunnel = deskId.EndsWith("_tunnel", StringComparison.OrdinalIgnoreCase);
+            string baseRawId = wantTunnel ? deskId.Substring(0, deskId.Length - "_tunnel".Length) : deskId;
+            string cleanId = DeskIdentityService.Instance.NormalizeId(baseRawId);
+            if (string.IsNullOrEmpty(cleanId)) return false;
+
             lock (_lock)
             {
+                if (wantTunnel)
+                {
+                    if (_discoveredEndpoints.TryGetValue(cleanId + "_tunnel", out endpoint))
+                        return !string.IsNullOrEmpty(endpoint);
+                    DiscoveredDeskInfo tunInfo;
+                    if (_discoveredDesks.TryGetValue(cleanId, out tunInfo) && !string.IsNullOrEmpty(tunInfo.tunnelUrl))
+                    {
+                        endpoint = tunInfo.tunnelUrl;
+                        return true;
+                    }
+                    return false;
+                }
+
                 if (_discoveredEndpoints.TryGetValue(deskId, out endpoint) ||
                     _discoveredEndpoints.TryGetValue(cleanId, out endpoint))
                 {
-                    return true;
+                    return !string.IsNullOrEmpty(endpoint);
                 }
                 DiscoveredDeskInfo info;
                 if (_discoveredDesks.TryGetValue(cleanId, out info))
@@ -358,7 +399,9 @@ namespace JDroidXDesk.Native
                         {
                             if (ip.Address.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(ip.Address))
                             {
-                                return ip.Address.ToString();
+                                string sIp = ip.Address.ToString();
+                                if (!sIp.StartsWith("169.254."))
+                                    return sIp;
                             }
                         }
                     }
@@ -378,7 +421,9 @@ namespace JDroidXDesk.Native
                 {
                     if (ip.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(ip))
                     {
-                        return ip.ToString();
+                        string sIp = ip.ToString();
+                        if (!sIp.StartsWith("169.254."))
+                            return sIp;
                     }
                 }
             }

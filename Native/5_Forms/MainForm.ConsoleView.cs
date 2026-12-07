@@ -1560,6 +1560,7 @@ namespace JDroidXDesk.Native
             if (viewportCanvas != null) viewportCanvas.Visible = false;
             if (panelWelcomeCards != null) panelWelcomeCards.Visible = true;
 
+            if (sessionStartTime == DateTime.MinValue) sessionStartTime = DateTime.Now;
             TimeSpan duration = DateTime.Now - sessionStartTime;
 
             if (wasConnected)
