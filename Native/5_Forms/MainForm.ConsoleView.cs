@@ -1539,6 +1539,7 @@ namespace JDroidXDesk.Native
 
             currentConnectionState = SessionConnectionState.Disconnected;
             isSessionActive = false;
+            cachedWinningRelayUrl = null;
             ReleaseAllModifierKeys();
             try { SetHostPrivacyCurtain(false); } catch { }
             isPrivacyModeActive = false;

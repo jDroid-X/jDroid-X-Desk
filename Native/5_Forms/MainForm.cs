@@ -1803,6 +1803,13 @@ namespace JDroidXDesk.Native
                 if (lanEnabled && currentHostDesktop != null && !string.IsNullOrEmpty(currentHostDesktop.RemoteId))
                 {
                     LanDiscoveryEngine.Instance.Start(currentHostDesktop.RemoteId, p, discP);
+                    LanDiscoveryEngine.Instance.OnConnectSignalReceived += (viewerRelayUrl) => {
+                        if (!string.IsNullOrEmpty(viewerRelayUrl))
+                        {
+                            cachedWinningRelayUrl = viewerRelayUrl;
+                            EmbeddedRelayServer.NotifyViewerActivity();
+                        }
+                    };
                 }
             }
             catch { }
@@ -3952,7 +3959,10 @@ namespace JDroidXDesk.Native
             }
             else
             {
-                candidateUrls.RemoveAll(u => u.Contains("127.0.0.1") || u.ToLower().Contains("localhost"));
+                // Keep local relay as final fallback so reverse-pushed LAN frames (via JDX_CONNECT) are received
+                int rPort = (db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.relayPort > 0) ? db.Settings.connection.relayPort : 8088;
+                string rUrl = "http://127.0.0.1:" + rPort;
+                if (!candidateUrls.Contains(rUrl)) candidateUrls.Add(rUrl);
             }
 
             // 6. YAML fallbacks
