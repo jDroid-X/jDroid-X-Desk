@@ -26,6 +26,8 @@ namespace JDroidXDesk.Native
         // ======================================================================
 
         private System.Windows.Forms.Timer signalingHeartbeatTimer;
+        private volatile int lastStreamedFrameWidth = 1280;
+        private volatile int lastStreamedFrameHeight = 720;
 
         public void StartSignalingHeartbeatLoop()
         {
@@ -176,9 +178,12 @@ namespace JDroidXDesk.Native
                         Rectangle screenRect = targetScreen.Bounds;
                         int sw = screenRect.Width;
                         int sh = screenRect.Height;
-                        // 4K Downscale Clamp: preserve aspect ratio while bounding memory & CPU usage
-                        int tw = Math.Min(1920, sw);
+                        // Bandwidth-Adaptive Downscale Clamp (<= 10-15 Mbps target): 1280p default, 1920p only on >= 50 Mbps
+                        int maxW = (db != null && db.ServerConfig != null && db.ServerConfig.processingLimits != null && db.ServerConfig.processingLimits.bandwidthLimitMbps >= 50) ? 1920 : 1280;
+                        int tw = Math.Min(maxW, sw);
                         int th = (int)(sh * ((float)tw / sw));
+                        lastStreamedFrameWidth = tw;
+                        lastStreamedFrameHeight = th;
 
                         // Audio Loopback Chunk Sync
                         try {
@@ -258,15 +263,7 @@ namespace JDroidXDesk.Native
                                         if (jpgEncoder != null) scaledBmp.Save(ms, jpgEncoder, ep);
                                         else scaledBmp.Save(ms, ImageFormat.Jpeg);
                                     }
-                                    b64 = Convert.ToBase64String(ms.ToArray());
                                     byte[] rawJpgBytes = ms.ToArray();
-
-                                    // Differential Tile Delta Optimization (32x32 DeskRT Dirty-Rect Codec)
-                                    TileFrameDiffResult tileDiff = TileCodecService.Instance.EncodeDifferentialFrame(scaledBmp, false);
-                                    if (tileDiff != null && tileDiff.DirtyCount == 0 && staticFrameCount < 18)
-                                    {
-                                        staticFrameCount++;
-                                    }
 
                                     // P2P UDP Direct Peer Broadcast (Zero-Proxy UDP Pipeline)
                                     if (P2PUdpEngine.Instance.IsRunning && rawJpgBytes != null && rawJpgBytes.Length > 0)
@@ -282,16 +279,22 @@ namespace JDroidXDesk.Native
                                         frameHash *= 1099511628211UL;
                                     }
 
-                                    if (frameHash == lastFrameHash && staticFrameCount < 18)
+                                    if (frameHash == lastFrameHash && staticFrameCount < 30)
                                     {
                                         staticFrameCount++;
-                                        Thread.Sleep(25);
+                                        Thread.Sleep(50);
                                         continue;
                                     }
                                     lastFrameHash = frameHash;
                                     staticFrameCount = 0;
 
-                                    foreach (string rUrl in candidateUrls)
+                                    if (EmbeddedRelayServer.Instance.IsRunning)
+                                    {
+                                        EmbeddedRelayServer.Instance.StoreLocalBinaryFrame(currentHostDesktop.RemoteId, rawJpgBytes);
+                                        pushSuccess = true;
+                                        bytesTransferred += rawJpgBytes.Length;
+                                    }
+                                    else foreach (string rUrl in candidateUrls)
                                     {
                                         // 1. Try High-Speed RAW Binary Stream Push (0 Base64, 0 JSON overhead - 60 FPS)
                                         try {
@@ -317,9 +320,10 @@ namespace JDroidXDesk.Native
                                             }
                                         } catch { }
 
-                                        // 2. Fallback to JSON Base64 push
-                                        if (!pushSuccess && !string.IsNullOrEmpty(b64))
+                                        // 2. Fallback to JSON Base64 push (lazy Base64 only on fallback)
+                                        if (!pushSuccess)
                                         {
+                                            b64 = Convert.ToBase64String(rawJpgBytes);
                                             try {
                                                 string postJson = string.Format("{{\"targetId\":\"{0}\",\"frame\":\"data:image/jpeg;base64,{1}\"}}",
                                                     currentHostDesktop.RemoteId, b64);
@@ -454,15 +458,14 @@ namespace JDroidXDesk.Native
                 }
                 catch { }
 
-                // Dynamic throttle: 16ms (60 FPS) when actively serving viewer, 1000ms dormant wait when idling
-                // Immediate zero-latency wakeup as soon as viewer connects or sends activity
+                // Dynamic throttle: 45ms (~22 FPS) when actively serving viewer (GPU-safe & <=10-15 Mbps), 1000ms dormant when idle
                 if (hostWakeEvent != null)
                 {
-                    hostWakeEvent.WaitOne(isServingViewer ? 16 : 1000);
+                    hostWakeEvent.WaitOne(isServingViewer ? 45 : 1000);
                 }
                 else
                 {
-                    Thread.Sleep(isServingViewer ? 16 : 1000);
+                    Thread.Sleep(isServingViewer ? 45 : 1000);
                 }
             }
         }
@@ -690,8 +693,8 @@ namespace JDroidXDesk.Native
                     Rectangle sRect = targetScreen.Bounds;
                     int hostSw = sRect.Width;
                     int hostSh = sRect.Height;
-                    int tw = Math.Min(1920, hostSw);
-                    int th = (int)(hostSh * ((float)tw / hostSw));
+                    int tw = lastStreamedFrameWidth > 0 ? lastStreamedFrameWidth : Math.Min(1280, hostSw);
+                    int th = lastStreamedFrameHeight > 0 ? lastStreamedFrameHeight : (int)(hostSh * ((float)tw / hostSw));
                     int realX = tw > 0 ? (int)((float)rx / tw * hostSw) : rx;
                     int realY = th > 0 ? (int)((float)ry / th * hostSh) : ry;
 
@@ -1648,8 +1651,8 @@ namespace JDroidXDesk.Native
                                     HttpWebRequest reqStream = (HttpWebRequest)WebRequest.Create(rUrl + "/api/relay/stream_bin/" + activeReceiverTargetId);
                                     reqStream.Method = "GET";
                                     reqStream.Proxy = null;
-                                    reqStream.Timeout = 6000;
-                                    reqStream.ReadWriteTimeout = 6000;
+                                    reqStream.Timeout = 10000;
+                                    reqStream.ReadWriteTimeout = 15000;
                                     if (currentHostDesktop != null && !string.IsNullOrEmpty(currentHostDesktop.RemoteId))
                                     {
                                         reqStream.Headers["X-Source-Id"] = currentHostDesktop.RemoteId;

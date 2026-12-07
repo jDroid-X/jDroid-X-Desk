@@ -318,6 +318,15 @@ namespace JDroidXDesk.Native
             return null;
         }
 
+        public void StoreLocalBinaryFrame(string targetId, byte[] jpgBytes)
+        {
+            if (string.IsNullOrEmpty(targetId) || jpgBytes == null || jpgBytes.Length == 0) return;
+            lock (_syncLock)
+            {
+                _binaryFrames[targetId] = jpgBytes;
+            }
+        }
+
         public List<Dictionary<string, object>> GetPendingInputEvents(string targetId)
         {
             if (string.IsNullOrEmpty(targetId)) return null;
