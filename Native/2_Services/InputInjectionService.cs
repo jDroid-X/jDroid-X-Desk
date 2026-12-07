@@ -133,6 +133,9 @@ namespace JDroidXDesk.Native
         [DllImport("user32.dll")]
         private static extern bool GetCursorPos(out POINT lpPoint);
 
+        [DllImport("user32.dll")]
+        private static extern bool SetCursorPos(int X, int Y);
+
         [DllImport("sas.dll", SetLastError = true)]
         private static extern void SendSAS([MarshalAs(UnmanagedType.Bool)] bool asUser);
 
@@ -157,7 +160,8 @@ namespace JDroidXDesk.Native
         {
             if (!_hostSupremacyEnabled) return false;
             int now = Environment.TickCount;
-            if (unchecked(_localOverrideUntilTick - now) > 0) return true;
+            if (_localOverrideUntilTick != 0 && unchecked(_localOverrideUntilTick - now) > 0) return true;
+            _localOverrideUntilTick = 0;
 
             try
             {
@@ -282,7 +286,11 @@ namespace JDroidXDesk.Native
 
                 if (list.Count > 0)
                 {
-                    SendInput((uint)list.Count, list.ToArray(), Marshal.SizeOf(typeof(INPUT)));
+                    uint sent = SendInput((uint)list.Count, list.ToArray(), Marshal.SizeOf(typeof(INPUT)));
+                    if (sent == 0)
+                    {
+                        try { SetCursorPos(screenX, screenY); } catch { }
+                    }
                 }
 
                 _lastInjectedX = screenX;

@@ -1552,12 +1552,17 @@ namespace JDroidXDesk.Native
                     lastMeasuredRttMs = Math.Max(1, rttMs);
                 }
 
+                if (miniDeskForm != null && !miniDeskForm.IsDisposed)
+                {
+                    miniDeskForm.NotifyFrameUpdated();
+                }
+
                 if (currentConnectionState == SessionConnectionState.Connecting)
                 {
+                    currentConnectionState = SessionConnectionState.Connected;
                     if (this.IsHandleCreated && !this.IsDisposed)
                     {
                         this.BeginInvoke(new Action(() => {
-                            currentConnectionState = SessionConnectionState.Connected;
                             if (connectingAnimationTimer != null) connectingAnimationTimer.Stop();
                             sessionStartTime = DateTime.Now;
                             sessionTelemetryTimer.Start();

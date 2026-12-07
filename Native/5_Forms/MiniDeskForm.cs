@@ -852,6 +852,23 @@ namespace JDroidXDesk.Native
             catch { }
         }
 
+        public void NotifyFrameUpdated()
+        {
+            try
+            {
+                if (this.IsHandleCreated && !this.IsDisposed)
+                {
+                    this.BeginInvoke(new Action(() => {
+                        if (remoteCanvas != null && !remoteCanvas.IsDisposed)
+                        {
+                            remoteCanvas.Invalidate();
+                        }
+                    }));
+                }
+            }
+            catch { }
+        }
+
         // --- Remote Canvas Rendering ---
         private void RemoteCanvas_Paint(object sender, PaintEventArgs e)
         {
