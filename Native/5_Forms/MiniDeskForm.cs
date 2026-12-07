@@ -89,6 +89,8 @@ namespace JDroidXDesk.Native
         private FormBorderStyle previousBorderStyle = FormBorderStyle.Sizable;
         private Rectangle previousBounds = Rectangle.Empty;
 
+        private JDroidXIncomingSessionDialog activeMiniIncomingDialog = null;
+
         public MiniDeskForm(MainForm main)
         {
             this.mainForm = main;
@@ -112,6 +114,36 @@ namespace JDroidXDesk.Native
             this.KeyPreview = true;
 
             BuildMiniUi();
+
+            // Wire Incoming Session Accept/Reject Dialog in Mini Mode
+            EmbeddedRelayServer.OnViewerActivity += () => {
+                try
+                {
+                    if (!this.IsHandleCreated || this.IsDisposed) return;
+                    string ep = EmbeddedRelayServer.Instance.LastViewerEndpoint;
+                    if (string.IsNullOrEmpty(ep)) return;
+                    string clientIp = EmbeddedRelayServer.ExtractCleanIp(ep);
+                    if (EmbeddedRelayServer.Instance.IsViewerAuthorized(clientIp, ep)) return;
+
+                    this.BeginInvoke(new Action(() => {
+                        if (this.IsDisposed) return;
+                        if (activeMiniIncomingDialog != null && !activeMiniIncomingDialog.IsDisposed) return;
+                        activeMiniIncomingDialog = new JDroidXIncomingSessionDialog(ep,
+                            (allowInput, allowClip, allowFiles, lockHost) => {
+                                EmbeddedRelayServer.Instance.AuthorizeViewer(clientIp);
+                                EmbeddedRelayServer.Instance.AuthorizeViewer(ep);
+                            },
+                            () => {
+                                EmbeddedRelayServer.Instance.RejectViewer(clientIp);
+                                EmbeddedRelayServer.Instance.RejectViewer(ep);
+                                EmbeddedRelayServer.Instance.DisconnectAllViewers();
+                            });
+                        activeMiniIncomingDialog.TopMost = true;
+                        activeMiniIncomingDialog.Show(this);
+                    }));
+                }
+                catch { }
+            };
 
             // Refresh state periodically
             liveUpdateTimer = new Timer { Interval = 500 };
