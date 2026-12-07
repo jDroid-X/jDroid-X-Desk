@@ -119,7 +119,8 @@ namespace JDroidXDesk.Native
             EmbeddedRelayServer.OnViewerActivity += () => {
                 try
                 {
-                    if (!this.IsHandleCreated || this.IsDisposed) return;
+                    if (!this.IsHandleCreated || this.IsDisposed || !this.Visible) return;
+                    if (this.mainForm != null && !this.mainForm.IsDisposed && this.mainForm.Visible && this.mainForm.IsHandleCreated) return;
                     string ep = EmbeddedRelayServer.Instance.LastViewerEndpoint;
                     if (string.IsNullOrEmpty(ep)) return;
                     string clientIp = EmbeddedRelayServer.ExtractCleanIp(ep);

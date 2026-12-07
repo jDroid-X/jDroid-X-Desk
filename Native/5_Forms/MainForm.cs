@@ -1554,7 +1554,8 @@ namespace JDroidXDesk.Native
 
                         if (!isAlreadyApproved && !isRecentlyRejected)
                         {
-                            if (activeIncomingDialog == null || activeIncomingDialog.IsDisposed)
+                            if (miniDeskForm != null && !miniDeskForm.IsDisposed && miniDeskForm.Visible) { }
+                            else if (activeIncomingDialog == null || activeIncomingDialog.IsDisposed)
                             {
                                 activeIncomingDialog = new JDroidXIncomingSessionDialog(ep,
                                     (allowInput, allowClip, allowFiles, lockHost) => {
