@@ -136,12 +136,6 @@ namespace JDroidXDesk.Native
         [DllImport("user32.dll")]
         private static extern bool SetCursorPos(int X, int Y);
 
-        [DllImport("user32.dll")]
-        private static extern void mouse_event(uint dwFlags, int dx, int dy, uint dwData, UIntPtr dwExtraInfo);
-
-        [DllImport("user32.dll")]
-        private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
-
         [DllImport("sas.dll", SetLastError = true)]
         private static extern void SendSAS([MarshalAs(UnmanagedType.Bool)] bool asUser);
 
@@ -218,7 +212,7 @@ namespace JDroidXDesk.Native
             lock (_injectLock)
             {
                 IntPtr hDesk = IntPtr.Zero;
-                bool attached = SessionElevationService.Instance.TryAttachToInputDesktop(out hDesk);
+                bool attached = SessionElevationService.Instance.IsSecureDesktopActive() && SessionElevationService.Instance.TryAttachToInputDesktop(out hDesk);
                 try
                 {
                     action();
@@ -295,35 +289,7 @@ namespace JDroidXDesk.Native
                     uint sent = SendInput((uint)list.Count, list.ToArray(), Marshal.SizeOf(typeof(INPUT)));
                     if (sent == 0)
                     {
-                        try
-                        {
-                            SetCursorPos(screenX, screenY);
-                            if (act == "down")
-                            {
-                                uint f; uint d;
-                                GetMouseFlags(btn, true, out f, out d);
-                                mouse_event(f, 0, 0, d, UIntPtr.Zero);
-                            }
-                            else if (act == "up")
-                            {
-                                uint f; uint d;
-                                GetMouseFlags(btn, false, out f, out d);
-                                mouse_event(f, 0, 0, d, UIntPtr.Zero);
-                            }
-                            else if (act == "click")
-                            {
-                                uint df, uf, d;
-                                GetMouseFlags(btn, true, out df, out d);
-                                GetMouseFlags(btn, false, out uf, out d);
-                                mouse_event(df, 0, 0, d, UIntPtr.Zero);
-                                mouse_event(uf, 0, 0, d, UIntPtr.Zero);
-                            }
-                            else if (act == "wheel")
-                            {
-                                mouse_event(MOUSEEVENTF_WHEEL, 0, 0, unchecked((uint)wheelDelta), UIntPtr.Zero);
-                            }
-                        }
-                        catch { }
+                        try { SetCursorPos(screenX, screenY); } catch { }
                     }
                 }
 
@@ -342,16 +308,7 @@ namespace JDroidXDesk.Native
             ExecuteWithActiveDesktop(() =>
             {
                 INPUT input = MakeKeyInput(vk, isKeyUp);
-                uint sent = SendInput(1, new INPUT[] { input }, Marshal.SizeOf(typeof(INPUT)));
-                if (sent == 0)
-                {
-                    try
-                    {
-                        uint flags = (IsExtendedKey(vk) ? KEYEVENTF_EXTENDEDKEY : 0) | (isKeyUp ? KEYEVENTF_KEYUP : 0);
-                        keybd_event((byte)vk, (byte)MapVirtualKey(vk, MAPVK_VK_TO_VSC), flags, UIntPtr.Zero);
-                    }
-                    catch { }
-                }
+                SendInput(1, new INPUT[] { input }, Marshal.SizeOf(typeof(INPUT)));
                 _lastInjectedTick = Environment.TickCount;
             });
             return true;
