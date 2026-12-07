@@ -46,7 +46,7 @@ namespace JDroidXDesk.Native
         public int Port { get { return _port; } }
         public int AdminPort { get { return _adminPort; } }
         public string ActiveEngine { get { return _activeEngine; } set { _activeEngine = value; } }
-        public string LastViewerEndpoint { get { return _lastViewerEndpoint; } }
+        public string LastViewerEndpoint { get { return _lastViewerEndpoint; } set { _lastViewerEndpoint = value; } }
 
         public event Action OnWindowShowRequested;
         public static event Action OnViewerActivity;

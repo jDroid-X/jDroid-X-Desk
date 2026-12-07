@@ -1807,6 +1807,7 @@ namespace JDroidXDesk.Native
                         if (!string.IsNullOrEmpty(viewerRelayUrl))
                         {
                             cachedWinningRelayUrl = viewerRelayUrl;
+                            EmbeddedRelayServer.Instance.LastViewerEndpoint = viewerRelayUrl;
                             EmbeddedRelayServer.NotifyViewerActivity();
                         }
                     };
