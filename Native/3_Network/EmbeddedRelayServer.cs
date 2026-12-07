@@ -335,12 +335,14 @@ namespace JDroidXDesk.Native
 
         private void ListenLoop()
         {
+            try { ThreadPool.SetMinThreads(64, 64); } catch { }
             while (_isRunning && _listener != null)
             {
                 try
                 {
                     TcpClient client = _listener.AcceptTcpClient();
-                    ThreadPool.QueueUserWorkItem(new WaitCallback(ProcessClient), client);
+                    Thread clientThread = new Thread(() => ProcessClient(client)) { IsBackground = true };
+                    clientThread.Start();
                 }
                 catch
                 {
