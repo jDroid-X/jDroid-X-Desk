@@ -497,10 +497,20 @@ namespace JDroidXDesk.Native
                         }
                     }
                     catch { }
-                    if (headers.ContainsKey("X-Forwarded-For"))
+                    if (headers.ContainsKey("CF-Connecting-IP"))
+                    {
+                        string cfip = headers["CF-Connecting-IP"].Trim();
+                        if (!string.IsNullOrEmpty(cfip)) clientIp = ExtractCleanIp(cfip);
+                    }
+                    else if (headers.ContainsKey("X-Forwarded-For"))
                     {
                         string xff = headers["X-Forwarded-For"].Split(',')[0].Trim();
                         if (!string.IsNullOrEmpty(xff)) clientIp = ExtractCleanIp(xff);
+                    }
+                    if (isRealViewerSession && !string.IsNullOrEmpty(clientIp))
+                    {
+                        _lastViewerEndpoint = clientIp;
+                        NotifyViewerActivity();
                     }
                     string sourceDeskId = headers.ContainsKey("X-Source-Id") ? headers["X-Source-Id"].Trim() : (queryParams.ContainsKey("sourceId") ? queryParams["sourceId"].Trim() : "");
                     string reqPasscode = headers.ContainsKey("X-Passcode") ? headers["X-Passcode"].Trim() : (queryParams.ContainsKey("passcode") ? queryParams["passcode"].Trim() : "");
