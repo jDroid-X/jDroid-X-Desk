@@ -1649,6 +1649,10 @@ namespace JDroidXDesk.Native
                                     {
                                         reqStream.Headers["X-Source-Id"] = currentHostDesktop.RemoteId;
                                     }
+                                    if (connectedTargetDesktop != null && !string.IsNullOrEmpty(connectedTargetDesktop.Passcode))
+                                    {
+                                        reqStream.Headers["X-Passcode"] = connectedTargetDesktop.Passcode;
+                                    }
                                     using (HttpWebResponse respStream = (HttpWebResponse)reqStream.GetResponse())
                                     {
                                         if (respStream.StatusCode == HttpStatusCode.OK && respStream.ContentType != null && respStream.ContentType.Contains("octet-stream"))

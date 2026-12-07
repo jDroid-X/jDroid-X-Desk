@@ -131,6 +131,8 @@ namespace JDroidXDesk.Native
             }
         }
 
+        public string HostPasscode { get; set; }
+
         public bool IsViewerAuthorized(string endpointOrIp, string sourceId = null)
         {
             lock (_syncLock)
@@ -396,7 +398,8 @@ namespace JDroidXDesk.Native
                     string method = requestLine[0].ToUpperInvariant();
                     string fullUrl = requestLine[1];
                     string path = fullUrl.Split('?')[0];
-                    bool isRealViewerSession = path.StartsWith("/api/relay/pull_bin") || 
+                    bool isRealViewerSession = path.StartsWith("/api/relay/stream_bin") ||
+                                               path.StartsWith("/api/relay/pull_bin") || 
                                                path.StartsWith("/api/relay/pull_frame") || 
                                                path.StartsWith("/api/relay/frame_bin") ||
                                                path.StartsWith("/api/relay/frame") ||
@@ -500,6 +503,15 @@ namespace JDroidXDesk.Native
                         if (!string.IsNullOrEmpty(xff)) clientIp = ExtractCleanIp(xff);
                     }
                     string sourceDeskId = headers.ContainsKey("X-Source-Id") ? headers["X-Source-Id"].Trim() : (queryParams.ContainsKey("sourceId") ? queryParams["sourceId"].Trim() : "");
+                    string reqPasscode = headers.ContainsKey("X-Passcode") ? headers["X-Passcode"].Trim() : (queryParams.ContainsKey("passcode") ? queryParams["passcode"].Trim() : "");
+                    if (!string.IsNullOrEmpty(reqPasscode) && !string.IsNullOrEmpty(HostPasscode))
+                    {
+                        if (string.Equals(reqPasscode, HostPasscode, StringComparison.Ordinal))
+                        {
+                            AuthorizeViewer(clientIp);
+                            if (!string.IsNullOrEmpty(sourceDeskId)) AuthorizeViewer(sourceDeskId);
+                        }
+                    }
 
                     if (path == "/api/window/show" || path == "/restore" || path == "/api/restore" || path == "/show")
                     {
