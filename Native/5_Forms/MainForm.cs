@@ -494,6 +494,38 @@ namespace JDroidXDesk.Native
             } catch { }
         }
 
+        private static void EnsureFirewallPort8088Async()
+        {
+            ThreadPool.QueueUserWorkItem(delegate {
+                try
+                {
+                    if (!SessionElevationService.Instance.IsElevated()) return;
+                    ProcessStartInfo psiCheck = new ProcessStartInfo("netsh", "advfirewall firewall show rule name=\"jDroid-X-Desk 8088\"")
+                    {
+                        UseShellExecute = false,
+                        CreateNoWindow = true,
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true
+                    };
+                    using (Process pCheck = Process.Start(psiCheck))
+                    {
+                        pCheck.WaitForExit(3000);
+                        if (pCheck.ExitCode == 0) return;
+                    }
+                    ProcessStartInfo psiAdd = new ProcessStartInfo("netsh", "advfirewall firewall add rule name=\"jDroid-X-Desk 8088\" dir=in action=allow protocol=TCP localport=8088")
+                    {
+                        UseShellExecute = false,
+                        CreateNoWindow = true
+                    };
+                    using (Process pAdd = Process.Start(psiAdd))
+                    {
+                        pAdd.WaitForExit(3000);
+                    }
+                }
+                catch { }
+            });
+        }
+
         [STAThread]
         public static void Main(string[] args)
         {
@@ -853,8 +885,10 @@ namespace JDroidXDesk.Native
                     mainApp.WindowState = FormWindowState.Minimized;
                     mainApp.ShowInTaskbar = false;
                     mainApp.Visible = false;
-                    if (mainApp.TrayIcon != null) mainApp.TrayIcon.Visible = false;
+                    if (mainApp.TrayIcon != null) mainApp.TrayIcon.Visible = true;
                     mainApp.StartEmbeddedRelayServer();
+                    if (mainApp.TrayIcon != null) mainApp.TrayIcon.Visible = true;
+                    EnsureFirewallPort8088Async();
                     Application.Run();
                     File.AppendAllText(traceLog, string.Format("[{0}] Application.Run() headless returned!\r\n", DateTime.Now));
                 }
@@ -866,6 +900,8 @@ namespace JDroidXDesk.Native
                     mainApp.Visible = false;
 
                     mainApp.StartEmbeddedRelayServer();
+                    if (mainApp.TrayIcon != null) mainApp.TrayIcon.Visible = true;
+                    EnsureFirewallPort8088Async();
                     miniFormInstance = new MiniDeskForm(mainApp);
                     ActiveMiniForm = miniFormInstance;
                     mainApp.RegisterMiniDeskForm(miniFormInstance);
