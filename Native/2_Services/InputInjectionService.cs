@@ -286,11 +286,8 @@ namespace JDroidXDesk.Native
 
                 if (list.Count > 0)
                 {
-                    uint sent = SendInput((uint)list.Count, list.ToArray(), Marshal.SizeOf(typeof(INPUT)));
-                    if (sent == 0)
-                    {
-                        try { SetCursorPos(screenX, screenY); } catch { }
-                    }
+                    try { SetCursorPos(screenX, screenY); } catch { }
+                    SendInput((uint)list.Count, list.ToArray(), Marshal.SizeOf(typeof(INPUT)));
                 }
 
                 _lastInjectedX = screenX;

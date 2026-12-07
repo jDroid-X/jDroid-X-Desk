@@ -412,8 +412,8 @@ namespace JDroidXDesk.Native
                         }
                     }
 
-                    // 2. Poll remote admin input events (mouse, key, system commands)
-                    if (db != null && currentHostDesktop != null)
+                    // 2. Poll remote admin input events ONLY when EmbeddedRelayServer is not active (avoid blocking 60 FPS loop)
+                    if (db != null && currentHostDesktop != null && !EmbeddedRelayServer.Instance.IsRunning)
                     {
                         List<string> candidateUrls = GetRelayCandidateUrls();
                         foreach (string rUrl in candidateUrls)
