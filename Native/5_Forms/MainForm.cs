@@ -3926,23 +3926,17 @@ namespace JDroidXDesk.Native
                 }
             }
 
-            // 5. Online Cloud Middle Bridge & Cloudflare Ingress (Primary Cloud Relay for jDroid-X)
-            string defaultRelay = (db != null && db.Settings != null && db.Settings.connection != null && !string.IsNullOrEmpty(db.Settings.connection.relayServer))
-                ? db.Settings.connection.relayServer
-                : "https://desk.jdroid-x.com";
-            if (!string.IsNullOrEmpty(defaultRelay) && defaultRelay.Contains("freemodels.club"))
-            {
-                defaultRelay = "https://desk.jdroid-x.com";
-            }
-            if (!candidateUrls.Contains(defaultRelay))
+            // 5. Online Cloud Middle Bridge & Cloudflare Ingress (Always-On Outbound Rendezvous)
+            string cloudBridge = "https://desk.jdroid-x.com";
+            if (!candidateUrls.Contains(cloudBridge))
             {
                 if (candidateUrls.Count > 0 && (candidateUrls[0].Contains("192.168.") || candidateUrls[0].Contains("10.") || candidateUrls[0].Contains("172.")))
                 {
-                    candidateUrls.Add(defaultRelay);
+                    candidateUrls.Insert(1, cloudBridge);
                 }
                 else
                 {
-                    candidateUrls.Insert(0, defaultRelay);
+                    candidateUrls.Insert(0, cloudBridge);
                 }
             }
 
