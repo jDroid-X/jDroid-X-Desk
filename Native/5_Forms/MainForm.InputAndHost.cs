@@ -31,6 +31,7 @@ namespace JDroidXDesk.Native
         private int lastCloudInputPollTick = 0;
         private int lastFpsCalcTick = 0;
         private volatile bool isCloudInputPolling = false;
+        private volatile bool isCloudFramePushing = false;
 
         public void StartSignalingHeartbeatLoop()
         {
@@ -493,7 +494,7 @@ namespace JDroidXDesk.Native
                 Rectangle screenRect = targetScreen.Bounds;
                 int sw = screenRect.Width;
                 int sh = screenRect.Height;
-                int tw = Math.Min(1920, sw);
+                int tw = Math.Min(1280, sw);
                 int th = (int)(sh * ((float)tw / sw));
 
                 // Audio chunk update
@@ -574,14 +575,14 @@ namespace JDroidXDesk.Native
                                 else scaledBmp.Save(ms, ImageFormat.Jpeg);
                             }
                             rawBytes = ms.ToArray();
-                            b64 = Convert.ToBase64String(rawBytes);
-                            EmbeddedRelayServer.Instance.UpdateFrame(currentHostDesktop.RemoteId, rawBytes, b64);
+                            EmbeddedRelayServer.Instance.StoreLocalBinaryFrame(currentHostDesktop.RemoteId, rawBytes);
                         }
                     }
                 }
 
-                if (!string.IsNullOrEmpty(b64))
+                if (rawBytes != null && rawBytes.Length > 0 && !isCloudFramePushing)
                 {
+                    isCloudFramePushing = true;
                     string targetId = currentHostDesktop.RemoteId;
                     byte[] localRawBytes = rawBytes;
                     ThreadPool.QueueUserWorkItem(delegate {
@@ -616,7 +617,8 @@ namespace JDroidXDesk.Native
                                 // 2. Fallback to json base64 push
                                 try
                                 {
-                                    string postJson = string.Format("{{\"targetId\":\"{0}\",\"frame\":\"data:image/jpeg;base64,{1}\"}}", targetId, b64);
+                                    string localB64 = Convert.ToBase64String(localRawBytes);
+                                    string postJson = string.Format("{{\"targetId\":\"{0}\",\"frame\":\"data:image/jpeg;base64,{1}\"}}", targetId, localB64);
                                     byte[] bytes = System.Text.Encoding.UTF8.GetBytes(postJson);
                                     HttpWebRequest req = (HttpWebRequest)WebRequest.Create(rUrl + "/api/relay/push_frame");
                                     req.Method = "POST";
@@ -640,6 +642,7 @@ namespace JDroidXDesk.Native
                             }
                         }
                         catch { }
+                        finally { isCloudFramePushing = false; }
                     });
                 }
             }
