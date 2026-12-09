@@ -32,6 +32,7 @@ namespace JDroidXDesk.Native
         private int lastFpsCalcTick = 0;
         private volatile bool isCloudInputPolling = false;
         private volatile bool isCloudFramePushing = false;
+        private volatile string activeHostLanRelayUrl = null;
 
         public void StartSignalingHeartbeatLoop()
         {
@@ -425,16 +426,17 @@ namespace JDroidXDesk.Native
                     if (db != null && currentHostDesktop != null)
                     {
                         int nowPollTick = Environment.TickCount;
-                        int pollIntervalMs = isServingViewer ? 35 : 500;
+                        int pollIntervalMs = isServingViewer ? (!string.IsNullOrEmpty(activeHostLanRelayUrl) ? 15 : 35) : 500;
                         if (unchecked(nowPollTick - lastCloudInputPollTick) >= pollIntervalMs && !isCloudInputPolling)
                         {
                             lastCloudInputPollTick = nowPollTick;
                             isCloudInputPolling = true;
                             string myIdForPoll = currentHostDesktop.RemoteId;
+                            string pollBaseUrl = !string.IsNullOrEmpty(activeHostLanRelayUrl) ? activeHostLanRelayUrl : "https://desk.jdroid-x.com";
                             ThreadPool.QueueUserWorkItem(delegate {
                                 try
                                 {
-                                    HttpWebRequest req = (HttpWebRequest)WebRequest.Create("https://desk.jdroid-x.com/api/relay/pull_input/" + myIdForPoll);
+                                    HttpWebRequest req = (HttpWebRequest)WebRequest.Create(pollBaseUrl + "/api/relay/pull_input/" + myIdForPoll);
                                     req.Method = "GET";
                                     req.Timeout = 1000;
                                     req.Proxy = null;
@@ -588,7 +590,11 @@ namespace JDroidXDesk.Native
                     ThreadPool.QueueUserWorkItem(delegate {
                         try
                         {
-                            foreach (string rUrl in candidateUrls)
+                            List<string> pushUrls = new List<string>();
+                            string lanDirect = activeHostLanRelayUrl;
+                            if (!string.IsNullOrEmpty(lanDirect)) pushUrls.Add(lanDirect);
+                            foreach (string cu in candidateUrls) { if (!pushUrls.Contains(cu)) pushUrls.Add(cu); }
+                            foreach (string rUrl in pushUrls)
                             {
                                 // 1. Fast binary push first
                                 try
@@ -667,6 +673,31 @@ namespace JDroidXDesk.Native
                     isHostServingRemoteClient = true;
                     StartScreenStreamer();
                     string src = ev.ContainsKey("sourceId") ? (ev["sourceId"] as string) : "Remote Desk";
+                    if (ev.ContainsKey("viewerLanUrl") && ev["viewerLanUrl"] != null)
+                    {
+                        string vLanUrl = Convert.ToString(ev["viewerLanUrl"]).Trim().TrimEnd('/');
+                        if (!string.IsNullOrEmpty(vLanUrl) && !vLanUrl.Contains("127.0.0.1"))
+                        {
+                            ThreadPool.QueueUserWorkItem(delegate {
+                                try
+                                {
+                                    HttpWebRequest pReq = (HttpWebRequest)WebRequest.Create(vLanUrl + "/api/ping");
+                                    pReq.Method = "GET";
+                                    pReq.Timeout = 600;
+                                    pReq.Proxy = null;
+                                    using (HttpWebResponse pResp = (HttpWebResponse)pReq.GetResponse())
+                                    {
+                                        if (pResp.StatusCode == HttpStatusCode.OK)
+                                        {
+                                            activeHostLanRelayUrl = vLanUrl;
+                                            cachedWinningRelayUrl = vLanUrl;
+                                        }
+                                    }
+                                }
+                                catch { }
+                            });
+                        }
+                    }
                     if (miniDeskForm != null && !miniDeskForm.IsDisposed && !isSessionActive)
                     {
                         miniDeskForm.NotifyHostSessionActive(src);
@@ -676,6 +707,7 @@ namespace JDroidXDesk.Native
                 else if (type == "session_close")
                 {
                     isHostServingRemoteClient = false;
+                    activeHostLanRelayUrl = null;
                     StopScreenStreamer();
                     if (miniDeskForm != null && !miniDeskForm.IsDisposed && !isSessionActive)
                     {
@@ -1492,6 +1524,11 @@ namespace JDroidXDesk.Native
                     Dictionary<string, object> ev = new Dictionary<string, object>();
                     ev["type"] = "session_start";
                     ev["sourceId"] = payload["sender"];
+                    string myLanIp = LanDiscoveryEngine.GetPrimaryLocalIp();
+                    if (!string.IsNullOrEmpty(myLanIp) && myLanIp != "127.0.0.1")
+                    {
+                        ev["viewerLanUrl"] = "http://" + myLanIp + ":8088";
+                    }
                     payload["event"] = ev;
 
                     JavaScriptSerializer ser = new JavaScriptSerializer();
