@@ -48,22 +48,46 @@ namespace JDroidXDesk.Native
                 string notes = null;
                 string remoteSha = null;
 
-                // 1. Try reading version.json
+                // 1. Try reading version.json (prefer GitHub Contents API for 0s CDN cache, fallback to raw URL)
                 string manifestErr = null;
+                string json = null;
                 try
                 {
-                    using (WebClient wc = new WebClient())
+                    if (baseUrl.Contains("raw.githubusercontent.com/jDroid-X/jDroid-X-Desk"))
                     {
-                        wc.Headers[HttpRequestHeader.UserAgent] = "jDroid-X-Desk-Client";
-                        string json = wc.DownloadString(versionManifestUrl);
-                        if (!string.IsNullOrEmpty(json))
+                        using (WebClient apiWc = new WebClient())
                         {
-                            JavaScriptSerializer jss = new JavaScriptSerializer();
-                            var dict = jss.Deserialize<System.Collections.Generic.Dictionary<string, object>>(json);
-                            if (dict.ContainsKey("version")) remoteVer = Convert.ToString(dict["version"]);
-                            if (dict.ContainsKey("description")) notes = Convert.ToString(dict["description"]);
-                            if (dict.ContainsKey("exeUrl")) res.DownloadUrl = Convert.ToString(dict["exeUrl"]);
-                            if (dict.ContainsKey("sha256")) remoteSha = Convert.ToString(dict["sha256"]);
+                            apiWc.Headers[HttpRequestHeader.UserAgent] = "jDroid-X-Desk-Client";
+                            apiWc.Headers[HttpRequestHeader.Accept] = "application/vnd.github.v3.raw";
+                            json = apiWc.DownloadString("https://api.github.com/repos/jDroid-X/jDroid-X-Desk/contents/version.json" + cacheBust);
+                        }
+                    }
+                }
+                catch { json = null; }
+
+                try
+                {
+                    if (string.IsNullOrEmpty(json))
+                    {
+                        using (WebClient wc = new WebClient())
+                        {
+                            wc.Headers[HttpRequestHeader.UserAgent] = "jDroid-X-Desk-Client";
+                            json = wc.DownloadString(versionManifestUrl);
+                        }
+                    }
+                    if (!string.IsNullOrEmpty(json))
+                    {
+                        JavaScriptSerializer jss = new JavaScriptSerializer();
+                        var dict = jss.Deserialize<System.Collections.Generic.Dictionary<string, object>>(json);
+                        if (dict.ContainsKey("version")) remoteVer = Convert.ToString(dict["version"]);
+                        if (dict.ContainsKey("description")) notes = Convert.ToString(dict["description"]);
+                        if (dict.ContainsKey("exeUrl")) res.DownloadUrl = Convert.ToString(dict["exeUrl"]);
+                        if (dict.ContainsKey("sha256")) remoteSha = Convert.ToString(dict["sha256"]);
+                        if (dict.ContainsKey("exeSize") && dict["exeSize"] != null)
+                        {
+                            long mSize = 0;
+                            if (long.TryParse(Convert.ToString(dict["exeSize"]), out mSize) && mSize > 0)
+                                remoteSize = mSize;
                         }
                     }
                 }
@@ -79,7 +103,7 @@ namespace JDroidXDesk.Native
                     req.Timeout = 5000;
                     using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
                     {
-                        remoteSize = resp.ContentLength;
+                        if (remoteSize <= 0 && resp.ContentLength > 0) remoteSize = resp.ContentLength;
                     }
                 }
                 catch (Exception exH) { headErr = exH.Message; }

@@ -140,6 +140,7 @@ namespace JDroidXDesk.Native
                         }
 
                         TunnelProcess = new Process { StartInfo = psi, EnableRaisingEvents = true };
+                        AppDomain.CurrentDomain.ProcessExit += (ps, pe) => { try { if (TunnelProcess != null && !TunnelProcess.HasExited) TunnelProcess.Kill(); } catch { } };
                         TunnelProcess.OutputDataReceived += (s, e) => ProcessOutputLine(e.Data);
                         TunnelProcess.ErrorDataReceived += (s, e) => ProcessOutputLine(e.Data);
                         TunnelProcess.Exited += (s, e) => {
