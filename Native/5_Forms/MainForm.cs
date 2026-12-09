@@ -336,7 +336,7 @@ namespace JDroidXDesk.Native
         private SessionConnectionState currentConnectionState = SessionConnectionState.Disconnected;
         private bool isSessionActive = false;
         private bool isLiveScreenMirror = false;
-        private string smartFitMode = "Stretch"; // Default: Stretch / Fill Viewport (Zero black side borders)
+        private string smartFitMode = "SmartFit"; // Default: SmartFit (1:1 aspect-ratio synced with RemoteCanvas_Paint)
         private bool isImmersiveZenMode = false;
         private Panel pnlRdpPinBar = null;
         private Label lblRdpPinStatus = null;
@@ -1057,6 +1057,7 @@ namespace JDroidXDesk.Native
         // JDROID-X IN-SESSION FEATURES & 14-ACTION SUITE (OFFICIAL JDROID-X TOP BAR)
         // ======================================================================
         public string SmartFitMode { get { return smartFitMode; } set { smartFitMode = value; } }
+        public long BytesTransferred { get { return bytesTransferred; } }
         private bool isPrivacyModeActive = false;
         public bool IsPrivacyModeActive { get { return isPrivacyModeActive; } }
         private bool isWhiteboardActive = false;
@@ -1969,32 +1970,7 @@ namespace JDroidXDesk.Native
 
         private string GetLocalLanIp()
         {
-            try
-            {
-                foreach (NetworkInterface ni in NetworkInterface.GetAllNetworkInterfaces())
-                {
-                    if (ni.OperationalStatus == OperationalStatus.Up && 
-                        ni.NetworkInterfaceType != NetworkInterfaceType.Loopback && 
-                        ni.NetworkInterfaceType != NetworkInterfaceType.Tunnel)
-                    {
-                        foreach (UnicastIPAddressInformation ip in ni.GetIPProperties().UnicastAddresses)
-                        {
-                            if (ip.Address.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(ip.Address))
-                            {
-                                return ip.Address.ToString();
-                            }
-                        }
-                    }
-                }
-                using (Socket socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, 0))
-                {
-                    socket.Connect("8.8.8.8", 65530);
-                    IPEndPoint endPoint = socket.LocalEndPoint as IPEndPoint;
-                    if (endPoint != null) return endPoint.Address.ToString();
-                }
-            }
-            catch { }
-            return "127.0.0.1";
+            return LanDiscoveryEngine.GetPrimaryLocalIp();
         }
 
         // ======================================================================

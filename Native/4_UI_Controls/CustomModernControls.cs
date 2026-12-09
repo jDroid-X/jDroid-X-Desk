@@ -686,6 +686,7 @@ namespace JDroidXDesk.Native
             this.FormBorderStyle = FormBorderStyle.None;
             this.ShowInTaskbar = false;
             this.StartPosition = FormStartPosition.Manual;
+            this.Size = new Size(340, 74);
             this.BackColor = ThemePalette.ColorBgCard;
 
             Rectangle workArea = Screen.PrimaryScreen.WorkingArea;
@@ -713,7 +714,8 @@ namespace JDroidXDesk.Native
 
                 using (SolidBrush mb = new SolidBrush(ThemePalette.ColorTextSecondary))
                 {
-                    g.DrawString(toastMessage, new Font("Segoe UI", 8.2f), mb, 14, 34);
+                    RectangleF msgRect = new RectangleF(14, 32, this.Width - 24, this.Height - 38);
+                    g.DrawString(toastMessage, new Font("Segoe UI", 8.2f), mb, msgRect);
                 }
             };
 

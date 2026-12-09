@@ -29,6 +29,7 @@ namespace JDroidXDesk.Native
         private volatile int lastStreamedFrameWidth = 1280;
         private volatile int lastStreamedFrameHeight = 720;
         private int lastCloudInputPollTick = 0;
+        private int lastFpsCalcTick = 0;
         private volatile bool isCloudInputPolling = false;
 
         public void StartSignalingHeartbeatLoop()
@@ -180,8 +181,9 @@ namespace JDroidXDesk.Native
                         Rectangle screenRect = targetScreen.Bounds;
                         int sw = screenRect.Width;
                         int sh = screenRect.Height;
-                        // Bandwidth-Adaptive Downscale Clamp (<= 10-15 Mbps target): 1280p default, 1920p only on >= 50 Mbps
-                        int maxW = (db != null && db.ServerConfig != null && db.ServerConfig.processingLimits != null && db.ServerConfig.processingLimits.bandwidthLimitMbps >= 50) ? 1920 : 1280;
+                        // Bandwidth-Adaptive Downscale Clamp: 1280p over cloud/WAN for 3.5x lower latency, 1920p only on direct LAN >= 50 Mbps
+                        bool isCloudPath = !string.IsNullOrEmpty(cachedWinningRelayUrl) && cachedWinningRelayUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+                        int maxW = (!isCloudPath && db != null && db.ServerConfig != null && db.ServerConfig.processingLimits != null && db.ServerConfig.processingLimits.bandwidthLimitMbps >= 50) ? 1920 : 1280;
                         int tw = Math.Min(maxW, sw);
                         int th = (int)(sh * ((float)tw / sw));
                         lastStreamedFrameWidth = tw;
@@ -250,7 +252,7 @@ namespace JDroidXDesk.Native
                                 using (MemoryStream ms = new MemoryStream())
                                 {
                                     long jpgQuality = 45L;
-                                    if (db != null && db.ServerConfig != null && db.ServerConfig.processingLimits != null)
+                                    if (!isCloudPath && db != null && db.ServerConfig != null && db.ServerConfig.processingLimits != null)
                                     {
                                         int bw = db.ServerConfig.processingLimits.bandwidthLimitMbps;
                                         if (bw >= 50) jpgQuality = 65L;
@@ -422,7 +424,7 @@ namespace JDroidXDesk.Native
                     if (db != null && currentHostDesktop != null)
                     {
                         int nowPollTick = Environment.TickCount;
-                        int pollIntervalMs = isServingViewer ? 150 : 600;
+                        int pollIntervalMs = isServingViewer ? 35 : 500;
                         if (unchecked(nowPollTick - lastCloudInputPollTick) >= pollIntervalMs && !isCloudInputPolling)
                         {
                             lastCloudInputPollTick = nowPollTick;
@@ -1583,6 +1585,18 @@ namespace JDroidXDesk.Native
                     framesReceivedCount++;
                     bytesTransferred += imgBytes.Length;
                     lastMeasuredRttMs = Math.Max(1, rttMs);
+                    int nowFpsTick = Environment.TickCount;
+                    if (lastFpsCalcTick == 0) { lastFpsCalcTick = nowFpsTick; lastFramesCount = framesReceivedCount; }
+                    else
+                    {
+                        int elapsedMs = unchecked(nowFpsTick - lastFpsCalcTick);
+                        if (elapsedMs >= 1000)
+                        {
+                            currentMeasuredFps = (float)(framesReceivedCount - lastFramesCount) * 1000f / elapsedMs;
+                            lastFramesCount = framesReceivedCount;
+                            lastFpsCalcTick = nowFpsTick;
+                        }
+                    }
                 }
 
                 if (miniDeskForm != null && !miniDeskForm.IsDisposed)

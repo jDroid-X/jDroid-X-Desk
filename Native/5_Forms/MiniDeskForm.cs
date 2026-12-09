@@ -894,11 +894,21 @@ namespace JDroidXDesk.Native
                 int imgW = frame.Width;
                 int imgH = frame.Height;
 
-                float ratio = Math.Min((float)cw / imgW, (float)ch / imgH);
-                int targetW = (int)(imgW * ratio);
-                int targetH = (int)(imgH * ratio);
-                int targetX = (cw - targetW) / 2;
-                int targetY = (ch - targetH) / 2;
+                string fitMode = (mainForm != null && !string.IsNullOrEmpty(mainForm.SmartFitMode)) ? mainForm.SmartFitMode : "SmartFit";
+                int targetX = 0, targetY = 0, targetW = cw, targetH = ch;
+                if (fitMode == "SmartFit")
+                {
+                    float ratio = Math.Min((float)cw / imgW, (float)ch / imgH);
+                    targetW = (int)(imgW * ratio);
+                    targetH = (int)(imgH * ratio);
+                    targetX = (cw - targetW) / 2;
+                    targetY = (ch - targetH) / 2;
+                }
+                else if (fitMode == "Original 1:1")
+                {
+                    targetW = imgW;
+                    targetH = imgH;
+                }
 
                 e.Graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
                 e.Graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
@@ -1174,10 +1184,12 @@ namespace JDroidXDesk.Native
                     }
 
                     string tid = mainForm.ActiveReceiverTargetId ?? "Remote Desk";
+                    string hostId = (mainForm.CurrentHostDesktop != null && !string.IsNullOrEmpty(mainForm.CurrentHostDesktop.RemoteId)) ? mainForm.CurrentHostDesktop.RemoteId : "This Desk";
                     if (lblToolbarStatusDot != null) lblToolbarStatusDot.Text = "🟢";
-                    if (lblToolbarDeskId != null) lblToolbarDeskId.Text = tid;
-                    if (lblTabTitle != null) lblTabTitle.Text = tid;
-                    if (lblFooterStatus != null) lblFooterStatus.Text = string.Format("🔴 Connected to {0} | ⚡ {1:F0} FPS | {2} ms RTT | GPU Accelerated", tid, mainForm.CurrentMeasuredFps, mainForm.LastMeasuredRttMs);
+                    if (lblToolbarDeskId != null) lblToolbarDeskId.Text = hostId + " → " + tid;
+                    if (lblTabTitle != null) lblTabTitle.Text = "Remote: " + tid;
+                    double mbXfer = mainForm.BytesTransferred / 1048576.0;
+                    if (lblFooterStatus != null) lblFooterStatus.Text = string.Format("🟢 Connected {0} | ⚡ {1:F1} FPS | {2} ms RTT | {3:F1} MB | GPU", tid, mainForm.CurrentMeasuredFps, mainForm.LastMeasuredRttMs, mbXfer);
 
                     // Dynamic State Updates for the 14 jDroid-X action buttons
                     if (btnDisplay != null)
