@@ -27,6 +27,7 @@ const { registerSystemHealthRoutes } = require('../routes/system-health-routes')
 // Autonomous In-Memory High-Speed Cloud Relay Hub (Desk 1 <--> Desk 2 AnyDesk Parity)
 const relayFrames = new Map();     // targetId -> { b64, rawBytes, timestamp }
 const relayInputs = new Map();     // targetId -> Array of queued input events
+const lastSessionStartSignal = new Map(); // targetId -> timestamp of last session_start wake
 const relayDevices = new Map();    // targetId -> { id, name, ip, lastSeen, os }
 const relayClipboard = new Map();  // targetId -> { text, format, hash, timestamp, source }
 const relayMonitors = new Map();   // targetId -> activeMonitorIndex
@@ -1190,6 +1191,17 @@ class ServerController {
                 res.setHeader('ETag', cached.timestamp.toString());
                 res.setHeader('X-Frame-Timestamp', cached.timestamp.toString());
                 return res.status(200).end(cached.rawBytes);
+            }
+
+            // Wake remote host via session_start signal if no fresh frame is cached (3s throttle)
+            const cleanTid = normalizeId(targetId) || targetId;
+            const nowTs = Date.now();
+            if (!lastSessionStartSignal.has(cleanTid) || (nowTs - lastSessionStartSignal.get(cleanTid) > 3000)) {
+                lastSessionStartSignal.set(cleanTid, nowTs);
+                queueRelayInput(targetId, {
+                    type: 'session_start',
+                    sourceId: req.headers['x-source-id'] || req.query.sourceId || 'Remote Desk'
+                });
             }
 
             // Fallback proxy to native port if not in cloud relay memory

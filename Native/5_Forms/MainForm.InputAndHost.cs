@@ -28,6 +28,8 @@ namespace JDroidXDesk.Native
         private System.Windows.Forms.Timer signalingHeartbeatTimer;
         private volatile int lastStreamedFrameWidth = 1280;
         private volatile int lastStreamedFrameHeight = 720;
+        private int lastCloudInputPollTick = 0;
+        private volatile bool isCloudInputPolling = false;
 
         public void StartSignalingHeartbeatLoop()
         {
@@ -416,43 +418,50 @@ namespace JDroidXDesk.Native
                         }
                     }
 
-                    // 2. Poll remote admin input events ONLY when EmbeddedRelayServer is not active (avoid blocking 60 FPS loop)
-                    if (db != null && currentHostDesktop != null && !EmbeddedRelayServer.Instance.IsRunning)
+                    // 2. Poll remote cloud relay (https://desk.jdroid-x.com) non-blockingly so host receives session_start & inputs even when EmbeddedRelayServer is active
+                    if (db != null && currentHostDesktop != null)
                     {
-                        List<string> candidateUrls = GetRelayCandidateUrls();
-                        foreach (string rUrl in candidateUrls)
+                        int nowPollTick = Environment.TickCount;
+                        int pollIntervalMs = isServingViewer ? 150 : 600;
+                        if (unchecked(nowPollTick - lastCloudInputPollTick) >= pollIntervalMs && !isCloudInputPolling)
                         {
-                            try
-                            {
-                                HttpWebRequest req = (HttpWebRequest)WebRequest.Create(rUrl + "/api/relay/pull_input/" + currentHostDesktop.RemoteId);
-                                req.Method = "GET";
-                                req.Timeout = isServingViewer ? 400 : 1200;
-                                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
-                                using (StreamReader reader = new StreamReader(resp.GetResponseStream()))
+                            lastCloudInputPollTick = nowPollTick;
+                            isCloudInputPolling = true;
+                            string myIdForPoll = currentHostDesktop.RemoteId;
+                            ThreadPool.QueueUserWorkItem(delegate {
+                                try
                                 {
-                                    string jsonStr = reader.ReadToEnd();
-                                    JavaScriptSerializer ser = new JavaScriptSerializer();
-                                    Dictionary<string, object> dict = ser.Deserialize<Dictionary<string, object>>(jsonStr);
-                                    if (dict != null && dict.ContainsKey("success") && Convert.ToBoolean(dict["success"]))
+                                    HttpWebRequest req = (HttpWebRequest)WebRequest.Create("https://desk.jdroid-x.com/api/relay/pull_input/" + myIdForPoll);
+                                    req.Method = "GET";
+                                    req.Timeout = 1000;
+                                    req.Proxy = null;
+                                    using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                                    using (StreamReader reader = new StreamReader(resp.GetResponseStream()))
                                     {
-                                        object rawList = dict.ContainsKey("inputs") ? dict["inputs"] : (dict.ContainsKey("events") ? dict["events"] : null);
-                                        System.Collections.IEnumerable list = rawList as System.Collections.IEnumerable;
-                                        if (list != null)
+                                        string jsonStr = reader.ReadToEnd();
+                                        JavaScriptSerializer ser = new JavaScriptSerializer();
+                                        Dictionary<string, object> dict = ser.Deserialize<Dictionary<string, object>>(jsonStr);
+                                        if (dict != null && dict.ContainsKey("success") && Convert.ToBoolean(dict["success"]))
                                         {
-                                            foreach (object item in list)
+                                            object rawList = dict.ContainsKey("inputs") ? dict["inputs"] : (dict.ContainsKey("events") ? dict["events"] : null);
+                                            System.Collections.IEnumerable list = rawList as System.Collections.IEnumerable;
+                                            if (list != null)
                                             {
-                                                Dictionary<string, object> evDict = item as Dictionary<string, object>;
-                                                if (evDict != null)
+                                                foreach (object item in list)
                                                 {
-                                                    ExecuteRemoteInputEvent(evDict);
+                                                    Dictionary<string, object> evDict = item as Dictionary<string, object>;
+                                                    if (evDict != null)
+                                                    {
+                                                        ExecuteRemoteInputEvent(evDict);
+                                                    }
                                                 }
                                             }
                                         }
                                     }
-                                    break;
                                 }
-                            }
-                            catch { }
+                                catch { }
+                                finally { isCloudInputPolling = false; }
+                            });
                         }
                     }
                 }
