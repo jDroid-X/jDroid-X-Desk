@@ -41,7 +41,7 @@
                             <span class="brand-name-text portal-brand-name-text">jDroid-X</span>
                         </div>
                         <div class="brand-header-right">
-                            <span class="brand-sub-badge portal-sub-badge">v2.5 PRO</span>
+                            <span class="brand-sub-badge portal-sub-badge" id="portal-version-badge">v2.5.1.7</span>
                         </div>
                     </div>
                     <h1 class="portal-hero-title">Welcome <span class="thumbsup-anim">👍</span></h1>
@@ -433,8 +433,30 @@
         <div class="remote-tab-bar">
             <div class="tab-brand-lead">
                 <span class="tab-brand-accent">⚡</span>
-                <span class="tab-brand-text">jDroid-X</span>
+                <span class="tab-brand-text">jDroid-X <span id="html-header-version" style="font-size:0.75rem;opacity:0.75;margin-left:4px;">v2.5.1.7</span></span>
             </div>
+            <script>
+            (function(){
+                const applyVer = (v) => {
+                    if (!v) return;
+                    const tag = v.startsWith('v') ? v : ('v' + v);
+                    const p = document.getElementById('portal-version-badge');
+                    const h = document.getElementById('html-header-version');
+                    if (p) p.textContent = tag;
+                    if (h) h.textContent = tag;
+                    if (document.title && !document.title.includes(tag)) {
+                        document.title = 'jDroid-X-Desk ' + tag + ' | Unified Remote Desktop Control Console';
+                    }
+                };
+                fetch('/api/version').then(r => r.json()).then(d => {
+                    if (d && d.version) applyVer(d.version);
+                }).catch(() => {
+                    fetch('http://127.0.0.1:8088/api/version').then(r => r.json()).then(d => {
+                        if (d && d.version) applyVer(d.version);
+                    }).catch(() => {});
+                });
+            })();
+            </script>
             
             <div class="tab-scroller-area" id="remote-tabs-container">
                 <!-- Active Connection Tab -->

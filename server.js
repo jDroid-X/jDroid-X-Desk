@@ -224,7 +224,14 @@ app.get('/api/version', (req, res) => {
     const db = (dbContext && dbContext.readDB) ? dbContext.readDB() : {};
     const generalSettings = (db.settings && db.settings.general) ? db.settings.general : {};
     const connectionSettings = (db.settings && db.settings.connection) ? db.settings.connection : {};
-    const targetVersion = generalSettings.targetReleaseVersion || '2.5.0';
+    let manifestVer = null;
+    try {
+        const vjPath = path.join(__dirname, 'version.json');
+        if (fs.existsSync(vjPath)) {
+            manifestVer = JSON.parse(fs.readFileSync(vjPath, 'utf8')).version;
+        }
+    } catch (_) {}
+    const targetVersion = manifestVer || generalSettings.targetReleaseVersion || '2.5.1.7';
     const githubUrl = generalSettings.githubDownloadUrl || 'https://github.com/jDroid-X/jDroid-X-Desk/raw/main/jDroid-X-Desk.exe';
     const companionPort = connectionSettings.relayPort || generalSettings.nativeCompanionPort || 8088;
 

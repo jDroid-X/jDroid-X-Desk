@@ -105,13 +105,16 @@ if (-not $cfProc) {
     Log-Message "Cloudflare Tunnel already active (PID: $($cfProc.Id))"
 }
 
-# 4. Ensure System Tray Icon is running
-$trayRunning = Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'tray_icon\.ps1' }
-if (-not $trayRunning) {
-    Log-Message "Starting System Tray notification supervisor"
-    $trayScript = "$ws\scripts\tray_icon.ps1"
-    if (Test-Path $trayScript) {
-        Start-Process powershell.exe -ArgumentList @("-STA", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", $trayScript, "-WorkspaceDir", $ws) -WindowStyle Hidden
+# 4. System Tray Icon is unified inside jDroid-X-Desk.exe (only fallback to tray_icon.ps1 if native exe is absent)
+$nativeTrayRunning = Get-Process -Name "jDroid-X-Desk" -ErrorAction SilentlyContinue
+if (-not $nativeTrayRunning) {
+    $trayRunning = Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'tray_icon\.ps1' }
+    if (-not $trayRunning) {
+        Log-Message "Starting fallback System Tray notification supervisor"
+        $trayScript = "$ws\scripts\tray_icon.ps1"
+        if (Test-Path $trayScript) {
+            Start-Process powershell.exe -ArgumentList @("-STA", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", $trayScript, "-WorkspaceDir", $ws) -WindowStyle Hidden
+        }
     }
 }
 

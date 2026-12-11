@@ -103,7 +103,8 @@ namespace JDroidXDesk.Native
             };
 
             // Master Screen Configuration: Generous, modern workspace, Default Light Theme
-            this.Text = "jDroid-X-Desk Mini | Remote Desktop Console";
+            string appVer = AutoUpdateManager.GetCurrentVersionString();
+            this.Text = "jDroid-X-Desk Mini v" + appVer + " | Remote Desktop Console";
             this.Size = new Size(1024, 720);
             this.MinimumSize = new Size(800, 560);
             this.StartPosition = FormStartPosition.CenterScreen;
@@ -242,8 +243,8 @@ namespace JDroidXDesk.Native
 
             lblJDroidTitle = new Label
             {
-                Text = "jDroid-X",
-                Font = new Font("Segoe UI", 10.5f, FontStyle.Bold),
+                Text = "jDroid-X v" + AutoUpdateManager.GetCurrentVersionString(),
+                Font = new Font("Segoe UI", 10f, FontStyle.Bold),
                 ForeColor = Color.White,
                 Location = new Point(28, 8),
                 AutoSize = true,
@@ -254,7 +255,7 @@ namespace JDroidXDesk.Native
             tabChip = new Panel
             {
                 Size = new Size(185, 28),
-                Location = new Point(105, 5),
+                Location = new Point(158, 5),
                 BackColor = Color.FromArgb(19, 27, 48)
             };
             tabChip.Paint += (s, e) => {

@@ -26,6 +26,18 @@ namespace JDroidXDesk.Native
         private const string DEFAULT_SSOT_URL = "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main";
         private const string DEFAULT_EXE_URL = "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main/jDroid-X-Desk.exe";
 
+        public static string GetCurrentVersionString()
+        {
+            try
+            {
+                return Assembly.GetExecutingAssembly().GetName().Version.ToString();
+            }
+            catch
+            {
+                return "2.5.1.7";
+            }
+        }
+
         public static UpdateCheckResult CheckForUpdate(string backendUrl = null)
         {
             UpdateCheckResult res = new UpdateCheckResult();

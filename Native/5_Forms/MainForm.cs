@@ -1527,7 +1527,7 @@ namespace JDroidXDesk.Native
 
             currentLocalDirectory = AppDomain.CurrentDomain.BaseDirectory;
 
-            this.Text = "jDroid-X-Desk | Remote Desktop Workspace";
+            this.Text = "jDroid-X-Desk v" + AutoUpdateManager.GetCurrentVersionString() + " | Remote Desktop Workspace";
             this.Size = new Size(1300, 850);
             this.MinimumSize = new Size(1000, 680);
             this.StartPosition = FormStartPosition.CenterScreen;
@@ -2153,7 +2153,7 @@ namespace JDroidXDesk.Native
             // Left: High-Contrast Brand Header
             FlowLayoutPanel leftBrand = new FlowLayoutPanel { Dock = DockStyle.Left, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, AutoSize = true, Padding = new Padding(0, 8, 0, 0) };
             Label lblLogo = new Label { Text = "jDroid-X", Font = new Font("Segoe UI", 11.5f, FontStyle.Bold), ForeColor = Color.FromArgb(56, 189, 248), AutoSize = true, Margin = new Padding(0, 2, 4, 0) };
-            Label lblSub = new Label { Text = "| Remote Desktop Workspace", Font = new Font("Segoe UI", 9f), ForeColor = Color.FromArgb(148, 163, 184), AutoSize = true, Margin = new Padding(0, 4, 12, 0) };
+            Label lblSub = new Label { Text = "v" + AutoUpdateManager.GetCurrentVersionString() + " | Remote Desktop Workspace", Font = new Font("Segoe UI", 9f), ForeColor = Color.FromArgb(148, 163, 184), AutoSize = true, Margin = new Padding(0, 4, 12, 0) };
 
             leftBrand.Controls.Add(lblLogo);
             leftBrand.Controls.Add(lblSub);

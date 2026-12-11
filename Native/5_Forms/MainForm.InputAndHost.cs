@@ -623,7 +623,7 @@ namespace JDroidXDesk.Native
                         // Wire TileCodecService: skip redundant JPEG encode + network flood when screen is static
                         int nowTick = Environment.TickCount;
                         int elapsedSincePush = unchecked(nowTick - lastPushedFrameTick);
-                        bool forceKey = (++hostFramePushCounter % 60 == 0) || elapsedSincePush >= 2000 || lastPushedFrameTick == 0;
+                        bool forceKey = (++hostFramePushCounter % 30 == 0) || elapsedSincePush >= 1000 || lastPushedFrameTick == 0;
                         TileFrameDiffResult diff = TileCodecService.Instance.EncodeDifferentialFrame(scaledBmp, forceKey);
                         if (diff != null && diff.DirtyCount == 0 && !forceKey)
                         {
@@ -738,6 +738,9 @@ namespace JDroidXDesk.Native
                 if (type == "session_start")
                 {
                     isHostServingRemoteClient = true;
+                    lastPushedFrameTick = 0;
+                    try { TileCodecService.Instance.ResetDeltaCache(); } catch { }
+                    try { if (hostWakeEvent != null) hostWakeEvent.Set(); } catch { }
                     StartScreenStreamer();
                     string src = ev.ContainsKey("sourceId") ? (ev["sourceId"] as string) : "Remote Desk";
                     if (ev.ContainsKey("viewerLanUrl") && ev["viewerLanUrl"] != null)
@@ -1731,6 +1734,11 @@ namespace JDroidXDesk.Native
             }
             catch { }
             activeReceiverTargetId = targetRemoteId;
+            bytesTransferred = 0;
+            framesReceivedCount = 0;
+            lastFramesCount = 0;
+            currentMeasuredFps = 0;
+            lastMeasuredRttMs = 0;
             isLanUdpVerified = false;
             verifiedUdpHostIp = null;
             EnsureUdpInputListener();
@@ -2202,7 +2210,94 @@ namespace JDroidXDesk.Native
                     if (miniDeskForm != null) miniDeskForm.RestoreFromTray();
                 }
             });
-            trayMenu.MenuItems.Add("🔄 Check for Updates...", (s, e) => { CheckForUpdates(false); });
+            trayMenu.MenuItems.Add("🔄 Check for Updates... (v" + AutoUpdateManager.GetCurrentVersionString() + ")", (s, e) => { CheckForUpdates(false); });
+
+            // Unified Server Activity Submenu (replaces separate tray_icon.ps1 icon)
+            MenuItem serverActivityMenu = new MenuItem("🛠️ Server Activity");
+            serverActivityMenu.MenuItems.Add("🌐 Open Web Portal (Port 7700)", (s, e) => {
+                try { Process.Start("http://localhost:7700/jdroid-x-desk/index.html"); } catch { }
+            });
+            serverActivityMenu.MenuItems.Add("🔗 Copy Public URL (desk.jdroid-x.com)", (s, e) => {
+                try
+                {
+                    Clipboard.SetText("https://desk.jdroid-x.com");
+                    ShowToast("Public URL Copied", "https://desk.jdroid-x.com copied to clipboard.", "info");
+                }
+                catch { }
+            });
+            serverActivityMenu.MenuItems.Add("-");
+            serverActivityMenu.MenuItems.Add("🔄 Restart All Services", (s, e) => {
+                try
+                {
+                    string psPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "scripts", "run-services.ps1");
+                    if (!File.Exists(psPath))
+                        psPath = @"C:\Users\jiten\jAnitGravity\jDroid-X-Desk\scripts\run-services.ps1";
+                    if (File.Exists(psPath))
+                    {
+                        Process.Start(new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + psPath + "\" -Restart")
+                        {
+                            WindowStyle = ProcessWindowStyle.Hidden,
+                            CreateNoWindow = true
+                        });
+                        ShowToast("jDroid-X Services", "Services are restarting in the background...", "info");
+                    }
+                    else
+                    {
+                        ShowToast("Services Script", "run-services.ps1 not found on this machine.", "warning");
+                    }
+                }
+                catch { }
+            });
+
+            MenuItem autoStartItem = new MenuItem("🚀 Start with Windows (24/7 Host)");
+            try
+            {
+                using (RegistryKey rk = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", false))
+                {
+                    autoStartItem.Checked = (rk != null && rk.GetValue("jDroid-X Desk") != null);
+                }
+            }
+            catch { }
+            autoStartItem.Click += (s, e) => {
+                try
+                {
+                    using (RegistryKey rk = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true))
+                    {
+                        if (rk != null)
+                        {
+                            if (rk.GetValue("jDroid-X Desk") != null)
+                            {
+                                rk.DeleteValue("jDroid-X Desk", false);
+                                autoStartItem.Checked = false;
+                                ShowToast("Autostart Disabled", "jDroid-X Desk will not auto-launch on Windows boot.", "info");
+                            }
+                            else
+                            {
+                                rk.SetValue("jDroid-X Desk", "\"" + Application.ExecutablePath + "\" --tray");
+                                autoStartItem.Checked = true;
+                                ShowToast("Autostart Enabled", "jDroid-X Desk will start in tray on Windows boot.", "info");
+                            }
+                        }
+                    }
+                }
+                catch { }
+            };
+            serverActivityMenu.MenuItems.Add(autoStartItem);
+
+            serverActivityMenu.MenuItems.Add("🛑 Stop All Services", (s, e) => {
+                try
+                {
+                    Process.Start(new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command \"Get-NetTCPConnection -LocalPort 7700 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }; Stop-Process -Name cloudflared -Force -ErrorAction SilentlyContinue\"")
+                    {
+                        WindowStyle = ProcessWindowStyle.Hidden,
+                        CreateNoWindow = true
+                    });
+                    ShowToast("jDroid-X Services", "Port 7700 gateway & cloudflared stopped.", "info");
+                }
+                catch { }
+            });
+            trayMenu.MenuItems.Add(serverActivityMenu);
+
             trayMenu.MenuItems.Add("-");
             trayMenu.MenuItems.Add("Exit Application", (s, e) => {
                 CleanShutdown();
