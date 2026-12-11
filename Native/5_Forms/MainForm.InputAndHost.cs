@@ -33,6 +33,8 @@ namespace JDroidXDesk.Native
         private volatile bool isCloudInputPolling = false;
         private volatile bool isCloudFramePushing = false;
         private volatile string activeHostLanRelayUrl = null;
+        private int lastDispatchedKeyCode = 0;
+        private int lastDispatchedKeyTick = 0;
 
         public void StartSignalingHeartbeatLoop()
         {
@@ -1287,18 +1289,24 @@ namespace JDroidXDesk.Native
             if (isSessionActive || currentConnectionState == SessionConnectionState.Connected)
             {
                 Keys pureKey = keyData & Keys.KeyCode;
+                int kc = (int)pureKey;
+                int nowTk = Environment.TickCount;
+                if (kc == lastDispatchedKeyCode && unchecked(nowTk - lastDispatchedKeyTick) < 25)
+                {
+                    return true;
+                }
+                lastDispatchedKeyCode = kc;
+                lastDispatchedKeyTick = nowTk;
+
                 Dictionary<string, object> ev = new Dictionary<string, object>();
                 ev["action"] = "down";
-                ev["keyCode"] = (int)pureKey;
+                ev["keyCode"] = kc;
                 SendRemoteInput("key", ev);
 
-                ThreadPool.QueueUserWorkItem(delegate {
-                    Thread.Sleep(60);
-                    Dictionary<string, object> upEv = new Dictionary<string, object>();
-                    upEv["action"] = "up";
-                    upEv["keyCode"] = (int)pureKey;
-                    SendRemoteInput("key", upEv);
-                });
+                Dictionary<string, object> upEv = new Dictionary<string, object>();
+                upEv["action"] = "up";
+                upEv["keyCode"] = kc;
+                SendRemoteInput("key", upEv);
 
                 return true;
             }
@@ -2133,18 +2141,24 @@ namespace JDroidXDesk.Native
             if (currentConnectionState == SessionConnectionState.Connected && activeViewKey == "Console" && viewportCanvas != null && viewportCanvas.Visible && (txtTargetId == null || !txtTargetId.Focused))
             {
                 Keys pureKey = keyData & Keys.KeyCode;
+                int kc = (int)pureKey;
+                int nowTk = Environment.TickCount;
+                if (kc == lastDispatchedKeyCode && unchecked(nowTk - lastDispatchedKeyTick) < 25)
+                {
+                    return true;
+                }
+                lastDispatchedKeyCode = kc;
+                lastDispatchedKeyTick = nowTk;
+
                 Dictionary<string, object> ev = new Dictionary<string, object>();
                 ev["action"] = "down";
-                ev["keyCode"] = (int)pureKey;
+                ev["keyCode"] = kc;
                 SendRemoteInput("key", ev);
 
-                ThreadPool.QueueUserWorkItem(delegate {
-                    Thread.Sleep(60);
-                    Dictionary<string, object> upEv = new Dictionary<string, object>();
-                    upEv["action"] = "up";
-                    upEv["keyCode"] = (int)pureKey;
-                    SendRemoteInput("key", upEv);
-                });
+                Dictionary<string, object> upEv = new Dictionary<string, object>();
+                upEv["action"] = "up";
+                upEv["keyCode"] = kc;
+                SendRemoteInput("key", upEv);
 
                 return true;
             }
