@@ -1980,6 +1980,8 @@ namespace JDroidXDesk.Native
                                             using (Stream ns = respStream.GetResponseStream())
                                             {
                                                 byte[] headerBuf = new byte[8];
+                                                bool gotRealFrameOnThisStream = false;
+                                                DateTime streamStartUtc = DateTime.UtcNow;
                                                 while (isFrameReceiverActive && isSessionActive)
                                                 {
                                                     Stopwatch swStream = Stopwatch.StartNew();
@@ -2000,11 +2002,17 @@ namespace JDroidXDesk.Native
                                                     if (headerBuf[0] == 'P' && headerBuf[1] == 'I' && headerBuf[2] == 'N' && headerBuf[3] == 'G')
                                                     {
                                                         lastFrameReceivedUtc = DateTime.UtcNow;
+                                                        if (!gotRealFrameOnThisStream && (DateTime.UtcNow - streamStartUtc).TotalSeconds > 2.5)
+                                                        {
+                                                            RuntimeLogger.LogWarn("STREAM_BIN", rUrl + " sent PING only (no keyframe within 2.5s), trying next candidate");
+                                                            break;
+                                                        }
                                                         continue;
                                                     }
 
                                                     if (headerBuf[0] == 'J' && headerBuf[1] == 'D' && headerBuf[2] == 'X' && headerBuf[3] == 'D')
                                                     {
+                                                        gotRealFrameOnThisStream = true;
                                                         int fLen = (headerBuf[4] << 24) | (headerBuf[5] << 16) | (headerBuf[6] << 8) | headerBuf[7];
                                                         if (fLen <= 0 || fLen > 10 * 1024 * 1024) break;
 

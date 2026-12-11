@@ -3908,7 +3908,7 @@ namespace JDroidXDesk.Native
                             int gPort = (db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.localPort > 0) ? db.Settings.connection.localPort : 7700;
                             HttpWebRequest dReq = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + gPort + "/api/relay/devices");
                             dReq.Method = "GET";
-                            dReq.Timeout = 200;
+                            dReq.Timeout = 600;
                             dReq.Proxy = null;
                             using (HttpWebResponse dResp = (HttpWebResponse)dReq.GetResponse())
                             using (StreamReader sr = new StreamReader(dResp.GetResponseStream()))
@@ -4006,19 +4006,14 @@ namespace JDroidXDesk.Native
                 }
             }
 
-            // 5. Local Central Relay Gateway (port 7700) — eliminates 2000ms+ Cloudflare hairpin when server.js runs on this host
+            // 5. Local Central Relay Gateway (port 7700) — only prioritize first for self-registration/loopback;
+            // for remote desks, keep after LAN/Tunnel/Cloud so an empty local 7700 stream_bin never traps the viewer.
             int localGatewayPort = (db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.localPort > 0) ? db.Settings.connection.localPort : 7700;
             string localGatewayUrl = "http://127.0.0.1:" + localGatewayPort;
-            if (!candidateUrls.Contains(localGatewayUrl))
+            bool isSelfOrLoopbackTarget = string.IsNullOrEmpty(targetId) || targetId.Contains("127.0.0.1") || targetId.ToLower().Contains("localhost");
+            if (isSelfOrLoopbackTarget && !candidateUrls.Contains(localGatewayUrl))
             {
-                if (candidateUrls.Count > 0 && (candidateUrls[0].Contains("192.168.") || candidateUrls[0].Contains("10.") || candidateUrls[0].Contains("172.")))
-                {
-                    candidateUrls.Insert(1, localGatewayUrl);
-                }
-                else
-                {
-                    candidateUrls.Insert(0, localGatewayUrl);
-                }
+                candidateUrls.Insert(0, localGatewayUrl);
             }
 
             // 6. Online Cloud Middle Bridge & Cloudflare Ingress (Always-On Outbound Rendezvous)
