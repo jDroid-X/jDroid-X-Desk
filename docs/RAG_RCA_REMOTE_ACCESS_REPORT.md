@@ -33,3 +33,14 @@
 | **GREEN** | **Mouse Hover & Click Coordinate Sync** | **PASS** if cursor on `Desk1` aligns 1:1 with `Desk2` taskbar/buttons in HTML, Mini, and Desk. | Unified `SmartFit` + `frameW`/`frameH` payload (`v2.5.1.0`). |
 | **GREEN** | **Multi-Device Support (Mobile / Tablet / 4K / TV)** | **PASS** if touch, high-DPI, and browser viewports map accurately. | HTML `touchstart`/`touchmove`/`touchend` + `SetProcessDPIAware()` + `SmartFit` scaling (`v2.5.1.4`). |
 | **GREEN** | **Independent `server.js` (`7700`) Auto-Boot** | **PASS** if `jDroid-X-Desk.exe` auto-starts `server.js` (`7700`) independently when down on fresh boot. | `EnsureLocalNodeGatewayAsync()` in `MainForm.cs` (`v2.5.1.4`), completely independent of Antigravity. |
+
+
+---
+
+## v2.5.1.5 Convergence & Preventive Guardrails (Synced)
+
+- **Directed Subnet UDP Broadcast (`Native/3_Network/LanDiscoveryEngine.cs`):** Added `SendUdpBroadcast(byte[] data)` sending to `255.255.255.255` and all active non-APIPA (`!169.254.`) IPv4 subnet directed broadcasts, shared by `BroadcastQuery`, `SendConnectSignal`, and `BroadcastLoop`.
+- **Non-Self Remote Connect & FIFO Input (`Native/5_Forms/MainForm.InputAndHost.cs`):** `SendRemoteConnectSignal` and `ProcessInputSendQueue` skip `127.0.0.1:8088` / `localhost:8088` for remote targets and broadcast `session_start` + `viewerLanUrl` to all non-self relay candidates (`7700`, `https://desk.jdroid-x.com`, LAN).
+- **Headless Wake-Up Splash & Mode Dialog (`Native/5_Forms/MainForm.cs`):** Added `127.0.0.1:7700` to `GetRelayCandidateUrls` and updated `WakeUpOrShowActiveWindow()` to run `SplashScreenForm.ShowSplash()` + `StartupModeDialog.PromptStartupMode()` when waking from `--headless` with `startupMode == "ask"`.
+- **Relay Device Deduplication (`controllers/server-controller.js`):** Deduplicated `/api/relay/devices` by canonical ID and extracted real client IP (`cf-connecting-ip` / `x-forwarded-for` / `req.ip`).
+- **Desktop Shortcut & Binary Sync:** Synced `v2.5.1.5` (`838,648` bytes) to `%LocalAppData%\Programs\jDroid-X-Desk\`, removed legacy `run-services.ps1` desktop shortcut, and updated `HKCU\...\Run\jDroid-X Desk` to `--headless --no-splash`.
