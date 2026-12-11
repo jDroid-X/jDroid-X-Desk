@@ -260,6 +260,43 @@ namespace JDroidXDesk.Native
             return false;
         }
 
+        private void SendUdpBroadcast(byte[] data)
+        {
+            if (_udpBroadcastSender == null || data == null || data.Length == 0) return;
+            try
+            {
+                _udpBroadcastSender.Send(data, data.Length, new IPEndPoint(IPAddress.Broadcast, _discoveryPort));
+            }
+            catch { }
+
+            try
+            {
+                foreach (NetworkInterface ni in NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (ni.OperationalStatus != OperationalStatus.Up) continue;
+                    if (ni.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
+                    IPInterfaceProperties props = ni.GetIPProperties();
+                    if (props == null) continue;
+                    foreach (UnicastIPAddressInformation ua in props.UnicastAddresses)
+                    {
+                        if (ua.Address.AddressFamily != AddressFamily.InterNetwork) continue;
+                        byte[] ipBytes = ua.Address.GetAddressBytes();
+                        if (ipBytes[0] == 127 || (ipBytes[0] == 169 && ipBytes[1] == 254)) continue;
+                        if (ua.IPv4Mask == null) continue;
+                        byte[] maskBytes = ua.IPv4Mask.GetAddressBytes();
+                        byte[] bcastBytes = new byte[4];
+                        for (int i = 0; i < 4; i++) bcastBytes[i] = (byte)(ipBytes[i] | (maskBytes[i] ^ 255));
+                        try
+                        {
+                            _udpBroadcastSender.Send(data, data.Length, new IPEndPoint(new IPAddress(bcastBytes), _discoveryPort));
+                        }
+                        catch { }
+                    }
+                }
+            }
+            catch { }
+        }
+
         public void BroadcastQuery(string targetDeskId = "*")
         {
             try
@@ -268,8 +305,7 @@ namespace JDroidXDesk.Native
                 {
                     string msg = "JDX_QUERY|" + targetDeskId;
                     byte[] data = System.Text.Encoding.UTF8.GetBytes(msg);
-                    IPEndPoint ep = new IPEndPoint(IPAddress.Broadcast, _discoveryPort);
-                    _udpBroadcastSender.Send(data, data.Length, ep);
+                    SendUdpBroadcast(data);
                 }
             }
             catch { }
@@ -283,8 +319,7 @@ namespace JDroidXDesk.Native
                 {
                     string msg = "JDX_CONNECT|" + targetDeskId + "|" + viewerRelayUrl;
                     byte[] data = System.Text.Encoding.UTF8.GetBytes(msg);
-                    IPEndPoint ep = new IPEndPoint(IPAddress.Broadcast, _discoveryPort);
-                    _udpBroadcastSender.Send(data, data.Length, ep);
+                    SendUdpBroadcast(data);
                 }
             }
             catch { }
@@ -307,8 +342,7 @@ namespace JDroidXDesk.Native
                         string beaconMsg = string.Format("JDX_BEACON|{0}|{1}|{2}|{3}|{4}",
                             _localDeskId, localIp, _localHttpPort, Environment.MachineName, activeTun);
                         byte[] data = System.Text.Encoding.UTF8.GetBytes(beaconMsg);
-                        IPEndPoint ep = new IPEndPoint(IPAddress.Broadcast, _discoveryPort);
-                        _udpBroadcastSender.Send(data, data.Length, ep);
+                        SendUdpBroadcast(data);
                     }
                 }
                 catch { }

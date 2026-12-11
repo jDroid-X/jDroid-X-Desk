@@ -41,6 +41,43 @@ namespace JDroidXDesk.Native
                             File.AppendAllText(logFile, string.Format("[{0}] MainUiContext.Post executing!\r\n", DateTime.Now));
                             if (ActiveMiniForm == null || ActiveMiniForm.IsDisposed)
                             {
+                                if (MainInstance != null && !MainInstance.Visible)
+                                {
+                                    try { SplashScreenForm.ShowSplash(); } catch { }
+                                    string wakeMode = "mini";
+                                    try
+                                    {
+                                        DatabaseContext wakeDb = new DatabaseContext();
+                                        string savedMode = (wakeDb.Settings != null && wakeDb.Settings.general != null) ? wakeDb.Settings.general.startupMode : "ask";
+                                        if (savedMode == "ask")
+                                        {
+                                            bool remember;
+                                            wakeMode = StartupModeDialog.PromptStartupMode(null, out remember);
+                                            if (remember && wakeDb.Settings != null && wakeDb.Settings.general != null)
+                                            {
+                                                wakeDb.Settings.general.startupMode = wakeMode;
+                                                wakeDb.Save();
+                                            }
+                                        }
+                                        else if (!string.IsNullOrEmpty(savedMode))
+                                        {
+                                            wakeMode = savedMode;
+                                        }
+                                    }
+                                    catch { }
+
+                                    if (wakeMode == "desk")
+                                    {
+                                        MainInstance.ShowFullConsole();
+                                        File.AppendAllText(logFile, string.Format("[{0}] MainInstance console shown via wake mode!\r\n", DateTime.Now));
+                                        return;
+                                    }
+                                    if (wakeMode == "web" || wakeMode == "html")
+                                    {
+                                        Process.Start("http://localhost:7700/jdroid-x-desk/index.html");
+                                        return;
+                                    }
+                                }
                                 if (MainInstance != null)
                                 {
                                     ActiveMiniForm = new MiniDeskForm(MainInstance);
@@ -3958,9 +3995,12 @@ namespace JDroidXDesk.Native
             }
             else
             {
-                // Keep local relay as final fallback so reverse-pushed LAN frames (via JDX_CONNECT) are received
+                // Keep local Node gateway (7700) and local relay (8088) as fallbacks for 0ms host rendezvous & reverse-pushed LAN frames
                 int rPort = (db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.relayPort > 0) ? db.Settings.connection.relayPort : 8088;
+                int gPort = (db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.localPort > 0) ? db.Settings.connection.localPort : 7700;
+                string gUrl = "http://127.0.0.1:" + gPort;
                 string rUrl = "http://127.0.0.1:" + rPort;
+                if (!candidateUrls.Contains(gUrl)) candidateUrls.Add(gUrl);
                 if (!candidateUrls.Contains(rUrl)) candidateUrls.Add(rUrl);
             }
 

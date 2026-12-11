@@ -1169,8 +1169,10 @@ namespace JDroidXDesk.Native
                     }
                     byte[] bytes = System.Text.Encoding.UTF8.GetBytes(json);
                     string srcId = currentHostDesktop != null ? currentHostDesktop.RemoteId : "Remote Desk";
+                    bool targetIsLoopback = !string.IsNullOrEmpty(activeReceiverTargetId) && (activeReceiverTargetId.Contains("127.0.0.1") || activeReceiverTargetId.ToLower().Contains("localhost"));
                     foreach (string rUrl in candidateUrls)
                     {
+                        if (!targetIsLoopback && (rUrl.StartsWith("http://127.0.0.1:8088") || rUrl.StartsWith("http://localhost:8088"))) continue;
                         try
                         {
                             HttpWebRequest req = (HttpWebRequest)WebRequest.Create(rUrl + "/api/relay/push_input");
@@ -1574,20 +1576,23 @@ namespace JDroidXDesk.Native
                     string json = ser.Serialize(payload);
                     byte[] bytes = System.Text.Encoding.UTF8.GetBytes(json);
 
+                    bool targetIsLoopback = !string.IsNullOrEmpty(targetId) && (targetId.Contains("127.0.0.1") || targetId.ToLower().Contains("localhost"));
                     foreach (string rUrl in candidateUrls)
                     {
+                        if (!targetIsLoopback && (rUrl.StartsWith("http://127.0.0.1:8088") || rUrl.StartsWith("http://localhost:8088"))) continue;
                         try
                         {
                             HttpWebRequest req = (HttpWebRequest)WebRequest.Create(rUrl + "/api/relay/push_input");
                             req.Method = "POST";
                             req.ContentType = "application/json";
                             req.Timeout = 1000;
+                            req.Proxy = null;
                             req.ContentLength = bytes.Length;
                             using (Stream os = req.GetRequestStream())
                             {
                                 os.Write(bytes, 0, bytes.Length);
                             }
-                            using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse()) { break; }
+                            using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse()) { }
                         }
                         catch { }
                     }

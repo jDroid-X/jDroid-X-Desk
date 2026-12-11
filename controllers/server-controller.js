@@ -1078,9 +1078,10 @@ class ServerController {
                     b64: rawBytes.toString('base64'),
                     timestamp: Date.now()
                 });
-                relayDevices.set(targetId, { id: targetId, ip: req.ip, lastSeen: Date.now() });
+                const clientIp = (req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for'] || req.ip || '').replace('::ffff:', '').split(',')[0].trim();
+                relayDevices.set(targetId, { id: targetId, ip: clientIp, lastSeen: Date.now() });
                 const clean = normalizeId(targetId);
-                if (clean) relayDevices.set(clean, { id: targetId, ip: req.ip, lastSeen: Date.now() });
+                if (clean) relayDevices.set(clean, { id: targetId, ip: clientIp, lastSeen: Date.now() });
                 return res.status(200).json({ success: true, targetId, size: rawBytes.length, mode: 'BINARY_STREAM' });
             }
 
@@ -1103,9 +1104,10 @@ class ServerController {
                 rawBytes,
                 timestamp: Date.now()
             });
-            relayDevices.set(targetId, { id: targetId, ip: req.ip, lastSeen: Date.now() });
+            const clientIp = (req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for'] || req.ip || '').replace('::ffff:', '').split(',')[0].trim();
+            relayDevices.set(targetId, { id: targetId, ip: clientIp, lastSeen: Date.now() });
             const clean = normalizeId(targetId);
-            if (clean) relayDevices.set(clean, { id: targetId, ip: req.ip, lastSeen: Date.now() });
+            if (clean) relayDevices.set(clean, { id: targetId, ip: clientIp, lastSeen: Date.now() });
 
             // Forward to local native relay if active
             const db = readDB();
@@ -2166,8 +2168,12 @@ class ServerController {
         app.get(['/api/relay/devices', '/api/relay/discovered'], (req, res) => {
             const now = Date.now();
             const active = [];
+            const seen = new Set();
             for (const [id, dev] of relayDevices.entries()) {
                 if (now - dev.lastSeen < 60000) {
+                    const canonical = normalizeId(dev.id || id) || id;
+                    if (seen.has(canonical)) continue;
+                    seen.add(canonical);
                     active.push(dev);
                 }
             }
