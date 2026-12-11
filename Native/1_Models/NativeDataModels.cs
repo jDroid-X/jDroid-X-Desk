@@ -481,7 +481,7 @@ namespace JDroidXDesk.Native
         public string localRelayScriptPath { get; set; }
         public ConnectionSettings()
         {
-            localPort = 7070;
+            localPort = 7700;
             tunnelPort = 7700;
             relayPort = 8088;
             discoveryPort = 8089;

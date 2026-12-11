@@ -3934,7 +3934,10 @@ namespace JDroidXDesk.Native
                                 }
                             }
                         }
-                        catch { }
+                        catch (Exception ex)
+                        {
+                            RuntimeLogger.LogWarn("DISCOVERY", "Relay-assisted LAN lookup failed on port " + ((db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.localPort > 0) ? db.Settings.connection.localPort : 7700) + ": " + ex.Message);
+                        }
                     }
                 }
 

@@ -70,6 +70,10 @@ namespace JDroidXDesk.Native
 
                     if (Settings == null) Settings = new AppSettings();
                     if (Settings.connection == null) Settings.connection = new ConnectionSettings();
+                    if (Settings.connection.localPort <= 0 || Settings.connection.localPort == 7070)
+                    {
+                        Settings.connection.localPort = 7700;
+                    }
                     string curBase = AppDomain.CurrentDomain.BaseDirectory;
                     if (Settings.connection.localInstalledFolder != curBase)
                     {

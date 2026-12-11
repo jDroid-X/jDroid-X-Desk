@@ -106,10 +106,11 @@ namespace JDroidXDesk.Native
                     string p2pEp = P2PUdpEngine.Instance.PublicReflexiveEndPoint != null ? P2PUdpEngine.Instance.PublicReflexiveEndPoint.ToString() : "";
 
                     string tUrl = (db != null && db.Settings != null && db.Settings.connection != null && !string.IsNullOrEmpty(db.Settings.connection.customDomain)) ? db.Settings.connection.customDomain : "https://desk.jdroid-x.com";
-                    string hbJson = string.Format("{{\"deskId\":\"{0}\",\"name\":\"{1}\",\"os\":\"Windows\",\"version\":\"2.0.0\",\"tunnelUrl\":\"{2}\",\"p2pPort\":{3},\"publicEp\":\"{4}\"}}",
-                        currentHostDesktop.RemoteId, currentHostDesktop.Name, tUrl, p2pPort, p2pEp);
+                    string hbJson = string.Format("{{\"deskId\":\"{0}\",\"name\":\"{1}\",\"os\":\"Windows\",\"version\":\"{2}\",\"tunnelUrl\":\"{3}\",\"p2pPort\":{4},\"publicEp\":\"{5}\"}}",
+                        currentHostDesktop.RemoteId, currentHostDesktop.Name, RuntimeLogger.GetAppVersion(), tUrl, p2pPort, p2pEp);
                     byte[] hbBytes = System.Text.Encoding.UTF8.GetBytes(hbJson);
 
+                    bool cloudOk = false;
                     foreach (string rUrl in candidateUrls)
                     {
                         try {
@@ -141,9 +142,17 @@ namespace JDroidXDesk.Native
                             }
                             using (HttpWebResponse hbResp = (HttpWebResponse)hbReq.GetResponse())
                             {
-                                if ((int)hbResp.StatusCode == 200) break;
+                                if ((int)hbResp.StatusCode == 200)
+                                {
+                                    if (!rUrl.Contains("127.0.0.1") && !rUrl.Contains("localhost")) cloudOk = true;
+                                    if (cloudOk) break;
+                                }
                             }
-                        } catch { }
+                        }
+                        catch (Exception exReg)
+                        {
+                            RuntimeLogger.LogWarn("REG_SYNC", rUrl + " failed: " + exReg.Message);
+                        }
                     }
                 } catch { }
             });
@@ -541,7 +550,10 @@ namespace JDroidXDesk.Native
                                         }
                                     }
                                 }
-                                catch { }
+                                catch (Exception exPoll)
+                                {
+                                    RuntimeLogger.LogWarn("INPUT_POLL", "Input poll error: " + exPoll.Message);
+                                }
                                 finally { isCloudInputPolling = false; }
                             });
                         }
@@ -685,7 +697,10 @@ namespace JDroidXDesk.Native
                                         break;
                                     }
                                 }
-                                catch { }
+                                catch (Exception exStream)
+                                {
+                                    RuntimeLogger.LogWarn("STREAM_BIN", rUrl + " error: " + exStream.Message);
+                                }
 
                                 // 2. Fallback to json base64 push
                                 try
@@ -711,7 +726,10 @@ namespace JDroidXDesk.Native
                                         break;
                                     }
                                 }
-                                catch { }
+                                catch (Exception exStream)
+                                {
+                                    RuntimeLogger.LogWarn("STREAM_BIN", rUrl + " error: " + exStream.Message);
+                                }
                             }
                         }
                         catch { }
@@ -764,7 +782,10 @@ namespace JDroidXDesk.Native
                                         }
                                     }
                                 }
-                                catch { }
+                                catch (Exception exLan)
+                                {
+                                    RuntimeLogger.LogWarn("HOST_LAN_PROBE", vLanUrl + " probe error: " + exLan.Message);
+                                }
                             });
                         }
                     }
@@ -1734,6 +1755,7 @@ namespace JDroidXDesk.Native
             }
             catch { }
             activeReceiverTargetId = targetRemoteId;
+            RuntimeLogger.LogInfo("CONN_START", "Initiating session to " + targetRemoteId + " (v" + RuntimeLogger.GetAppVersion() + ")");
             bytesTransferred = 0;
             framesReceivedCount = 0;
             lastFramesCount = 0;
@@ -1824,6 +1846,16 @@ namespace JDroidXDesk.Native
                             currentMeasuredFps = (float)(framesReceivedCount - lastFramesCount) * 1000f / elapsedMs;
                             lastFramesCount = framesReceivedCount;
                             lastFpsCalcTick = nowFpsTick;
+                            if (framesReceivedCount % 30 == 0 || lastMeasuredRttMs >= 250)
+                            {
+                                RuntimeLogger.LogInfo("STREAM_STAT", string.Format("target={0} route={1} fps={2:F1} rtt={3}ms frameKb={4:F1} udpLan={5}",
+                                    activeReceiverTargetId,
+                                    string.IsNullOrEmpty(cachedWinningRelayUrl) ? "unknown" : cachedWinningRelayUrl,
+                                    currentMeasuredFps,
+                                    lastMeasuredRttMs,
+                                    imgBytes.Length / 1024.0,
+                                    isLanUdpVerified));
+                            }
                         }
                     }
                 }
@@ -1893,6 +1925,7 @@ namespace JDroidXDesk.Native
                         TimeSpan elapsed = DateTime.Now - workerStart;
                         if (elapsed.TotalSeconds > 45)
                         {
+                            RuntimeLogger.LogError("CONN_TIMEOUT", "45s timeout awaiting frames from " + activeReceiverTargetId + " (lastRoute=" + (cachedWinningRelayUrl ?? "none") + ")");
                             if (this.IsHandleCreated && !this.IsDisposed)
                             {
                                 this.BeginInvoke(new Action(() => {
@@ -1939,6 +1972,10 @@ namespace JDroidXDesk.Native
                                     {
                                         if (respStream.StatusCode == HttpStatusCode.OK && respStream.ContentType != null && respStream.ContentType.Contains("octet-stream"))
                                         {
+                                            if (cachedWinningRelayUrl != rUrl)
+                                            {
+                                                RuntimeLogger.LogInfo("CONN_ROUTE", "stream_bin connected via " + rUrl + " for " + activeReceiverTargetId);
+                                            }
                                             cachedWinningRelayUrl = rUrl;
                                             using (Stream ns = respStream.GetResponseStream())
                                             {
@@ -1992,6 +2029,7 @@ namespace JDroidXDesk.Native
                                 catch (WebException wex)
                                 {
                                     HttpWebResponse fResp = wex.Response as HttpWebResponse;
+                                    RuntimeLogger.LogWarn("STREAM_BIN", rUrl + " -> " + (fResp != null ? ((int)fResp.StatusCode).ToString() : wex.Status.ToString()) + ": " + wex.Message);
                                     if (fResp != null && fResp.StatusCode == HttpStatusCode.Forbidden)
                                     {
                                         if (currentConnectionState == SessionConnectionState.Connecting)
@@ -2010,7 +2048,10 @@ namespace JDroidXDesk.Native
                                         }
                                     }
                                 }
-                                catch { }
+                                catch (Exception exStream)
+                                {
+                                    RuntimeLogger.LogWarn("STREAM_BIN", rUrl + " error: " + exStream.Message);
+                                }
 
                                 if (successFrame) break;
 
@@ -2046,6 +2087,7 @@ namespace JDroidXDesk.Native
                                 catch (WebException wex)
                                 {
                                     HttpWebResponse fResp = wex.Response as HttpWebResponse;
+                                    RuntimeLogger.LogWarn("STREAM_BIN", rUrl + " -> " + (fResp != null ? ((int)fResp.StatusCode).ToString() : wex.Status.ToString()) + ": " + wex.Message);
                                     if (fResp != null && fResp.StatusCode == HttpStatusCode.Forbidden)
                                     {
                                         if (currentConnectionState == SessionConnectionState.Connecting)
@@ -2064,7 +2106,10 @@ namespace JDroidXDesk.Native
                                         }
                                     }
                                 }
-                                catch { }
+                                catch (Exception exStream)
+                                {
+                                    RuntimeLogger.LogWarn("STREAM_BIN", rUrl + " error: " + exStream.Message);
+                                }
 
                                 // 2. Fallback to JSON Base64 pull
                                 if (imgBytes == null)
