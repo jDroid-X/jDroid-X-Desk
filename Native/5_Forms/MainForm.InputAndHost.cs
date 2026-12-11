@@ -38,6 +38,11 @@ namespace JDroidXDesk.Native
         private readonly Queue<string> inputSendQueue = new Queue<string>();
         private readonly object inputSendLock = new object();
         private bool isInputSenderRunning = false;
+        private int lastPushedFrameTick = 0;
+        private int hostFramePushCounter = 0;
+        private volatile bool isUdpInputHandlerBound = false;
+        private volatile bool isLanUdpVerified = false;
+        private volatile string verifiedUdpHostIp = null;
 
         public void StartSignalingHeartbeatLoop()
         {
@@ -400,10 +405,56 @@ namespace JDroidXDesk.Native
 
         public void StartHostDaemon()
         {
+            EnsureUdpInputListener();
             if (isHostDaemonRunning) return;
             isHostDaemonRunning = true;
             hostDaemonThread = new Thread(new ThreadStart(HostDaemonWorker)) { IsBackground = true };
             hostDaemonThread.Start();
+        }
+
+        private void EnsureUdpInputListener()
+        {
+            if (isUdpInputHandlerBound) return;
+            isUdpInputHandlerBound = true;
+            try
+            {
+                P2PUdpEngine.Instance.OnPacketReceived += delegate(byte[] data, IPEndPoint remoteEp) {
+                    try
+                    {
+                        if (data == null || data.Length < 2) return;
+                        string raw = System.Text.Encoding.UTF8.GetString(data);
+                        if (raw == "JDROID_UDP_PING")
+                        {
+                            byte[] pong = System.Text.Encoding.UTF8.GetBytes("JDROID_UDP_PONG:" + (remoteEp != null ? remoteEp.Address.ToString() : ""));
+                            P2PUdpEngine.Instance.SetRemotePeer(remoteEp.Address.ToString(), remoteEp.Port);
+                            P2PUdpEngine.Instance.SendPacket(pong);
+                            return;
+                        }
+                        if (raw.StartsWith("JDROID_UDP_PONG:"))
+                        {
+                            if (remoteEp != null)
+                            {
+                                verifiedUdpHostIp = remoteEp.Address.ToString();
+                                isLanUdpVerified = true;
+                            }
+                            return;
+                        }
+                        if (raw.StartsWith("{"))
+                        {
+                            JavaScriptSerializer ser = new JavaScriptSerializer();
+                            Dictionary<string, object> dict = ser.Deserialize<Dictionary<string, object>>(raw);
+                            if (dict != null)
+                            {
+                                ExecuteRemoteInputEvent(dict);
+                                try { if (hostWakeEvent != null) hostWakeEvent.Set(); } catch { }
+                            }
+                        }
+                    }
+                    catch { }
+                };
+                P2PUdpEngine.Instance.Start(8090);
+            }
+            catch { }
         }
 
         public void StopHostDaemon()
@@ -536,33 +587,10 @@ namespace JDroidXDesk.Native
 
                 string b64 = null;
                 byte[] rawBytes = null;
-                using (Bitmap fullBmp = new Bitmap(sw, sh))
+                using (Bitmap fullBmp = DxgiCaptureService.Instance.CaptureScreen(screenRect))
                 {
                     using (Graphics g = Graphics.FromImage(fullBmp))
                     {
-                        try
-                        {
-                            AttachToActiveInputDesktop();
-                            g.CopyFromScreen(screenRect.Left, screenRect.Top, 0, 0, screenRect.Size);
-                        }
-                        catch
-                        {
-                            try
-                            {
-                                using (Brush bDark = new SolidBrush(Color.FromArgb(20, 24, 39)))
-                                using (Font fSecure = new Font("Segoe UI", 16f, FontStyle.Bold))
-                                using (Font fSub = new Font("Segoe UI", 10f))
-                                using (Brush bYellow = new SolidBrush(Color.FromArgb(250, 204, 21)))
-                                using (Brush bWhite = new SolidBrush(Color.White))
-                                {
-                                    g.FillRectangle(bDark, 0, 0, sw, sh);
-                                    g.DrawString("🛡️ Windows Secure Desktop Active (UAC / Consent Prompt)", fSecure, bYellow, 60, 80);
-                                    g.DrawString("The host machine is displaying a Windows Administrator security prompt.\nSession elevation requested to view and interact.", fSub, bWhite, 60, 120);
-                                }
-                            }
-                            catch { }
-                        }
-
                         // Real OS Hardware Cursor Blitting
                         try {
                             CURSORINFO pci;
@@ -584,13 +612,24 @@ namespace JDroidXDesk.Native
                         } catch { }
                     }
 
-                    using (Bitmap scaledBmp = new Bitmap(tw, th))
+                    using (Bitmap scaledBmp = new Bitmap(tw, th, PixelFormat.Format32bppArgb))
                     {
                         using (Graphics sg = Graphics.FromImage(scaledBmp))
                         {
                             sg.InterpolationMode = InterpolationMode.Low;
                             sg.DrawImage(fullBmp, 0, 0, tw, th);
                         }
+
+                        // Wire TileCodecService: skip redundant JPEG encode + network flood when screen is static
+                        int nowTick = Environment.TickCount;
+                        int elapsedSincePush = unchecked(nowTick - lastPushedFrameTick);
+                        bool forceKey = (++hostFramePushCounter % 60 == 0) || elapsedSincePush >= 2000 || lastPushedFrameTick == 0;
+                        TileFrameDiffResult diff = TileCodecService.Instance.EncodeDifferentialFrame(scaledBmp, forceKey);
+                        if (diff != null && diff.DirtyCount == 0 && !forceKey)
+                        {
+                            return;
+                        }
+                        lastPushedFrameTick = nowTick;
 
                         using (MemoryStream ms = new MemoryStream())
                         {
@@ -629,7 +668,9 @@ namespace JDroidXDesk.Native
                                     reqBin.Method = "POST";
                                     reqBin.ContentType = "image/jpeg";
                                     reqBin.Headers["X-Target-Id"] = targetId;
-                                    reqBin.Timeout = 1000;
+                                    reqBin.KeepAlive = true;
+                                    reqBin.ServicePoint.Expect100Continue = false;
+                                    reqBin.Timeout = rUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ? 1200 : 450;
                                     reqBin.Proxy = null;
                                     reqBin.ContentLength = localRawBytes.Length;
                                     using (Stream os = reqBin.GetRequestStream())
@@ -800,8 +841,23 @@ namespace JDroidXDesk.Native
                     int keyCode = ev.ContainsKey("keyCode") ? Convert.ToInt32(ev["keyCode"]) : (ev.ContainsKey("key") ? Convert.ToInt32(ev["key"]) : 0);
                     if (keyCode > 0 && keyCode < 256)
                     {
-                        bool isUp = string.Equals(action, "up", StringComparison.OrdinalIgnoreCase);
-                        InputInjectionService.Instance.InjectKey((ushort)keyCode, isUp);
+                        if (string.Equals(action, "tap", StringComparison.OrdinalIgnoreCase))
+                        {
+                            bool useCtrl = ev.ContainsKey("ctrl") && Convert.ToBoolean(ev["ctrl"]);
+                            bool useAlt = ev.ContainsKey("alt") && Convert.ToBoolean(ev["alt"]);
+                            bool useShift = ev.ContainsKey("shift") && Convert.ToBoolean(ev["shift"]);
+                            var combo = new List<ushort>(4);
+                            if (useCtrl && keyCode != 0x11) combo.Add(0x11);  // VK_CONTROL
+                            if (useAlt && keyCode != 0x12) combo.Add(0x12);   // VK_MENU
+                            if (useShift && keyCode != 0x10) combo.Add(0x10); // VK_SHIFT
+                            combo.Add((ushort)keyCode);
+                            InputInjectionService.Instance.InjectKeyCombo(combo.ToArray());
+                        }
+                        else
+                        {
+                            bool isUp = string.Equals(action, "up", StringComparison.OrdinalIgnoreCase);
+                            InputInjectionService.Instance.InjectKey((ushort)keyCode, isUp);
+                        }
                     }
                 }
                 else if (type == "text" && ev.ContainsKey("text"))
@@ -1202,6 +1258,21 @@ namespace JDroidXDesk.Native
                         if (!candidateUrls.Contains(u)) candidateUrls.Add(u);
                     }
                     byte[] bytes = System.Text.Encoding.UTF8.GetBytes(json);
+
+                    // Fast-Path: Send directly over verified LAN UDP (sub-1ms, zero HTTP overhead)
+                    if (isLanUdpVerified && !string.IsNullOrEmpty(verifiedUdpHostIp) && P2PUdpEngine.Instance.IsRunning)
+                    {
+                        try
+                        {
+                            P2PUdpEngine.Instance.SetRemotePeer(verifiedUdpHostIp, 8090);
+                            if (P2PUdpEngine.Instance.SendPacket(bytes))
+                            {
+                                continue;
+                            }
+                        }
+                        catch { }
+                    }
+
                     string srcId = currentHostDesktop != null ? currentHostDesktop.RemoteId : "Remote Desk";
                     bool targetIsLoopback = !string.IsNullOrEmpty(activeReceiverTargetId) && (activeReceiverTargetId.Contains("127.0.0.1") || activeReceiverTargetId.ToLower().Contains("localhost"));
                     foreach (string rUrl in candidateUrls)
@@ -1360,8 +1431,18 @@ namespace JDroidXDesk.Native
             {
                 Keys pureKey = keyData & Keys.KeyCode;
                 int kc = (int)pureKey;
+                if (kc <= 0 || kc >= 256) return false;
+
+                // Ignore bare modifier presses; modifier state is carried on the actual key event
+                if (pureKey == Keys.ShiftKey || pureKey == Keys.LShiftKey || pureKey == Keys.RShiftKey ||
+                    pureKey == Keys.ControlKey || pureKey == Keys.LControlKey || pureKey == Keys.RControlKey ||
+                    pureKey == Keys.Menu || pureKey == Keys.LMenu || pureKey == Keys.RMenu)
+                {
+                    return false;
+                }
+
                 int nowTk = Environment.TickCount;
-                if (kc == lastDispatchedKeyCode && unchecked(nowTk - lastDispatchedKeyTick) < 25)
+                if (kc == lastDispatchedKeyCode && unchecked(nowTk - lastDispatchedKeyTick) < 15)
                 {
                     return true;
                 }
@@ -1369,14 +1450,12 @@ namespace JDroidXDesk.Native
                 lastDispatchedKeyTick = nowTk;
 
                 Dictionary<string, object> ev = new Dictionary<string, object>();
-                ev["action"] = "down";
+                ev["action"] = "tap";
                 ev["keyCode"] = kc;
+                if ((keyData & Keys.Shift) == Keys.Shift) ev["shift"] = true;
+                if ((keyData & Keys.Control) == Keys.Control) ev["ctrl"] = true;
+                if ((keyData & Keys.Alt) == Keys.Alt) ev["alt"] = true;
                 SendRemoteInput("key", ev);
-
-                Dictionary<string, object> upEv = new Dictionary<string, object>();
-                upEv["action"] = "up";
-                upEv["keyCode"] = kc;
-                SendRemoteInput("key", upEv);
 
                 return true;
             }
@@ -1652,6 +1731,27 @@ namespace JDroidXDesk.Native
             }
             catch { }
             activeReceiverTargetId = targetRemoteId;
+            isLanUdpVerified = false;
+            verifiedUdpHostIp = null;
+            EnsureUdpInputListener();
+            ThreadPool.QueueUserWorkItem(delegate {
+                try
+                {
+                    List<string> urls = GetRelayCandidateUrls(targetRemoteId);
+                    foreach (string u in urls)
+                    {
+                        Uri parsed;
+                        if (Uri.TryCreate(u, UriKind.Absolute, out parsed) && parsed.Scheme == "http" &&
+                            (parsed.Host.StartsWith("192.168.") || parsed.Host.StartsWith("10.") || parsed.Host.StartsWith("172.")))
+                        {
+                            P2PUdpEngine.Instance.SetRemotePeer(parsed.Host, 8090);
+                            P2PUdpEngine.Instance.SendPacket(System.Text.Encoding.UTF8.GetBytes("JDROID_UDP_PING"));
+                            break;
+                        }
+                    }
+                }
+                catch { }
+            });
             SendRemoteConnectSignal(targetRemoteId);
             frameReceiverThread = new Thread(new ThreadStart(FrameReceiverWorker)) { IsBackground = true };
             frameReceiverThread.Start();
@@ -2213,27 +2313,8 @@ namespace JDroidXDesk.Native
         {
             if (currentConnectionState == SessionConnectionState.Connected && activeViewKey == "Console" && viewportCanvas != null && viewportCanvas.Visible && (txtTargetId == null || !txtTargetId.Focused))
             {
-                Keys pureKey = keyData & Keys.KeyCode;
-                int kc = (int)pureKey;
-                int nowTk = Environment.TickCount;
-                if (kc == lastDispatchedKeyCode && unchecked(nowTk - lastDispatchedKeyTick) < 25)
-                {
+                if (DispatchRemoteKey(keyData))
                     return true;
-                }
-                lastDispatchedKeyCode = kc;
-                lastDispatchedKeyTick = nowTk;
-
-                Dictionary<string, object> ev = new Dictionary<string, object>();
-                ev["action"] = "down";
-                ev["keyCode"] = kc;
-                SendRemoteInput("key", ev);
-
-                Dictionary<string, object> upEv = new Dictionary<string, object>();
-                upEv["action"] = "up";
-                upEv["keyCode"] = kc;
-                SendRemoteInput("key", upEv);
-
-                return true;
             }
             return base.ProcessCmdKey(ref msg, keyData);
         }

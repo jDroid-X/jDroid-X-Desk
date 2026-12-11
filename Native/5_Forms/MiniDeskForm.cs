@@ -787,7 +787,8 @@ namespace JDroidXDesk.Native
             remoteCanvas = new DoubleBufferedCanvas
             {
                 Dock = DockStyle.Fill,
-                BackColor = Color.FromArgb(10, 15, 26)
+                BackColor = Color.FromArgb(10, 15, 26),
+                TabStop = true
             };
             remoteCanvas.Paint += RemoteCanvas_Paint;
             remoteCanvas.MouseDown += RemoteCanvas_MouseDown;
@@ -795,13 +796,6 @@ namespace JDroidXDesk.Native
             remoteCanvas.MouseMove += RemoteCanvas_MouseMove;
             remoteCanvas.MouseDoubleClick += RemoteCanvas_MouseDoubleClick;
             remoteCanvas.MouseWheel += RemoteCanvas_MouseWheel;
-            remoteCanvas.KeyDown += (s, e) => {
-                if (mainForm != null && mainForm.IsSessionActive)
-                {
-                    mainForm.DispatchRemoteKey(e.KeyData);
-                    e.Handled = true;
-                }
-            };
 
             pnlConnectedViewport.Controls.Add(remoteCanvas);
 
@@ -970,14 +964,16 @@ namespace JDroidXDesk.Native
                 mainForm.DispatchRemoteMouseWheel(e.Delta, e.X, e.Y, remoteCanvas.Width, remoteCanvas.Height);
         }
 
-        protected override bool ProcessDialogKey(Keys keyData)
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
-            if (mainForm != null && mainForm.IsSessionActive && pnlConnectedViewport.Visible)
+            if (mainForm != null && mainForm.IsSessionActive && pnlConnectedViewport.Visible &&
+                (txtRemoteDeskCode == null || !txtRemoteDeskCode.Focused) &&
+                (txtRemotePass == null || !txtRemotePass.Focused))
             {
                 if (mainForm.DispatchRemoteKey(keyData))
                     return true;
             }
-            return base.ProcessDialogKey(keyData);
+            return base.ProcessCmdKey(ref msg, keyData);
         }
 
         // --- Connection Triggers & Actions ---
@@ -1258,13 +1254,14 @@ namespace JDroidXDesk.Native
         }
     }
 
-    // Helper Double-Buffered PictureBox to eliminate rendering flicker
+    // Helper Double-Buffered PictureBox to eliminate rendering flicker and support keyboard focus
     public class DoubleBufferedCanvas : PictureBox
     {
         public DoubleBufferedCanvas()
         {
             this.DoubleBuffered = true;
-            this.SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
+            this.TabStop = true;
+            this.SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.Selectable, true);
             this.UpdateStyles();
         }
     }

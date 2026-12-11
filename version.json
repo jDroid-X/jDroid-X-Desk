@@ -1,9 +1,9 @@
 ﻿{
     "version":  "2.5.1.7",
     "releaseDate":  "2026-12-11",
-    "exeSize":  991224,
-    "sha256":  "dcbe8e19a2a03a4d0050b58d3d7991082de9bb593e946ad329f83523bee30238",
+    "exeSize":  992760,
+    "sha256":  "3a0eba10eaf57105b4a5f3970a6583a4d36983fab26795f550c0076835f3ebe1",
     "minDeskSupported":  true,
     "exeUrl":  "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main/jDroid-X-Desk.exe",
-    "description":  "jDroid-X-Desk v2.5.1.7: Auto-Restored Desktop Shortcut (VBScript Path Fix + EnsureDesktopShortcut) & Direct Relay"
+    "description":  "jDroid-X-Desk v2.5.1.7: Mini Keyboard Modifiers/Focus + TileCodec Diff Skip + P2PUdpEngine LAN Fast-Path"
 }
