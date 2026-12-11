@@ -490,9 +490,10 @@ namespace JDroidXDesk.Native
                 if (mainForm != null) mainForm.ShowKeyboardMenu(btnKeyboard, new Point(0, btnKeyboard.Height));
             }, 30);
 
-            btnElevation = CreateToolbarIconBtn("🛡️", "Security (Request UAC Elevation)", () => {
+            btnElevation = CreateToolbarIconBtn("🛡️", "Security (Request UAC Elevation - Full Desk Tier 3)", () => {
                 if (mainForm != null) mainForm.ShowElevationMenu(btnElevation, new Point(0, btnElevation.Height));
             }, 30);
+            btnElevation.Visible = false; // Tier 2 Mini: Admin/UAC elevation reserved for Tier 3 Full Desk
 
             btnRecord = CreateToolbarIconBtn("📹 PRO", "Session Recording", () => {
                 if (mainForm != null) mainForm.ToggleSessionRecording();

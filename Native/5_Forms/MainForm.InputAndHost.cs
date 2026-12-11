@@ -31,6 +31,42 @@ namespace JDroidXDesk.Native
         private int lastCloudInputPollTick = 0;
         private int lastFpsCalcTick = 0;
         private volatile bool isCloudInputPolling = false;
+        private int inputPollConsecutiveErrors = 0;
+        private readonly Dictionary<string, DateTime> _failedRelayCooldown = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+        private readonly object _cooldownLock = new object();
+
+        private bool IsRelayInCooldown(string url)
+        {
+            if (string.IsNullOrEmpty(url)) return false;
+            lock (_cooldownLock)
+            {
+                DateTime until;
+                if (_failedRelayCooldown.TryGetValue(url, out until))
+                {
+                    if (DateTime.UtcNow < until) return true;
+                    _failedRelayCooldown.Remove(url);
+                }
+                return false;
+            }
+        }
+
+        private void MarkRelayFailed(string url, int cooldownSec = 30)
+        {
+            if (string.IsNullOrEmpty(url)) return;
+            lock (_cooldownLock)
+            {
+                _failedRelayCooldown[url] = DateTime.UtcNow.AddSeconds(cooldownSec);
+            }
+        }
+
+        private void ClearRelayCooldown(string url)
+        {
+            if (string.IsNullOrEmpty(url)) return;
+            lock (_cooldownLock)
+            {
+                _failedRelayCooldown.Remove(url);
+            }
+        }
         private volatile bool isCloudFramePushing = false;
         private volatile string activeHostLanRelayUrl = null;
         private int lastDispatchedKeyCode = 0;
@@ -111,6 +147,7 @@ namespace JDroidXDesk.Native
                     byte[] hbBytes = System.Text.Encoding.UTF8.GetBytes(hbJson);
 
                     bool cloudOk = false;
+                    List<string> regErrors = new List<string>();
                     foreach (string rUrl in candidateUrls)
                     {
                         try {
@@ -120,7 +157,7 @@ namespace JDroidXDesk.Native
                                 HttpWebRequest req = (HttpWebRequest)WebRequest.Create(endpoint);
                                 req.Method = "POST";
                                 req.ContentType = "application/json";
-                                req.Timeout = 1500;
+                                req.Timeout = 2000;
                                 req.ContentLength = bytes.Length;
                                 using (Stream os = req.GetRequestStream())
                                 {
@@ -134,7 +171,7 @@ namespace JDroidXDesk.Native
                             HttpWebRequest hbReq = (HttpWebRequest)WebRequest.Create(hbEndpoint);
                             hbReq.Method = "POST";
                             hbReq.ContentType = "application/json";
-                            hbReq.Timeout = 1500;
+                            hbReq.Timeout = 2000;
                             hbReq.ContentLength = hbBytes.Length;
                             using (Stream os = hbReq.GetRequestStream())
                             {
@@ -151,8 +188,16 @@ namespace JDroidXDesk.Native
                         }
                         catch (Exception exReg)
                         {
-                            RuntimeLogger.LogWarn("REG_SYNC", rUrl + " failed: " + exReg.Message);
+                            // Do not spam logs for stale quick-tunnel URLs; only retain if all cloud candidates fail
+                            if (!rUrl.Contains(".trycloudflare.com"))
+                            {
+                                regErrors.Add(rUrl + " failed: " + exReg.Message);
+                            }
                         }
+                    }
+                    if (!cloudOk && regErrors.Count > 0)
+                    {
+                        foreach (string errMsg in regErrors) RuntimeLogger.LogWarn("REG_SYNC", errMsg);
                     }
                 } catch { }
             });
@@ -512,23 +557,29 @@ namespace JDroidXDesk.Native
                     if (db != null && currentHostDesktop != null)
                     {
                         int nowPollTick = Environment.TickCount;
-                        int pollIntervalMs = isServingViewer ? (!string.IsNullOrEmpty(activeHostLanRelayUrl) ? 15 : 35) : 500;
+                        bool hasLocalGateway = File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "server.js"));
+                        int baseIdlePoll = inputPollConsecutiveErrors > 0 ? Math.Min(5000, 1000 * inputPollConsecutiveErrors) : 500;
+                        int pollIntervalMs = isServingViewer ? ((!string.IsNullOrEmpty(activeHostLanRelayUrl) || hasLocalGateway) ? 15 : 35) : baseIdlePoll;
                         if (unchecked(nowPollTick - lastCloudInputPollTick) >= pollIntervalMs && !isCloudInputPolling)
                         {
                             lastCloudInputPollTick = nowPollTick;
                             isCloudInputPolling = true;
                             string myIdForPoll = currentHostDesktop.RemoteId;
-                            string pollBaseUrl = !string.IsNullOrEmpty(activeHostLanRelayUrl) ? activeHostLanRelayUrl : "https://desk.jdroid-x.com";
+                            string pollBaseUrl = !string.IsNullOrEmpty(activeHostLanRelayUrl)
+                                ? activeHostLanRelayUrl
+                                : (hasLocalGateway ? "http://127.0.0.1:7700" : "https://desk.jdroid-x.com");
                             ThreadPool.QueueUserWorkItem(delegate {
                                 try
                                 {
                                     HttpWebRequest req = (HttpWebRequest)WebRequest.Create(pollBaseUrl + "/api/relay/pull_input/" + myIdForPoll);
                                     req.Method = "GET";
-                                    req.Timeout = 1000;
+                                    req.KeepAlive = true;
+                                    req.Timeout = hasLocalGateway ? 1000 : 2500;
                                     req.Proxy = null;
                                     using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
                                     using (StreamReader reader = new StreamReader(resp.GetResponseStream()))
                                     {
+                                        inputPollConsecutiveErrors = 0;
                                         string jsonStr = reader.ReadToEnd();
                                         JavaScriptSerializer ser = new JavaScriptSerializer();
                                         Dictionary<string, object> dict = ser.Deserialize<Dictionary<string, object>>(jsonStr);
@@ -552,7 +603,11 @@ namespace JDroidXDesk.Native
                                 }
                                 catch (Exception exPoll)
                                 {
-                                    RuntimeLogger.LogWarn("INPUT_POLL", "Input poll error: " + exPoll.Message);
+                                    inputPollConsecutiveErrors = Math.Min(100, inputPollConsecutiveErrors + 1);
+                                    if (inputPollConsecutiveErrors == 1 || inputPollConsecutiveErrors % 10 == 0)
+                                    {
+                                        RuntimeLogger.LogWarn("INPUT_POLL", "Input poll error (" + inputPollConsecutiveErrors + "x): " + exPoll.Message);
+                                    }
                                 }
                                 finally { isCloudInputPolling = false; }
                             });
@@ -1302,6 +1357,7 @@ namespace JDroidXDesk.Native
                     foreach (string rUrl in candidateUrls)
                     {
                         if (!targetIsLoopback && (rUrl.StartsWith("http://127.0.0.1:8088") || rUrl.StartsWith("http://localhost:8088"))) continue;
+                        if (candidateUrls.Count > 1 && IsRelayInCooldown(rUrl)) continue;
                         try
                         {
                             HttpWebRequest req = (HttpWebRequest)WebRequest.Create(rUrl + "/api/relay/push_input");
@@ -1322,10 +1378,17 @@ namespace JDroidXDesk.Native
                             }
                             using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
                             {
-                                if (resp.StatusCode == HttpStatusCode.OK) break;
+                                if (resp.StatusCode == HttpStatusCode.OK)
+                                {
+                                    ClearRelayCooldown(rUrl);
+                                    break;
+                                }
                             }
                         }
-                        catch { }
+                        catch
+                        {
+                            MarkRelayFailed(rUrl, 30);
+                        }
                     }
                 }
                 catch { }
@@ -1705,6 +1768,7 @@ namespace JDroidXDesk.Native
                     Dictionary<string, object> ev = new Dictionary<string, object>();
                     ev["type"] = "session_start";
                     ev["sourceId"] = payload["sender"];
+                    ev["clientTier"] = (ActiveMiniForm != null ? "mini" : (IsHeadlessMode ? "headless" : "desk"));
                     string myLanIp = LanDiscoveryEngine.GetPrimaryLocalIp();
                     if (!string.IsNullOrEmpty(myLanIp) && myLanIp != "127.0.0.1")
                     {
@@ -1952,13 +2016,15 @@ namespace JDroidXDesk.Native
 
                         foreach (string rUrl in candidateUrls)
                         {
+                            if (candidateUrls.Count > 1 && IsRelayInCooldown(rUrl)) continue;
                             try {
                                 // 0. Try High-Speed Persistent Asynchronous Binary Stream (Zero RTT / 60 FPS Engine)
                                 try {
                                     HttpWebRequest reqStream = (HttpWebRequest)WebRequest.Create(rUrl + "/api/relay/stream_bin/" + activeReceiverTargetId);
                                     reqStream.Method = "GET";
                                     reqStream.Proxy = null;
-                                    reqStream.Timeout = 10000;
+                                    bool isLanUrl = rUrl.StartsWith("http://192.168.") || rUrl.StartsWith("http://10.") || rUrl.StartsWith("http://172.") || rUrl.StartsWith("http://127.0.0.1");
+                                    reqStream.Timeout = isLanUrl ? 1200 : 6000;
                                     reqStream.ReadWriteTimeout = 15000;
                                     if (currentHostDesktop != null && !string.IsNullOrEmpty(currentHostDesktop.RemoteId))
                                     {
@@ -2055,10 +2121,17 @@ namespace JDroidXDesk.Native
                                             }
                                         }
                                     }
+                                    else if (wex.Status == WebExceptionStatus.Timeout || wex.Status == WebExceptionStatus.ConnectFailure || wex.Status == WebExceptionStatus.NameResolutionFailure)
+                                    {
+                                        MarkRelayFailed(rUrl, 30);
+                                        continue;
+                                    }
                                 }
                                 catch (Exception exStream)
                                 {
                                     RuntimeLogger.LogWarn("STREAM_BIN", rUrl + " error: " + exStream.Message);
+                                    MarkRelayFailed(rUrl, 30);
+                                    continue;
                                 }
 
                                 if (successFrame) break;
@@ -2113,10 +2186,17 @@ namespace JDroidXDesk.Native
                                             }
                                         }
                                     }
+                                    else if (wex.Status == WebExceptionStatus.Timeout || wex.Status == WebExceptionStatus.ConnectFailure || wex.Status == WebExceptionStatus.NameResolutionFailure)
+                                    {
+                                        MarkRelayFailed(rUrl, 30);
+                                        continue;
+                                    }
                                 }
                                 catch (Exception exStream)
                                 {
                                     RuntimeLogger.LogWarn("STREAM_BIN", rUrl + " error: " + exStream.Message);
+                                    MarkRelayFailed(rUrl, 30);
+                                    continue;
                                 }
 
                                 // 2. Fallback to JSON Base64 pull

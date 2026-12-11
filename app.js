@@ -4357,6 +4357,7 @@ class AppController {
 
             this.showHostScreenSharingBanner(callerId);
             this.verifyNativeCompanionForHost(callerId);
+            this.startHostInputBridge(myDeskId);
 
         } catch (err) {
             console.warn('[HOST_CAPTURE] User cancelled or error:', err);
@@ -5020,7 +5021,71 @@ class AppController {
         });
     }
 
+    startHostInputBridge(myDeskId) {
+        this.stopHostInputBridge();
+        if (!myDeskId) return;
+        const compPort = this.settingsModel?.connection?.relayPort || this.settingsModel?.general?.nativeCompanionPort || 8088;
+        let isPulling = false;
+        let cachedNativeId = null;
+        let lastIdResolveAt = 0;
+
+        const resolveNativeId = async () => {
+            if (cachedNativeId && (Date.now() - lastIdResolveAt) < 15000) return cachedNativeId;
+            try {
+                const r = await fetch(`http://127.0.0.1:${compPort}/api/relay/devices`).catch(() => null);
+                if (r && r.ok) {
+                    const d = await r.json().catch(() => null);
+                    const list = (d && (d.devices || d.data)) || [];
+                    if (list.length > 0 && (list[0].deskId || list[0].id)) {
+                        cachedNativeId = list[0].deskId || list[0].id;
+                        lastIdResolveAt = Date.now();
+                    }
+                }
+            } catch (_) {}
+            return cachedNativeId || myDeskId;
+        };
+
+        this._hostInputBridgeTimer = setInterval(async () => {
+            if (isPulling) return;
+            isPulling = true;
+            try {
+                const res = await apiFetch(`/api/relay/pull_input/${encodeURIComponent(myDeskId)}`).catch(() => null);
+                if (res && res.ok) {
+                    const data = await res.json().catch(() => null);
+                    const events = (data && (data.inputs || data.events)) || [];
+                    if (events.length > 0) {
+                        const targetNativeId = await resolveNativeId();
+                        for (const ev of events) {
+                            await fetch(`http://127.0.0.1:${compPort}/api/relay/push_input`, {
+                                method: 'POST',
+                                headers: {
+                                    'Content-Type': 'application/json',
+                                    'X-Unattended-Access': 'true'
+                                },
+                                body: JSON.stringify({
+                                    targetId: targetNativeId,
+                                    unattended: true,
+                                    unattendedAccess: true,
+                                    event: ev
+                                })
+                            }).catch(() => {});
+                        }
+                    }
+                }
+            } catch (_) {}
+            isPulling = false;
+        }, 50);
+    }
+
+    stopHostInputBridge() {
+        if (this._hostInputBridgeTimer) {
+            clearInterval(this._hostInputBridgeTimer);
+            this._hostInputBridgeTimer = null;
+        }
+    }
+
     stopHostScreenCapture() {
+        this.stopHostInputBridge();
         if (this._hostCaptureInterval) {
             clearInterval(this._hostCaptureInterval);
             this._hostCaptureInterval = null;

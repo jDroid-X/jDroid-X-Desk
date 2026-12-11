@@ -620,3 +620,16 @@ ROOT: APPLICATION MASTER PLAN
    - Automated test suite: 270/270 tests pass (`270 PASSED, 0 FAILED`).
    - Cold-boot HTTP 200 telemetry verified on both `http://127.0.0.1:7700` and `https://desk.jdroid-x.com`.
    - Zero command or console windows opened during execution.
+
+
+================================================================================
+3-TIER REMOTE ACCESS & CONTROL MATRIX (UPDATED 2026-12-11)
+================================================================================
+- Tier 1: Desk1 (URL) <-> Desk2 (URL)
+  * Meeting / Screen-Share Mode: Desk2 shares screen & takes action; Desk1 views (read-only unless Desk2 enables native 8088 companion).
+- Tier 2: Desk1 (Mini + URL) <-> Desk2 (Mini + URL)
+  * Connects to both Mini and URL IDs on Desk2 (includes Tier 1 URL features + Host Input Bridge).
+  * Rights: Full mouse & keyboard control, open/close, copy/paste, run/execute, and file access/transfer.
+- Tier 3: Desk1 (Desk + Mini + URL) <-> Desk2 (Desk + Mini + URL)
+  * Connects to all Desk2 ID types (Desk, Mini, URL).
+  * Rights: All Tier 2 Mini features PLUS full Administrative privileges (UAC/SYSTEM elevation, TaskMgr, Power/Lock/Restart, Privacy Curtain, Services).

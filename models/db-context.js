@@ -293,15 +293,21 @@ function writeDB(data) {
     try {
         const jsonStr = JSON.stringify(data, null, 2);
         fs.writeFileSync(tmpPath, jsonStr, 'utf8');
-        try {
-            fs.renameSync(tmpPath, DB_PATH);
-        } catch (renameErr) {
-            if (renameErr.code === 'EPERM' || renameErr.code === 'EBUSY') {
-                fs.copyFileSync(tmpPath, DB_PATH);
-                try { fs.unlinkSync(tmpPath); } catch (_) {}
-            } else {
-                throw renameErr;
+        let renamed = false;
+        for (let attempt = 0; attempt < 3; attempt++) {
+            try {
+                fs.renameSync(tmpPath, DB_PATH);
+                renamed = true;
+                break;
+            } catch (renameErr) {
+                if (renameErr.code !== 'EPERM' && renameErr.code !== 'EBUSY') {
+                    throw renameErr;
+                }
             }
+        }
+        if (!renamed) {
+            fs.copyFileSync(tmpPath, DB_PATH);
+            try { fs.unlinkSync(tmpPath); } catch (_) {}
         }
     } catch (e) {
         if (fs.existsSync(tmpPath)) { try { fs.unlinkSync(tmpPath); } catch (_) {} }
@@ -358,24 +364,30 @@ function normalizeRelationalCollections(parsed) {
     return changed;
 }
 
+let _lastGoodDB = null;
+
 function readDB() {
     if (!fs.existsSync(DB_PATH)) {
         fs.writeFileSync(DB_PATH, JSON.stringify(DEFAULT_SCHEMA, null, 2));
     }
     let parsed = null;
     let lastErr = null;
-    try {
-        const raw = fs.readFileSync(DB_PATH, 'utf8');
-        if (raw && raw.trim().length > 0) {
-            parsed = JSON.parse(raw);
+    for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+            const raw = fs.readFileSync(DB_PATH, 'utf8');
+            if (raw && raw.trim().length > 0) {
+                parsed = JSON.parse(raw);
+                _lastGoodDB = parsed;
+                break;
+            }
+        } catch (e) {
+            lastErr = e;
         }
-    } catch (e) {
-        lastErr = e;
     }
 
     if (!parsed) {
         console.warn('[DATABASE READ ERROR]:', lastErr ? lastErr.message : 'Empty read');
-        return { ...DEFAULT_SCHEMA };
+        return _lastGoodDB ? JSON.parse(JSON.stringify(_lastGoodDB)) : { ...DEFAULT_SCHEMA };
     }
 
     try {

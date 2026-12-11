@@ -255,23 +255,33 @@ app.get('/api/version', (req, res) => {
 
 let reqLogSeq = 1;
 
-// Automatic Hourly Background 7-Day Log Purging Maintenance
-setInterval(() => {
-    try {
-        const db = dbContext.readDB();
-        if (dbContext.purgeOldLogs(db)) dbContext.writeDB(db);
-    } catch (_) {}
-}, 3600000); // 1 Hour
+// Automatic Hourly Background 7-Day Log Purging & Process Supervisor Timers
+// Started ONLY after primary PORT binds successfully so duplicate instances exit cleanly.
+function startBackgroundWatchdogs() {
+    setInterval(() => {
+        try {
+            const db = dbContext.readDB();
+            if (dbContext.purgeOldLogs(db)) dbContext.writeDB(db);
+        } catch (_) {}
+    }, 3600000); // 1 Hour
 
-// Silent Cloudflare Tunnel & Headless Companion Watchdog (Every 15s, Single SSOT Supervisor)
-setInterval(() => {
-    processSupervisor.reconcileAll();
-}, 15000);
+    // Silent Cloudflare Tunnel & Headless Companion Watchdog (Every 15s, Single SSOT Supervisor)
+    setInterval(() => {
+        processSupervisor.reconcileAll();
+    }, 15000);
+}
 
 // IN/OUT Request Logger Middleware for API Endpoints
 app.use((req, res, next) => {
-    // Exclude static web asset files to keep log audit focused on API traffic
-    if (req.url.match(/\.(html|css|js|png|jpg|ico|svg|vbs|bat|sh)$/i)) {
+    // Exclude static assets and high-frequency relay/heartbeat/health routes from synchronous DB disk writes
+    if (
+        req.url.match(/\.(html|css|js|png|jpg|ico|svg|vbs|bat|sh)$/i) ||
+        req.url.startsWith('/api/relay/') ||
+        req.url.startsWith('/api/signaling/') ||
+        req.url.startsWith('/api/logs') ||
+        req.url === '/ping' ||
+        req.url === '/api/health'
+    ) {
         return next();
     }
 
@@ -309,14 +319,16 @@ app.use((req, res, next) => {
 // Register OOPS MVC Controller routes
 ServerController.registerRoutes(app, dbContext);
 
-// Primary Server Listener (Gateway Port 8080)
+// Primary Server Listener (Gateway Port 7700)
 const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(`[SUCCESS] jDroid-X-Desk Server running on http://localhost:${PORT}`);
     console.log(`[GATEWAY] Unified Gateway route mounted at http://localhost:${PORT}/jdroid-x-desk/index.html#remote-console`);
+    startBackgroundWatchdogs();
 });
 server.on('error', (err) => {
     if (err.code === 'EADDRINUSE') {
-        console.log(`[INFO] Port ${PORT} already in use.`);
+        console.log(`[INFO] Port ${PORT} already in use. Exiting duplicate gateway instance cleanly.`);
+        process.exit(0);
     } else {
         console.error('[SERVER ERROR]', err.message);
     }

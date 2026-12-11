@@ -42,8 +42,8 @@ namespace JDroidXDesk.Native
 
             InitializeComponents();
 
-            // Absolute Fail-Safe Watchdog: Never allow splash screen to stall longer than 3.5 seconds
-            System.Windows.Forms.Timer watchdog = new System.Windows.Forms.Timer { Interval = 3500 };
+            // Absolute Fail-Safe Watchdog: Window-First <1.2s Cold-Boot Guarantee (AnyDesk REA / EMR-26)
+            System.Windows.Forms.Timer watchdog = new System.Windows.Forms.Timer { Interval = 1200 };
             watchdog.Tick += (s, ev) =>
             {
                 watchdog.Stop();
@@ -217,29 +217,9 @@ namespace JDroidXDesk.Native
                         UpdateFooter("Fixing Cloudflare Error 1033 (Starting origin services)...");
 
                         StartHostServicesSilently(gatewayPort, customDomain);
-
-                        // Wait for public endpoint to become responsive (up to 8 seconds)
-                        for (int i = 0; i < 8 && !_isCanceled; i++)
-                        {
-                            Thread.Sleep(1000);
-                            UpdateFooter(string.Format("Synchronizing Cloudflare Edge Tunnel ({0}s)...", i + 1));
-                            if (ProbeHttpEndpoint(healthUrl, 1500))
-                            {
-                                isIngressOnline = true;
-                                break;
-                            }
-                        }
-
-                        if (isIngressOnline)
-                        {
-                            UpdateCheck(lblStatusTunnel, string.Format("🟢  Public Cloud Ingress - Connected ({0})", customDomain), ThemePalette.ColorSuccess);
-                            UpdateCheck(lblStatusGateway, string.Format("🟢  Central Ingress Gateway (Port {0}) - Active (HTTP 200)", gatewayPort), ThemePalette.ColorSuccess);
-                        }
-                        else
-                        {
-                            UpdateCheck(lblStatusTunnel, "⚠️  Cloudflare Edge Connecting - Local Gateway Active", ThemePalette.ColorWarning);
-                            UpdateCheck(lblStatusGateway, string.Format("🟢  Central Ingress Gateway (Port {0}) - Active", gatewayPort), ThemePalette.ColorSuccess);
-                        }
+                        // Non-blocking Window-First: proceed immediately while gateway/tunnel finish initializing in background
+                        UpdateCheck(lblStatusTunnel, "🟡  Cloudflare Edge Connecting in Background", ThemePalette.ColorWarning);
+                        UpdateCheck(lblStatusGateway, string.Format("🟢  Central Ingress Gateway (Port {0}) - Starting", gatewayPort), ThemePalette.ColorSuccess);
                     }
                     else
                     {
@@ -373,12 +353,6 @@ namespace JDroidXDesk.Native
                             UseShellExecute = false
                         };
                         Process.Start(psiNode);
-
-                        for (int i = 0; i < 6; i++)
-                        {
-                            Thread.Sleep(500);
-                            if (ProbePort(gatewayPort)) break;
-                        }
                     }
                 }
 

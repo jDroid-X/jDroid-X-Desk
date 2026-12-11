@@ -1,9 +1,9 @@
 ﻿{
-    "version":  "2.5.1.7",
+    "version":  "2.5.1.8",
     "releaseDate":  "2026-12-11",
-    "exeSize":  962552,
-    "sha256":  "bd0f04afdcbfe9d9f8a1798af1dca33155d7c18eec1fc6145dd14eb535d87980",
+    "exeSize":  872440,
+    "sha256":  "106f192fb130eea53957ae9cb006175cae9f45fb24d675de21a4c30f3c7ed386",
     "minDeskSupported":  true,
     "exeUrl":  "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main/jDroid-X-Desk.exe",
-    "description":  "jDroid-X-Desk v2.5.1.7: Mini Keyboard Modifiers/Focus + TileCodec Diff Skip + P2PUdpEngine LAN Fast-Path"
+    "description":  "jDroid-X-Desk v2.5.1.8: 30s Route Cooldown + 127.0.0.1:7700 Input Fast-Path + Atomic DB + Host Input Bridge + 3-Tier Matrix"
 }

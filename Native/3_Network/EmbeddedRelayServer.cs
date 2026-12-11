@@ -958,6 +958,7 @@ namespace JDroidXDesk.Native
                                         _inputQueues[cleanTgt].Add(eventToQueue);
                                     }
                                 }
+                                NotifyViewerActivity();
                             }
                         }
                         SendJsonResponse(stream, 200, "{\"success\":true}");

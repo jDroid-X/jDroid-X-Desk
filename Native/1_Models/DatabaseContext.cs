@@ -58,7 +58,24 @@ namespace JDroidXDesk.Native
             {
                 try
                 {
-                    string json = File.ReadAllText(DbPath);
+                    string json = null;
+                    for (int attempt = 0; attempt < 3; attempt++)
+                    {
+                        try
+                        {
+                            using (FileStream fs = new FileStream(DbPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                            using (StreamReader sr = new StreamReader(fs))
+                            {
+                                json = sr.ReadToEnd();
+                            }
+                            if (!string.IsNullOrEmpty(json)) break;
+                        }
+                        catch (IOException)
+                        {
+                            System.Threading.Thread.Sleep(25);
+                        }
+                    }
+                    if (string.IsNullOrEmpty(json)) throw new IOException("Empty or locked database.json");
                     Dictionary<string, object> dict = serializer.Deserialize<Dictionary<string, object>>(json);
 
                     if (dict.ContainsKey("settings"))
@@ -220,8 +237,32 @@ namespace JDroidXDesk.Native
 
                 string json = serializer.Serialize(root);
                 File.WriteAllText(tmpPath, json);
-                File.Copy(tmpPath, DbPath, true);
-                try { File.Delete(tmpPath); } catch { }
+                for (int attempt = 0; attempt < 3; attempt++)
+                {
+                    try
+                    {
+                        if (File.Exists(DbPath))
+                        {
+                            File.Replace(tmpPath, DbPath, null, true);
+                        }
+                        else
+                        {
+                            File.Move(tmpPath, DbPath);
+                        }
+                        break;
+                    }
+                    catch (IOException)
+                    {
+                        if (attempt == 2) throw;
+                        System.Threading.Thread.Sleep(30);
+                    }
+                    catch (UnauthorizedAccessException)
+                    {
+                        if (attempt == 2) throw;
+                        System.Threading.Thread.Sleep(30);
+                    }
+                }
+                try { if (File.Exists(tmpPath)) File.Delete(tmpPath); } catch { }
                 SyncYaml();
             }
             catch (Exception ex)
