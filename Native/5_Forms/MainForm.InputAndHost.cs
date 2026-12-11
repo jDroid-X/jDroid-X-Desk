@@ -32,6 +32,7 @@ namespace JDroidXDesk.Native
         private int lastFpsCalcTick = 0;
         private volatile bool isCloudInputPolling = false;
         private int inputPollConsecutiveErrors = 0;
+        private Bitmap _reusableScaledBmp = null;
         private readonly Dictionary<string, DateTime> _failedRelayCooldown = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
         private readonly object _cooldownLock = new object();
 
@@ -679,11 +680,19 @@ namespace JDroidXDesk.Native
                         } catch { }
                     }
 
-                    using (Bitmap scaledBmp = new Bitmap(tw, th, PixelFormat.Format32bppArgb))
+                    if (_reusableScaledBmp == null || _reusableScaledBmp.Width != tw || _reusableScaledBmp.Height != th)
+                    {
+                        if (_reusableScaledBmp != null) { try { _reusableScaledBmp.Dispose(); } catch { } }
+                        _reusableScaledBmp = new Bitmap(tw, th, PixelFormat.Format32bppArgb);
+                    }
+                    Bitmap scaledBmp = _reusableScaledBmp;
                     {
                         using (Graphics sg = Graphics.FromImage(scaledBmp))
                         {
+                            sg.CompositingMode = CompositingMode.SourceCopy;
+                            sg.CompositingQuality = CompositingQuality.HighSpeed;
                             sg.InterpolationMode = InterpolationMode.Low;
+                            sg.PixelOffsetMode = PixelOffsetMode.HighSpeed;
                             sg.DrawImage(fullBmp, 0, 0, tw, th);
                         }
 
@@ -728,6 +737,7 @@ namespace JDroidXDesk.Native
                             foreach (string cu in candidateUrls) { if (!pushUrls.Contains(cu)) pushUrls.Add(cu); }
                             foreach (string rUrl in pushUrls)
                             {
+                                if (pushUrls.Count > 1 && IsRelayInCooldown(rUrl)) continue;
                                 // 1. Fast binary push first
                                 try
                                 {
@@ -746,6 +756,7 @@ namespace JDroidXDesk.Native
                                     }
                                     using (HttpWebResponse resp = (HttpWebResponse)reqBin.GetResponse())
                                     {
+                                        ClearRelayCooldown(rUrl);
                                         cachedWinningRelayUrl = rUrl;
                                         lastWinningCheckTime = DateTime.Now;
                                         bytesTransferred += localRawBytes.Length;
@@ -755,6 +766,8 @@ namespace JDroidXDesk.Native
                                 catch (Exception exStream)
                                 {
                                     RuntimeLogger.LogWarn("STREAM_BIN", rUrl + " error: " + exStream.Message);
+                                    MarkRelayFailed(rUrl, 30);
+                                    continue;
                                 }
 
                                 // 2. Fallback to json base64 push

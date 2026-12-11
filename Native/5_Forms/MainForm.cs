@@ -1855,6 +1855,7 @@ namespace JDroidXDesk.Native
         {
             try
             {
+                GpuAccelerationService.Instance.Initialize();
                 int p = (db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.relayPort > 0)
                     ? db.Settings.connection.relayPort
                     : 8088;

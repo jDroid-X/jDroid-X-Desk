@@ -906,8 +906,10 @@ namespace JDroidXDesk.Native
                     targetH = imgH;
                 }
 
-                e.Graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                e.Graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                e.Graphics.CompositingMode = CompositingMode.SourceCopy;
+                e.Graphics.CompositingQuality = CompositingQuality.HighSpeed;
+                e.Graphics.InterpolationMode = InterpolationMode.Low;
+                e.Graphics.PixelOffsetMode = PixelOffsetMode.HighSpeed;
                 e.Graphics.DrawImage(frame, targetX, targetY, targetW, targetH);
             }
             catch { }
@@ -1187,7 +1189,7 @@ namespace JDroidXDesk.Native
                     if (lblToolbarDeskId != null) lblToolbarDeskId.Text = hostId + " → " + tid;
                     if (lblTabTitle != null) lblTabTitle.Text = "Remote: " + tid;
                     double mbXfer = mainForm.BytesTransferred / 1048576.0;
-                    if (lblFooterStatus != null) lblFooterStatus.Text = string.Format("🟢 Connected {0} | ⚡ {1:F1} FPS | {2} ms RTT | {3:F1} MB | GPU", tid, mainForm.CurrentMeasuredFps, mainForm.LastMeasuredRttMs, mbXfer);
+                    if (lblFooterStatus != null) lblFooterStatus.Text = string.Format("🟢 Connected {0} | ⚡ {1:F1} FPS | {2} ms RTT | {3:F1} MB | {4}", tid, mainForm.CurrentMeasuredFps, mainForm.LastMeasuredRttMs, mbXfer, GpuAccelerationService.Instance.ShortLabel);
 
                     // Dynamic State Updates for the 14 jDroid-X action buttons
                     if (btnDisplay != null)
