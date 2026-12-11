@@ -35,6 +35,9 @@ namespace JDroidXDesk.Native
         private volatile string activeHostLanRelayUrl = null;
         private int lastDispatchedKeyCode = 0;
         private int lastDispatchedKeyTick = 0;
+        private readonly Queue<string> inputSendQueue = new Queue<string>();
+        private readonly object inputSendLock = new object();
+        private bool isInputSenderRunning = false;
 
         public void StartSignalingHeartbeatLoop()
         {
@@ -481,7 +484,7 @@ namespace JDroidXDesk.Native
                 }
                 else
                 {
-                    Thread.Sleep(isServingViewer ? 45 : 1000);
+                    Thread.Sleep(isServingViewer ? 16 : 500);
                 }
             }
         }
@@ -1099,7 +1102,60 @@ namespace JDroidXDesk.Native
         {
             lastUserActivityUtc = DateTime.UtcNow;
             if (!isSessionActive || string.IsNullOrEmpty(activeReceiverTargetId)) return;
-            ThreadPool.QueueUserWorkItem(delegate {
+            try
+            {
+                details["type"] = eventType;
+                if ((eventType == "mouse" || eventType == "wheel") && !details.ContainsKey("frameW"))
+                {
+                    int fw = 1280, fh = 720;
+                    lock (frameLock)
+                    {
+                        if (latestRemoteFrame != null) { fw = latestRemoteFrame.Width; fh = latestRemoteFrame.Height; }
+                    }
+                    details["frameW"] = fw;
+                    details["frameH"] = fh;
+                }
+                Dictionary<string, object> payload = new Dictionary<string, object>();
+                payload["targetId"] = activeReceiverTargetId;
+                payload["sourceId"] = currentHostDesktop != null ? currentHostDesktop.RemoteId : "Remote Desk";
+                payload["sender"] = payload["sourceId"];
+                payload["unattended"] = true;
+                payload["unattendedAccess"] = true;
+                payload["event"] = details;
+
+                JavaScriptSerializer ser = new JavaScriptSerializer();
+                string json = ser.Serialize(payload);
+                lock (inputSendLock)
+                {
+                    if (inputSendQueue.Count > 64 && eventType == "mouse" && Convert.ToString(details["action"]) == "move")
+                    {
+                        return;
+                    }
+                    inputSendQueue.Enqueue(json);
+                    if (!isInputSenderRunning)
+                    {
+                        isInputSenderRunning = true;
+                        ThreadPool.QueueUserWorkItem(delegate { ProcessInputSendQueue(); });
+                    }
+                }
+            }
+            catch { }
+        }
+
+        private void ProcessInputSendQueue()
+        {
+            while (true)
+            {
+                string json = null;
+                lock (inputSendLock)
+                {
+                    if (inputSendQueue.Count == 0)
+                    {
+                        isInputSenderRunning = false;
+                        return;
+                    }
+                    json = inputSendQueue.Dequeue();
+                }
                 try
                 {
                     List<string> candidateUrls = new List<string>();
@@ -1111,30 +1167,8 @@ namespace JDroidXDesk.Native
                     {
                         if (!candidateUrls.Contains(u)) candidateUrls.Add(u);
                     }
-
-                    details["type"] = eventType;
-                    if ((eventType == "mouse" || eventType == "wheel") && !details.ContainsKey("frameW"))
-                    {
-                        int fw = 1280, fh = 720;
-                        lock (frameLock)
-                        {
-                            if (latestRemoteFrame != null) { fw = latestRemoteFrame.Width; fh = latestRemoteFrame.Height; }
-                        }
-                        details["frameW"] = fw;
-                        details["frameH"] = fh;
-                    }
-                    Dictionary<string, object> payload = new Dictionary<string, object>();
-                    payload["targetId"] = activeReceiverTargetId;
-                    payload["sourceId"] = currentHostDesktop != null ? currentHostDesktop.RemoteId : "Remote Desk";
-                    payload["sender"] = payload["sourceId"];
-                    payload["unattended"] = true;
-                    payload["unattendedAccess"] = true;
-                    payload["event"] = details;
-
-                    JavaScriptSerializer ser = new JavaScriptSerializer();
-                    string json = ser.Serialize(payload);
                     byte[] bytes = System.Text.Encoding.UTF8.GetBytes(json);
-
+                    string srcId = currentHostDesktop != null ? currentHostDesktop.RemoteId : "Remote Desk";
                     foreach (string rUrl in candidateUrls)
                     {
                         try
@@ -1142,9 +1176,9 @@ namespace JDroidXDesk.Native
                             HttpWebRequest req = (HttpWebRequest)WebRequest.Create(rUrl + "/api/relay/push_input");
                             req.Method = "POST";
                             req.ContentType = "application/json";
-                            req.Timeout = 800;
+                            req.Timeout = 400;
                             req.Proxy = null;
-                            req.Headers["X-Source-Id"] = Convert.ToString(payload["sourceId"]);
+                            req.Headers["X-Source-Id"] = srcId;
                             req.Headers["X-Unattended-Access"] = "true";
                             req.Headers["X-Target-Id"] = activeReceiverTargetId;
                             req.ContentLength = bytes.Length;
@@ -1154,17 +1188,14 @@ namespace JDroidXDesk.Native
                             }
                             using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
                             {
-                                if (resp.StatusCode == HttpStatusCode.OK)
-                                {
-                                    break;
-                                }
+                                if (resp.StatusCode == HttpStatusCode.OK) break;
                             }
                         }
                         catch { }
                     }
                 }
                 catch { }
-            });
+            }
         }
 
         public void DispatchRemoteMouseDown(int clientX, int clientY, MouseButtons btn, int cw = -1, int ch = -1)

@@ -1391,6 +1391,9 @@ namespace JDroidXDesk.Native
                    "img.addEventListener('dblclick', function(e) { sendInput('dblclick', e); e.preventDefault(); });\r\n" +
                    "img.addEventListener('mousemove', function(e) { var now = Date.now(); if (now - lastMoveTs >= 30) { lastMoveTs = now; sendInput('move', e); } });\r\n" +
                    "img.addEventListener('wheel', function(e) { sendInput('wheel', e); e.preventDefault(); }, { passive: false });\r\n" +
+                   "img.addEventListener('touchstart', function(e) { if (e.touches && e.touches.length === 1) { sendInput('down', { clientX: e.touches[0].clientX, clientY: e.touches[0].clientY, button: 0 }); e.preventDefault(); } }, { passive: false });\r\n" +
+                   "img.addEventListener('touchmove', function(e) { var now = Date.now(); if (e.touches && e.touches.length === 1 && now - lastMoveTs >= 30) { lastMoveTs = now; sendInput('move', { clientX: e.touches[0].clientX, clientY: e.touches[0].clientY, button: 0 }); e.preventDefault(); } }, { passive: false });\r\n" +
+                   "img.addEventListener('touchend', function(e) { if (e.changedTouches && e.changedTouches.length === 1) { sendInput('up', { clientX: e.changedTouches[0].clientX, clientY: e.changedTouches[0].clientY, button: 0 }); e.preventDefault(); } }, { passive: false });\r\n" +
                    "img.addEventListener('contextmenu', function(e) { e.preventDefault(); });\r\n" +
                    "window.addEventListener('keydown', function(e) { sendKey('down', e); if (e.keyCode !== 116 && e.keyCode !== 123) e.preventDefault(); });\r\n" +
                    "window.addEventListener('keyup', function(e) { sendKey('up', e); });\r\n" +

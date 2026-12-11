@@ -494,6 +494,32 @@ namespace JDroidXDesk.Native
             } catch { }
         }
 
+        private static void EnsureLocalNodeGatewayAsync()
+        {
+            ThreadPool.QueueUserWorkItem(delegate {
+                try
+                {
+                    string serverJs = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "server.js");
+                    if (!File.Exists(serverJs)) return;
+                    using (System.Net.Sockets.TcpClient tc = new System.Net.Sockets.TcpClient())
+                    {
+                        IAsyncResult ar = tc.BeginConnect("127.0.0.1", 7700, null, null);
+                        if (ar.AsyncWaitHandle.WaitOne(250) && tc.Connected) return;
+                    }
+                    string nodeExe = @"C:\jDroid-X-AI-Tools\NodeJS\node.exe";
+                    if (!File.Exists(nodeExe)) nodeExe = "node";
+                    ProcessStartInfo psi = new ProcessStartInfo(nodeExe, "\"" + serverJs + "\"")
+                    {
+                        WorkingDirectory = AppDomain.CurrentDomain.BaseDirectory,
+                        UseShellExecute = false,
+                        CreateNoWindow = true
+                    };
+                    Process.Start(psi);
+                }
+                catch { }
+            });
+        }
+
         private static void EnsureFirewallPort8088Async()
         {
             ThreadPool.QueueUserWorkItem(delegate {
@@ -889,6 +915,7 @@ namespace JDroidXDesk.Native
                     mainApp.StartEmbeddedRelayServer();
                     if (mainApp.TrayIcon != null) mainApp.TrayIcon.Visible = true;
                     EnsureFirewallPort8088Async();
+                    EnsureLocalNodeGatewayAsync();
                     Application.Run();
                     File.AppendAllText(traceLog, string.Format("[{0}] Application.Run() headless returned!\r\n", DateTime.Now));
                 }
@@ -902,6 +929,7 @@ namespace JDroidXDesk.Native
                     mainApp.StartEmbeddedRelayServer();
                     if (mainApp.TrayIcon != null) mainApp.TrayIcon.Visible = true;
                     EnsureFirewallPort8088Async();
+                    EnsureLocalNodeGatewayAsync();
                     miniFormInstance = new MiniDeskForm(mainApp);
                     ActiveMiniForm = miniFormInstance;
                     mainApp.RegisterMiniDeskForm(miniFormInstance);

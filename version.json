@@ -1,8 +1,8 @@
 ﻿{
-    "version":  "2.5.1.3",
-    "releaseDate":  "2026-12-09",
-    "exeSize":  830968,
-    "sha256":  "62cc077c3f8f735bfe2b4272c6056c990a06e566c6c9009e8810becd68288719",
+    "version":  "2.5.1.4",
+    "releaseDate":  "2026-12-11",
+    "exeSize":  988152,
+    "sha256":  "58b7fe1ab1da4f8951d0144278da91633aeca64eae814f20a0162ba1ffc08c69",
     "minDeskSupported":  true,
     "exeUrl":  "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main/jDroid-X-Desk.exe",
     "description":  "jDroid-X-Desk Mini Full Viewport Console, Auto-Update Verification \u0026 Loop-Free Direct P2P Relay"
