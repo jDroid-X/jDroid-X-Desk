@@ -2152,14 +2152,16 @@ class ServerController {
 
         // Register Active Desk Device
         app.post('/api/relay/register', (req, res) => {
-            const { targetId, id, name, os } = req.body || {};
+            const { targetId, id, name, os, lanEndpoint } = req.body || {};
             const devId = targetId || id || (req.ip ? req.ip.replace('::ffff:', '') : 'UNKNOWN');
+            const existing = relayDevices.get(devId) || {};
             relayDevices.set(devId, {
                 id: devId,
-                name: name || devId,
+                name: name || existing.name || devId,
                 ip: (req.headers['x-forwarded-for'] || req.ip || '').replace('::ffff:', ''),
+                lanEndpoint: (typeof lanEndpoint === 'string' && lanEndpoint.startsWith('http')) ? lanEndpoint : (existing.lanEndpoint || ''),
                 lastSeen: Date.now(),
-                os: os || 'Windows'
+                os: os || existing.os || 'Windows'
             });
             res.status(200).json({ success: true, registered: true, id: devId, timestamp: new Date().toISOString() });
         });

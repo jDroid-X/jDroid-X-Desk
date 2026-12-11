@@ -1165,7 +1165,9 @@ namespace JDroidXDesk.Native
                         Dictionary<string, object> vInfo = new Dictionary<string, object>();
                         vInfo["success"] = true;
                         vInfo["name"] = "jDroid-X-Desk";
-                        vInfo["version"] = "2.5.0";
+                        string asmVer = "2.5.1.5";
+                        try { asmVer = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString(); } catch { }
+                        vInfo["version"] = asmVer;
                         vInfo["exeSize"] = sz;
                         vInfo["exeSizeKb"] = sz / 1024;
                         vInfo["downloadUrl"] = "/api/download-exe";

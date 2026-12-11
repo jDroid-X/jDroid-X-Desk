@@ -68,8 +68,29 @@ namespace JDroidXDesk.Native
                     if (currentHostDesktop == null || string.IsNullOrEmpty(currentHostDesktop.RemoteId)) return;
                     bool relayEnabled = (db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.colabCloudRelay);
                     List<string> candidateUrls = GetRelayCandidateUrls();
-                    string json = string.Format("{{\"id\":\"{0}\",\"name\":\"{1}\",\"role\":\"{2}\",\"passcode\":\"{3}\"}}",
-                        currentHostDesktop.RemoteId, currentHostDesktop.Name, currentHostDesktop.Role, currentHostDesktop.Passcode);
+                    string localLanIp = "";
+                    try
+                    {
+                        foreach (var ni in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+                        {
+                            if (ni.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up) continue;
+                            if (ni.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Loopback) continue;
+                            foreach (var ua in ni.GetIPProperties().UnicastAddresses)
+                            {
+                                if (ua.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+                                {
+                                    string ipStr = ua.Address.ToString();
+                                    if (!ipStr.StartsWith("127.") && !ipStr.StartsWith("169.254.")) { localLanIp = ipStr; break; }
+                                }
+                            }
+                            if (!string.IsNullOrEmpty(localLanIp)) break;
+                        }
+                    }
+                    catch { }
+                    int localHttpPort = (db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.relayPort > 0) ? db.Settings.connection.relayPort : 8088;
+                    string lanEpStr = !string.IsNullOrEmpty(localLanIp) ? ("http://" + localLanIp + ":" + localHttpPort) : "";
+                    string json = string.Format("{{\"id\":\"{0}\",\"name\":\"{1}\",\"role\":\"{2}\",\"passcode\":\"{3}\",\"lanEndpoint\":\"{4}\"}}",
+                        currentHostDesktop.RemoteId, currentHostDesktop.Name, currentHostDesktop.Role, currentHostDesktop.Passcode, lanEpStr);
                     byte[] bytes = System.Text.Encoding.UTF8.GetBytes(json);
 
                     if (!P2PUdpEngine.Instance.IsRunning)
@@ -477,10 +498,10 @@ namespace JDroidXDesk.Native
                 }
                 catch { }
 
-                // Dynamic throttle: 45ms (~22 FPS) when actively serving viewer (GPU-safe & <=10-15 Mbps), 1000ms dormant when idle
+                // Dynamic throttle: 33ms (~30 FPS) when actively serving viewer (GPU-safe & <=10-15 Mbps), 1000ms dormant when idle
                 if (hostWakeEvent != null)
                 {
-                    hostWakeEvent.WaitOne(isServingViewer ? 45 : 1000);
+                    hostWakeEvent.WaitOne(isServingViewer ? 33 : 1000);
                 }
                 else
                 {
@@ -1155,6 +1176,19 @@ namespace JDroidXDesk.Native
                         return;
                     }
                     json = inputSendQueue.Dequeue();
+                    // Coalesce consecutive mouse-move events so stale moves never backlog clicks or keyboard input
+                    while (inputSendQueue.Count > 0 && json.Contains("\"action\":\"move\""))
+                    {
+                        string nextJson = inputSendQueue.Peek();
+                        if (nextJson.Contains("\"action\":\"move\""))
+                        {
+                            json = inputSendQueue.Dequeue();
+                        }
+                        else
+                        {
+                            break;
+                        }
+                    }
                 }
                 try
                 {
@@ -1178,7 +1212,10 @@ namespace JDroidXDesk.Native
                             HttpWebRequest req = (HttpWebRequest)WebRequest.Create(rUrl + "/api/relay/push_input");
                             req.Method = "POST";
                             req.ContentType = "application/json";
-                            req.Timeout = 400;
+                            req.KeepAlive = true;
+                            req.ServicePoint.Expect100Continue = false;
+                            bool isLocalOrLan = rUrl.StartsWith("http://127.0.0.1") || rUrl.StartsWith("http://192.168.") || rUrl.StartsWith("http://10.") || rUrl.StartsWith("http://172.");
+                            req.Timeout = isLocalOrLan ? 450 : 2500;
                             req.Proxy = null;
                             req.Headers["X-Source-Id"] = srcId;
                             req.Headers["X-Unattended-Access"] = "true";

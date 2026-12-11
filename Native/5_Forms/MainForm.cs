@@ -3900,6 +3900,42 @@ namespace JDroidXDesk.Native
                     {
                         if (!candidateUrls.Contains(lanEp)) candidateUrls.Add(lanEp);
                     }
+                    else
+                    {
+                        // 0c. Relay-Assisted LAN Endpoint Lookup (resilient when UDP 8089 broadcast is blocked by router/firewall)
+                        try
+                        {
+                            int gPort = (db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.localPort > 0) ? db.Settings.connection.localPort : 7700;
+                            HttpWebRequest dReq = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + gPort + "/api/relay/devices");
+                            dReq.Method = "GET";
+                            dReq.Timeout = 200;
+                            dReq.Proxy = null;
+                            using (HttpWebResponse dResp = (HttpWebResponse)dReq.GetResponse())
+                            using (StreamReader sr = new StreamReader(dResp.GetResponseStream()))
+                            {
+                                string dJson = sr.ReadToEnd();
+                                JavaScriptSerializer ser = new JavaScriptSerializer();
+                                Dictionary<string, object> dRoot = ser.Deserialize<Dictionary<string, object>>(dJson);
+                                if (dRoot != null && dRoot.ContainsKey("data") && dRoot["data"] is System.Collections.IEnumerable)
+                                {
+                                    string cleanTarget = targetId.Replace("-", "").Replace(" ", "");
+                                    foreach (object item in (System.Collections.IEnumerable)dRoot["data"])
+                                    {
+                                        Dictionary<string, object> dev = item as Dictionary<string, object>;
+                                        if (dev == null) continue;
+                                        string dId = dev.ContainsKey("id") ? Convert.ToString(dev["id"]).Replace("-", "").Replace(" ", "") : "";
+                                        string dLan = dev.ContainsKey("lanEndpoint") ? Convert.ToString(dev["lanEndpoint"]) : "";
+                                        if (dId == cleanTarget && !string.IsNullOrEmpty(dLan) && dLan.StartsWith("http"))
+                                        {
+                                            if (!candidateUrls.Contains(dLan)) candidateUrls.Add(dLan);
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        catch { }
+                    }
                 }
 
                 string tunEp;
@@ -3967,31 +4003,36 @@ namespace JDroidXDesk.Native
                 }
             }
 
-            // 5. Online Cloud Middle Bridge & Cloudflare Ingress (Always-On Outbound Rendezvous)
-            string cloudBridge = "https://desk.jdroid-x.com";
-            if (!candidateUrls.Contains(cloudBridge))
+            // 5. Local Central Relay Gateway (port 7700) — eliminates 2000ms+ Cloudflare hairpin when server.js runs on this host
+            int localGatewayPort = (db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.localPort > 0) ? db.Settings.connection.localPort : 7700;
+            string localGatewayUrl = "http://127.0.0.1:" + localGatewayPort;
+            if (!candidateUrls.Contains(localGatewayUrl))
             {
                 if (candidateUrls.Count > 0 && (candidateUrls[0].Contains("192.168.") || candidateUrls[0].Contains("10.") || candidateUrls[0].Contains("172.")))
                 {
-                    candidateUrls.Insert(1, cloudBridge);
+                    candidateUrls.Insert(1, localGatewayUrl);
                 }
                 else
                 {
-                    candidateUrls.Insert(0, cloudBridge);
+                    candidateUrls.Insert(0, localGatewayUrl);
                 }
             }
 
-            // Local loopback is ONLY permitted when targetId is explicitly localhost or 127.0.0.1
+            // 6. Online Cloud Middle Bridge & Cloudflare Ingress (Always-On Outbound Rendezvous)
+            string cloudBridge = "https://desk.jdroid-x.com";
+            if (!candidateUrls.Contains(cloudBridge))
+            {
+                candidateUrls.Add(cloudBridge);
+            }
+
+            // Local EmbeddedRelayServer loopback (8088) is ONLY permitted when targetId is explicitly localhost or self-registration
             bool isExplicitLoopback = !string.IsNullOrEmpty(targetId) && (targetId.Contains("127.0.0.1") || targetId.ToLower().Contains("localhost"));
             bool isSelfRegistration = string.IsNullOrEmpty(targetId);
             if (isExplicitLoopback || isSelfRegistration)
             {
                 int rPort = (db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.relayPort > 0) ? db.Settings.connection.relayPort : 8088;
-                int gPort = (db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.localPort > 0) ? db.Settings.connection.localPort : 7700;
                 string rUrl = "http://127.0.0.1:" + rPort;
-                string gUrl = "http://127.0.0.1:" + gPort;
                 if (!candidateUrls.Contains(rUrl)) candidateUrls.Add(rUrl);
-                if (!candidateUrls.Contains(gUrl)) candidateUrls.Add(gUrl);
             }
             else
             {

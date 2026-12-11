@@ -120,6 +120,36 @@ namespace JDroidXDesk.Native
                         ExtractEmbeddedResource(kvp.Value, kvp.Key, false);
                     }
                 }
+                EnsureDesktopShortcut();
+            }
+            catch { }
+        }
+
+        public static void EnsureDesktopShortcut()
+        {
+            try
+            {
+                string installDir = GetStandardInstallDirectory();
+                string installExe = Path.Combine(installDir, "jDroid-X-Desk.exe");
+                string currentExe = Assembly.GetExecutingAssembly().Location;
+                string targetExe = File.Exists(installExe) ? installExe : currentExe;
+                string workDir = File.Exists(installExe) ? installDir : AppDomain.CurrentDomain.BaseDirectory;
+                if (string.IsNullOrEmpty(targetExe) || !File.Exists(targetExe)) return;
+
+                string[] desktopDirs = new string[] {
+                    Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+                    Environment.GetFolderPath(Environment.SpecialFolder.Desktop)
+                };
+                HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (string d in desktopDirs)
+                {
+                    if (string.IsNullOrEmpty(d) || !Directory.Exists(d) || !seen.Add(d)) continue;
+                    string lnkPath = Path.Combine(d, "jDroid-X-Desk.lnk");
+                    if (!File.Exists(lnkPath))
+                    {
+                        CreateWindowsShortcut(lnkPath, targetExe, workDir, "jDroid-X-Desk Enterprise Remote Desktop Console");
+                    }
+                }
             }
             catch { }
         }
@@ -261,12 +291,12 @@ namespace JDroidXDesk.Native
                 bool hasIcon = File.Exists(iconLocation);
 
                 string vbsCode = "Set oWS = WScript.CreateObject(\"WScript.Shell\")\r\n" +
-                                 "sLinkFile = \"" + shortcutPath.Replace("\\", "\\\\") + "\"\r\n" +
+                                 "sLinkFile = \"" + shortcutPath.Replace("\"", "\"\"") + "\"\r\n" +
                                  "Set oLink = oWS.CreateShortcut(sLinkFile)\r\n" +
-                                 "oLink.TargetPath = \"" + targetPath.Replace("\\", "\\\\") + "\"\r\n" +
-                                 "oLink.WorkingDirectory = \"" + workingDir.Replace("\\", "\\\\") + "\"\r\n" +
-                                 "oLink.Description = \"" + description + "\"\r\n" +
-                                 (hasIcon ? "oLink.IconLocation = \"" + iconLocation.Replace("\\", "\\\\") + ",0\"\r\n" : "") +
+                                 "oLink.TargetPath = \"" + targetPath.Replace("\"", "\"\"") + "\"\r\n" +
+                                 "oLink.WorkingDirectory = \"" + workingDir.Replace("\"", "\"\"") + "\"\r\n" +
+                                 "oLink.Description = \"" + description.Replace("\"", "\"\"") + "\"\r\n" +
+                                 (hasIcon ? "oLink.IconLocation = \"" + iconLocation.Replace("\"", "\"\"") + ",0\"\r\n" : "") +
                                  "oLink.Save\r\n";
 
                 File.WriteAllText(vbsScript, vbsCode);
