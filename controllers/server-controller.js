@@ -23,6 +23,8 @@ const { registerSignalingRoutes } = require('../routes/signaling-routes');
 const { registerAuthInvitesRoutes } = require('../routes/auth-invites-routes');
 const { registerRelayStreamRoutes } = require('../routes/relay-stream-routes');
 const { registerSystemHealthRoutes } = require('../routes/system-health-routes');
+const { SecurityGuardService } = require('../services/security-guard-service');
+const securityGuard = new SecurityGuardService();
 
 // Autonomous In-Memory High-Speed Cloud Relay Hub (Desk 1 <--> Desk 2 AnyDesk Parity)
 const relayFrames = new Map();     // targetId -> { b64, rawBytes, timestamp }
@@ -391,7 +393,7 @@ class ServerController {
         // 5b. PERMISSION PROFILES & CLIENTS (Modular Sub-Router)
         // ==========================================
         registerSettingsPermissionRoutes(app, dbContext);
-        registerAuthInvitesRoutes(app, { readDB, writeDB, signalingService: anydeskSignalingOrchestrator });
+        registerAuthInvitesRoutes(app, { readDB, writeDB, signalingService: anydeskSignalingOrchestrator, securityGuard });
         registerRelayStreamRoutes(app, { readDB, signalingService: anydeskSignalingOrchestrator });
         registerSystemHealthRoutes(app, { readDB, getNativePort: dbContext.getNativePort, getTunnelConfig: dbContext.getTunnelConfig });
 
@@ -461,13 +463,14 @@ class ServerController {
 
         app.post('/api/logs', (req, res) => {
             const db = readDB();
-            const log = {
+            const rawLog = {
                 id: Date.now().toString(),
                 level: req.body.level || req.body.status || 'INFO',
                 stage: req.body.stage || 'GENERAL',
                 msg: req.body.msg || req.body.details || req.body.action || '',
                 timestamp: new Date().toISOString()
             };
+            const log = securityGuard.sanitizeLogEntry(rawLog);
             if (!Array.isArray(db.logs)) db.logs = [];
             db.logs.unshift(log);
             writeDB(db);
@@ -662,11 +665,14 @@ class ServerController {
                 durationSeconds: 0
             };
             if (!Array.isArray(db.sessions)) db.sessions = [];
+            const lease = securityGuard.issueLease(session.id, session.targetId, null, db);
+            session.sessionToken = lease.token;
+            session.leaseExpiresAt = lease.expiresAt;
             db.sessions.push(session);
             if (!Array.isArray(db.sessions_active)) db.sessions_active = [];
             db.sessions_active.push(session);
             writeDB(db);
-            res.json({ success: true, data: session });
+            res.json({ success: true, data: session, sessionToken: lease.token, leaseExpiresAt: lease.expiresAt });
         });
 
         app.put('/api/sessions/:id', (req, res) => {
@@ -709,6 +715,7 @@ class ServerController {
                     relayCurtains.delete(targetId);
                     relayMonitors.delete(targetId);
                     relayControlLeases.delete(targetId);
+                    securityGuard.revokeByTargetOrSession(targetId, req.params.id);
                     lifecycleStates.set(targetId, 'TERMINATED');
                 }
             }
@@ -730,6 +737,7 @@ class ServerController {
                     relayCurtains.delete(targetId);
                     relayMonitors.delete(targetId);
                     relayControlLeases.delete(targetId);
+                    securityGuard.revokeByTargetOrSession(targetId, req.params.id);
                     lifecycleStates.set(targetId, 'TERMINATED');
                 }
             }
@@ -767,9 +775,48 @@ class ServerController {
                 });
             }
 
+            const clientIp = SecurityGuardService.extractClientIp(req);
+            const rateCheck = securityGuard.checkRateLimit(clientIp, req.body.targetId, db);
+            if (!rateCheck.allowed) {
+                res.setHeader('Retry-After', String(rateCheck.retryAfterSeconds));
+                return res.status(429).json({
+                    success: false,
+                    error: `Too many failed authentication attempts. Locked out for ${rateCheck.retryAfterSeconds}s.`,
+                    retryAfterSeconds: rateCheck.retryAfterSeconds
+                });
+            }
+
             const providedPass = (req.body && req.body.password ? String(req.body.password).trim() : '');
-            if (providedPass && (providedPass === hostPasscode || providedPass.replace(/\D/g, '') === hostPasscode.replace(/\D/g, ''))) {
-                isUnattended = true;
+            if (providedPass) {
+                if (providedPass === hostPasscode || providedPass.replace(/\D/g, '') === hostPasscode.replace(/\D/g, '')) {
+                    isUnattended = true;
+                    securityGuard.recordSuccess(clientIp, req.body.targetId);
+                } else {
+                    const failInfo = securityGuard.recordFailure(clientIp, req.body.targetId, db);
+                    if (Array.isArray(db.logs)) {
+                        db.logs.unshift(securityGuard.sanitizeLogEntry({
+                            id: `SEC-FAIL-${Date.now()}`,
+                            level: 'SECURITY_AUDIT',
+                            stage: 'AUTH_RATE_LIMIT',
+                            msg: `Failed passcode attempt from ${clientIp} for target ${req.body.targetId} (attempts=${failInfo.attempts})`,
+                            timestamp: new Date().toISOString()
+                        }));
+                        writeDB(db);
+                    }
+                    if (failInfo.locked) {
+                        res.setHeader('Retry-After', String(failInfo.retryAfterSeconds));
+                        return res.status(429).json({
+                            success: false,
+                            error: `Rate limit exceeded. Locked out for ${failInfo.retryAfterSeconds}s.`,
+                            retryAfterSeconds: failInfo.retryAfterSeconds
+                        });
+                    }
+                    return res.status(401).json({
+                        success: false,
+                        error: 'Invalid passcode.',
+                        attemptsRemaining: failInfo.attemptsRemaining
+                    });
+                }
             }
             if (isLocalHostTarget && db.settings && db.settings.access && db.settings.access.unattendedAccess && !db.settings.access.requirePasscode) {
                 isUnattended = true;
@@ -802,6 +849,11 @@ class ServerController {
                     permissions: inv.permissions,
                     createdAt: new Date().toISOString()
                 };
+                const lease = securityGuard.issueLease(sess.id, sess.targetId, sess.permissions, db);
+                sess.sessionToken = lease.token;
+                sess.leaseExpiresAt = lease.expiresAt;
+                inv.sessionToken = lease.token;
+                inv.leaseExpiresAt = lease.expiresAt;
                 db.sessions.push(sess);
                 anydeskSignalingOrchestrator.syncExternalSession(sess);
                 // Also queue session_start into target's relay input queue so host immediately ramps to 60 FPS
@@ -885,6 +937,9 @@ class ServerController {
                     endedAt: null,
                     durationSeconds: 0
                 };
+                const lease = securityGuard.issueLease(session.id, session.targetId, grantedPermissions, db);
+                session.sessionToken = lease.token;
+                session.leaseExpiresAt = lease.expiresAt;
                 db.sessions.push(session);
                 anydeskSignalingOrchestrator.syncExternalSession(session);
             }
@@ -1060,6 +1115,10 @@ class ServerController {
         // High-Speed RAW Binary Stream Push (0 Base64, 0 JSON overhead - 60 FPS)
         app.post(['/api/relay/push_bin', '/api/relay/push_raw'], (req, res) => {
             const targetId = req.query.targetId || req.headers['x-target-id'] || 'DEFAULT';
+            const leaseAuth = securityGuard.authorizeRelayRequest(req, targetId);
+            if (!leaseAuth.allowed) {
+                return res.status(leaseAuth.status || 401).json({ success: false, error: leaseAuth.error });
+            }
             let rawBytes = null;
 
             if (Buffer.isBuffer(req.body) && req.body.length > 0) {
@@ -1132,6 +1191,10 @@ class ServerController {
         // Continuous Persistent Binary Stream (Zero RTT 60 FPS JDXD Protocol)
         app.get('/api/relay/stream_bin/:targetId', (req, res) => {
             const targetId = req.params.targetId || req.query.targetId || 'DEFAULT';
+            const leaseAuth = securityGuard.authorizeRelayRequest(req, targetId);
+            if (!leaseAuth.allowed) {
+                return res.status(leaseAuth.status || 401).json({ success: false, error: leaseAuth.error });
+            }
             if (targetId !== 'DEFAULT' && targetId !== 'TEST-DESK-1' && targetId !== 'JDX-TEST-9999') {
                 const db = readDB();
                 const activeSession = (db.sessions || []).find(s =>
@@ -1266,6 +1329,10 @@ class ServerController {
         app.post(['/api/relay/push_input', '/api/relay/input'], (req, res) => {
             const targetId = (req.body && req.body.targetId) || req.query.targetId || 'DEFAULT';
             const db = readDB();
+            const leaseAuth = securityGuard.authorizeRelayRequest(req, targetId, db);
+            if (!leaseAuth.allowed) {
+                return res.status(leaseAuth.status || 401).json({ success: false, error: leaseAuth.error });
+            }
 
             // 1. Session Authorization & Active Lease Verification
             const cleanTarget = normalizeId(targetId);
