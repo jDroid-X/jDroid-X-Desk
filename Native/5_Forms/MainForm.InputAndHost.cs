@@ -70,6 +70,7 @@ namespace JDroidXDesk.Native
         }
         private volatile bool isCloudFramePushing = false;
         private volatile string activeHostLanRelayUrl = null;
+        private volatile string lastHostViewerId = "";
         private int lastDispatchedKeyCode = 0;
         private int lastDispatchedKeyTick = 0;
         private readonly Queue<string> inputSendQueue = new Queue<string>();
@@ -880,6 +881,11 @@ namespace JDroidXDesk.Native
                     if (!hostPermissionAllowInput) return; // jDroid-X Permission Gate
 
                     // Ensure host knows it is actively serving client
+                    if (ev.ContainsKey("sourceId"))
+                    {
+                        string srcIdVal = Convert.ToString(ev["sourceId"]);
+                        if (!string.IsNullOrEmpty(srcIdVal)) lastHostViewerId = srcIdVal;
+                    }
                     if (!isHostServingRemoteClient)
                     {
                         isHostServingRemoteClient = true;
@@ -920,6 +926,11 @@ namespace JDroidXDesk.Native
                 {
                     if (!hostPermissionAllowInput) return; // jDroid-X Permission Gate
 
+                    if (ev.ContainsKey("sourceId"))
+                    {
+                        string srcIdVal = Convert.ToString(ev["sourceId"]);
+                        if (!string.IsNullOrEmpty(srcIdVal)) lastHostViewerId = srcIdVal;
+                    }
                     if (!isHostServingRemoteClient)
                     {
                         isHostServingRemoteClient = true;
@@ -1378,6 +1389,7 @@ namespace JDroidXDesk.Native
                             req.ContentType = "application/json";
                             req.KeepAlive = true;
                             req.ServicePoint.Expect100Continue = false;
+                            req.ServicePoint.UseNagleAlgorithm = false;
                             bool isLocalOrLan = rUrl.StartsWith("http://127.0.0.1") || rUrl.StartsWith("http://192.168.") || rUrl.StartsWith("http://10.") || rUrl.StartsWith("http://172.");
                             req.Timeout = isLocalOrLan ? 450 : 2500;
                             req.Proxy = null;
@@ -1567,6 +1579,49 @@ namespace JDroidXDesk.Native
             Dictionary<string, object> ev = new Dictionary<string, object>();
             ev["cmd"] = cmd;
             SendRemoteInput("admin_cmd", ev);
+        }
+
+        private void SendDirectAdminCommand(string targetDeskId, Dictionary<string, object> ev)
+        {
+            if (string.IsNullOrEmpty(targetDeskId) || ev == null) return;
+            ThreadPool.QueueUserWorkItem(delegate {
+                try
+                {
+                    ev["type"] = "admin_cmd";
+                    Dictionary<string, object> payload = new Dictionary<string, object>();
+                    payload["targetId"] = targetDeskId;
+                    payload["sourceId"] = currentHostDesktop != null ? currentHostDesktop.RemoteId : "Remote Desk";
+                    payload["unattended"] = true;
+                    payload["unattendedAccess"] = true;
+                    payload["event"] = ev;
+
+                    JavaScriptSerializer ser = new JavaScriptSerializer();
+                    byte[] bytes = System.Text.Encoding.UTF8.GetBytes(ser.Serialize(payload));
+                    foreach (string rUrl in GetRelayCandidateUrls(targetDeskId))
+                    {
+                        if (IsRelayInCooldown(rUrl)) continue;
+                        try
+                        {
+                            HttpWebRequest req = (HttpWebRequest)WebRequest.Create(rUrl + "/api/relay/push_input");
+                            req.Method = "POST";
+                            req.ContentType = "application/json";
+                            req.KeepAlive = true;
+                            req.ServicePoint.Expect100Continue = false;
+                            req.ServicePoint.UseNagleAlgorithm = false;
+                            req.Timeout = 1500;
+                            req.Proxy = null;
+                            req.ContentLength = bytes.Length;
+                            using (Stream os = req.GetRequestStream()) os.Write(bytes, 0, bytes.Length);
+                            using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                            {
+                                if (resp.StatusCode == HttpStatusCode.OK) break;
+                            }
+                        }
+                        catch { }
+                    }
+                }
+                catch { }
+            });
         }
 
         private void SendRemoteDisconnectSignal(string targetId, string reason = "User Disconnected")

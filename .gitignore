@@ -14,6 +14,7 @@ Thumbs.db
 *.old
 *.old*
 *.bak.exe
+*.exe.update
 __pycache__/
 scratch/
 graphify-out/

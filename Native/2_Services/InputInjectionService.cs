@@ -309,8 +309,6 @@ namespace JDroidXDesk.Native
 
         public bool InjectKey(ushort vk, bool isKeyUp)
         {
-            if (IsLocalOverrideActive()) return false;
-
             ExecuteWithActiveDesktop(() =>
             {
                 INPUT input = MakeKeyInput(vk, isKeyUp);
@@ -323,7 +321,6 @@ namespace JDroidXDesk.Native
         public bool InjectKeyCombo(params ushort[] virtualKeys)
         {
             if (virtualKeys == null || virtualKeys.Length == 0) return false;
-            if (IsLocalOverrideActive()) return false;
 
             ExecuteWithActiveDesktop(() =>
             {
@@ -345,7 +342,6 @@ namespace JDroidXDesk.Native
         public bool InjectUnicodeText(string text)
         {
             if (string.IsNullOrEmpty(text)) return false;
-            if (IsLocalOverrideActive()) return false;
 
             ExecuteWithActiveDesktop(() =>
             {

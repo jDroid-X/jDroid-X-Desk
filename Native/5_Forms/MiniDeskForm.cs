@@ -463,9 +463,9 @@ namespace JDroidXDesk.Native
                 if (mainForm != null) mainForm.AddCurrentTargetToFavorites();
             }, 30);
 
-            btnSwitchSides = CreateToolbarIconBtn("⇄", "Switch Sides - Reverse session control direction", () => {
+            btnSwitchSides = CreateToolbarIconBtn("⇔", "Swap Sides (⇔): Desk1 Host <-> Desk2 Client", () => {
                 if (mainForm != null) mainForm.RequestSwitchSides();
-            }, 30);
+            }, 34);
 
             btnDisplay = CreateToolbarIconBtn("🖵 1", "Switch Active Display / Monitor", () => {
                 if (mainForm != null) {
@@ -981,6 +981,23 @@ namespace JDroidXDesk.Native
         }
 
         // --- Connection Triggers & Actions ---
+        public void ConnectToDesk(string targetId)
+        {
+            if (this.InvokeRequired)
+            {
+                this.BeginInvoke(new Action(() => ConnectToDesk(targetId)));
+                return;
+            }
+            if (string.IsNullOrEmpty(targetId)) return;
+            RestoreFromTray();
+            if (txtRemoteDeskCode != null) txtRemoteDeskCode.Text = targetId;
+            if (mainForm != null)
+            {
+                lblFooterStatus.Text = "🟡 Swapping Sides -> Connecting to " + targetId + "...";
+                mainForm.InitiateRemoteConnection(targetId, keepMiniActive: true);
+            }
+        }
+
         private void TriggerConnect()
         {
             string target = txtRemoteDeskCode.Text.Trim();

@@ -1,9 +1,9 @@
 ﻿{
-    "version":  "2.5.1.9",
+    "version":  "2.5.2.0",
     "releaseDate":  "2026-12-11",
-    "exeSize":  852984,
-    "sha256":  "30a92b4ede8d354a8f0b47400db4a0941f5c652a01f70c93e17075d93a023ddd",
+    "exeSize":  852472,
+    "sha256":  "638d88b32dd6f1a9242e4b1cef19e96ccf641d25f8f4144f4e0e934dd0e26c31",
     "minDeskSupported":  true,
     "exeUrl":  "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main/jDroid-X-Desk.exe",
-    "description":  "jDroid-X-Desk v2.5.1.9: PushLocalHostFrame 30s Route Cooldown + D3D11 GPU Offload + 127.0.0.1:7700 Input Fast-Path"
+    "description":  "jDroid-X-Desk v2.5.2.0: AnyDesk REA Input Optimization + Bidirectional Header Swap (<=>)"
 }

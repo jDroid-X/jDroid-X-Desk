@@ -948,7 +948,7 @@ namespace JDroidXDesk.Native
             Button btnScreenshot = CreateToolbarBtn("📸 Screenshot", (s, e) => CaptureRemoteScreenshot());
             Button btnBlockInput = CreateToolbarBtn("🚫 Block Input", (s, e) => ToggleBlockRemoteUserInput((Button)s));
             Button btnFiles = CreateToolbarBtn("📁 Files", (s, e) => OpenRemoteFileManager());
-            Button btnSwitchSides = CreateToolbarBtn("⚡ Switch Sides", (s, e) => RequestSwitchSides());
+            Button btnSwitchSides = CreateToolbarBtn("⇔ Swap Sides", (s, e) => RequestSwitchSides());
             Button btnChat = CreateToolbarBtn("💬 Chat", (s, e) => OpenInSessionChat());
 
             leftTools.Controls.Add(btnDisplay);
@@ -1113,31 +1113,78 @@ namespace JDroidXDesk.Native
         public void RequestSwitchSides()
         {
             string localDeskId = currentHostDesktop != null ? currentHostDesktop.RemoteId : "";
+            bool wasViewer = isSessionActive && !string.IsNullOrEmpty(activeReceiverTargetId);
+            string peerId = wasViewer ? activeReceiverTargetId : lastHostViewerId;
+
+            if (string.IsNullOrEmpty(peerId))
+            {
+                ShowToast("No active peer connected to swap sides with.");
+                return;
+            }
+
             Dictionary<string, object> ev = new Dictionary<string, object>();
             ev["cmd"] = "switch_sides";
             ev["viewerDeskId"] = localDeskId;
-            SendRemoteInput("admin_cmd", ev);
-            ShowToast("⚡ Sent switch sides request to remote desk.");
+            SendDirectAdminCommand(peerId, ev);
+
+            if (wasViewer)
+            {
+                // Desk1 (Viewer) -> becomes Host: release viewer stream & authorize peer
+                try { AbortSessionConnection("Swapped roles: This desk is now Host for " + peerId); } catch { }
+                EmbeddedRelayServer.Instance.AuthorizeViewer(peerId);
+                isHostServingRemoteClient = true;
+                lastHostViewerId = peerId;
+                ShowToast("⇔ Swapped Sides: This desk is now HOST. Awaiting " + peerId + "...");
+            }
+            else
+            {
+                // Desk2 (Host) -> becomes Viewer: connect back to peerId
+                ShowToast("⇔ Swapping Sides: Connecting as Client to " + peerId + "...");
+                ThreadPool.QueueUserWorkItem(delegate {
+                    Thread.Sleep(450);
+                    if (this.IsHandleCreated && !this.IsDisposed)
+                    {
+                        this.BeginInvoke(new Action(() => ConnectAsSwappedViewer(peerId)));
+                    }
+                });
+            }
+        }
+
+        private void ConnectAsSwappedViewer(string targetDeskId)
+        {
+            if (string.IsNullOrEmpty(targetDeskId)) return;
+            isHostServingRemoteClient = false;
+            if (ActiveMiniForm != null && !ActiveMiniForm.IsDisposed)
+            {
+                ActiveMiniForm.ConnectToDesk(targetDeskId);
+                return;
+            }
+            if (txtTargetId != null) txtTargetId.Text = targetDeskId;
+            if (modernCardTargetBox != null) modernCardTargetBox.Text = targetDeskId;
+            if (!isSessionActive) ToggleSessionConnection();
         }
 
         private void HandleSwitchSidesRequested(string viewerDeskId)
         {
-            ShowToast("⚡ Remote desk requested side switch. Initiating connection back to " + viewerDeskId + "...");
-            if (txtTargetId != null && !string.IsNullOrEmpty(viewerDeskId))
+            if (string.IsNullOrEmpty(viewerDeskId)) return;
+            if (isSessionActive)
             {
-                txtTargetId.Text = viewerDeskId;
+                // Currently Viewer -> become Host for peer
+                ShowToast("⇔ Remote desk initiated swap. This desk is now HOST for " + viewerDeskId + ".");
+                try { AbortSessionConnection("Swapped roles: This desk is now Host."); } catch { }
+                EmbeddedRelayServer.Instance.AuthorizeViewer(viewerDeskId);
+                isHostServingRemoteClient = true;
+                lastHostViewerId = viewerDeskId;
+                return;
             }
-            if (modernCardTargetBox != null && !string.IsNullOrEmpty(viewerDeskId))
-            {
-                modernCardTargetBox.Text = viewerDeskId;
-            }
+
+            // Currently Host -> become Viewer and connect to peer
+            ShowToast("⇔ Remote desk initiated swap. Connecting back to " + viewerDeskId + "...");
             ThreadPool.QueueUserWorkItem(delegate {
-                Thread.Sleep(600);
+                Thread.Sleep(450);
                 if (this.IsHandleCreated && !this.IsDisposed)
                 {
-                    this.BeginInvoke(new Action(() => {
-                        if (!isSessionActive) ToggleSessionConnection();
-                    }));
+                    this.BeginInvoke(new Action(() => ConnectAsSwappedViewer(viewerDeskId)));
                 }
             });
         }
