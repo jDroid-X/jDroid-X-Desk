@@ -214,6 +214,17 @@ namespace JDroidXDesk.Native
             };
         }
 
+        private void StyleColorfulButton(Button btn, Color accentColor)
+        {
+            if (btn == null || btn.IsDisposed) return;
+            bool dark = ThemePalette.IsDarkTheme;
+            btn.ForeColor = accentColor;
+            btn.BackColor = dark ? Color.FromArgb(30, 41, 59) : Color.FromArgb(248, 250, 252);
+            btn.FlatAppearance.BorderColor = Color.FromArgb(dark ? 120 : 80, accentColor);
+            btn.FlatAppearance.MouseOverBackColor = Color.FromArgb(dark ? 70 : 38, accentColor);
+            btn.FlatAppearance.MouseDownBackColor = Color.FromArgb(dark ? 105 : 65, accentColor);
+        }
+
         private Button CreateToolbarIconBtn(string text, string tooltip, Action onClick, Color accentColor, int width = 32)
         {
             Button btn = new Button
@@ -222,16 +233,12 @@ namespace JDroidXDesk.Native
                 Size = new Size(width, 28),
                 FlatStyle = FlatStyle.Flat,
                 Font = new Font("Segoe UI Emoji", 9.5f, FontStyle.Bold),
-                ForeColor = accentColor,
-                BackColor = ThemePalette.IsDarkTheme ? Color.FromArgb(30, 41, 59) : Color.FromArgb(241, 245, 249),
                 Cursor = Cursors.Hand,
                 Margin = new Padding(2, 4, 2, 4),
                 TextAlign = ContentAlignment.MiddleCenter
             };
             btn.FlatAppearance.BorderSize = 1;
-            btn.FlatAppearance.BorderColor = Color.FromArgb(ThemePalette.IsDarkTheme ? 110 : 75, accentColor);
-            btn.FlatAppearance.MouseOverBackColor = Color.FromArgb(ThemePalette.IsDarkTheme ? 70 : 40, accentColor);
-            btn.FlatAppearance.MouseDownBackColor = Color.FromArgb(ThemePalette.IsDarkTheme ? 100 : 70, accentColor);
+            StyleColorfulButton(btn, accentColor);
             actionButtonAccents[btn] = accentColor;
             toolTip.SetToolTip(btn, tooltip);
             btn.Click += (s, e) => onClick();
@@ -281,15 +288,10 @@ namespace JDroidXDesk.Native
 
                 foreach (var kv in actionButtonAccents)
                 {
-                    Button b = kv.Key;
-                    Color acc = kv.Value;
-                    if (b == null || b.IsDisposed) continue;
-                    b.ForeColor = acc;
-                    b.BackColor = dark ? Color.FromArgb(30, 41, 59) : Color.FromArgb(248, 250, 252);
-                    b.FlatAppearance.BorderColor = Color.FromArgb(dark ? 120 : 80, acc);
-                    b.FlatAppearance.MouseOverBackColor = Color.FromArgb(dark ? 70 : 38, acc);
-                    b.FlatAppearance.MouseDownBackColor = Color.FromArgb(dark ? 105 : 65, acc);
+                    StyleColorfulButton(kv.Key, kv.Value);
                 }
+                if (txtRemoteDeskCode != null) txtRemoteDeskCode.ApplyTheme();
+                if (txtRemotePass != null) txtRemotePass.ApplyTheme();
 
                 if (pnlPreConnect != null) pnlPreConnect.BackColor = ThemePalette.ColorBgWorkspace;
                 if (cardThisDesk != null)
@@ -600,21 +602,16 @@ namespace JDroidXDesk.Native
             btnHeaderTheme.FlatAppearance.BorderSize = 0;
             toolTip.SetToolTip(btnHeaderTheme, "Toggle Light / Dark Theme");
             btnHeaderTheme.Click += (s, e) => {
-                ThemePalette.SetTheme(ThemePalette.IsDarkTheme ? "light-theme" : "dark-theme");
+                string nextTheme = ThemePalette.IsDarkTheme ? "light-theme" : "dark-theme";
+                if (mainForm != null && !mainForm.IsDisposed)
+                {
+                    mainForm.SetAndPersistTheme(nextTheme);
+                }
+                else
+                {
+                    ThemePalette.SetTheme(nextTheme);
+                }
                 ApplyTheme();
-                string savedTheme = ThemePalette.IsDarkTheme ? "dark" : "light";
-                System.Threading.ThreadPool.QueueUserWorkItem(delegate {
-                    try
-                    {
-                        var dbSave = new DatabaseContext();
-                        if (dbSave.Settings != null)
-                        {
-                            dbSave.Settings.theme = savedTheme;
-                            dbSave.Save();
-                        }
-                    }
-                    catch { }
-                });
             };
 
             btnHeaderProfile = new Button
@@ -879,7 +876,17 @@ namespace JDroidXDesk.Native
             toolTip.SetToolTip(btnOpenWeb, "Open desk.jdroid-x.com (Web Connection Portal)");
             btnOpenWeb.Click += (s, e) => {
                 try {
-                    Process.Start("http://localhost:7700/jdroid-x-desk/index.html#remote-console");
+                    int webPort = 7700;
+                    try
+                    {
+                        var dbPort = new DatabaseContext();
+                        if (dbPort.Settings != null && dbPort.Settings.connection != null && dbPort.Settings.connection.tunnelPort > 0)
+                        {
+                            webPort = dbPort.Settings.connection.tunnelPort;
+                        }
+                    }
+                    catch { }
+                    Process.Start("http://localhost:" + webPort + "/jdroid-x-desk/index.html#remote-console");
                 } catch { }
             };
 
@@ -1016,14 +1023,11 @@ namespace JDroidXDesk.Native
                     Size = new Size(92, 42),
                     FlatStyle = FlatStyle.Flat,
                     Font = new Font("Segoe UI Emoji", 9.5f, FontStyle.Bold),
-                    BackColor = ThemePalette.IsDarkTheme ? Color.FromArgb(30, 41, 59) : Color.White,
-                    ForeColor = accentColor,
                     Cursor = Cursors.Hand,
                     Margin = new Padding(0, 0, 10, 6)
                 };
-                btn.FlatAppearance.BorderColor = Color.FromArgb(ThemePalette.IsDarkTheme ? 120 : 80, accentColor);
                 btn.FlatAppearance.BorderSize = 1;
-                btn.FlatAppearance.MouseOverBackColor = Color.FromArgb(ThemePalette.IsDarkTheme ? 70 : 35, accentColor);
+                StyleColorfulButton(btn, accentColor);
                 actionButtonAccents[btn] = accentColor;
                 toolTip.SetToolTip(btn, tip);
                 btn.Click += (s, e) => action();

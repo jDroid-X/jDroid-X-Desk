@@ -1115,7 +1115,7 @@ class ServerController {
         // High-Speed RAW Binary Stream Push (0 Base64, 0 JSON overhead - 60 FPS)
         app.post(['/api/relay/push_bin', '/api/relay/push_raw'], (req, res) => {
             const targetId = req.query.targetId || req.headers['x-target-id'] || 'DEFAULT';
-            const leaseAuth = securityGuard.authorizeRelayRequest(req, targetId);
+            const leaseAuth = securityGuard.authorizeRelayRequest(req, targetId, readDB());
             if (!leaseAuth.allowed) {
                 return res.status(leaseAuth.status || 401).json({ success: false, error: leaseAuth.error });
             }
@@ -1191,12 +1191,12 @@ class ServerController {
         // Continuous Persistent Binary Stream (Zero RTT 60 FPS JDXD Protocol)
         app.get('/api/relay/stream_bin/:targetId', (req, res) => {
             const targetId = req.params.targetId || req.query.targetId || 'DEFAULT';
-            const leaseAuth = securityGuard.authorizeRelayRequest(req, targetId);
+            const db = readDB();
+            const leaseAuth = securityGuard.authorizeRelayRequest(req, targetId, db);
             if (!leaseAuth.allowed) {
                 return res.status(leaseAuth.status || 401).json({ success: false, error: leaseAuth.error });
             }
             if (targetId !== 'DEFAULT' && targetId !== 'TEST-DESK-1' && targetId !== 'JDX-TEST-9999') {
-                const db = readDB();
                 const activeSession = (db.sessions || []).find(s =>
                     (s.targetId === targetId || s.remoteId === targetId) && (s.status === 'ACTIVE' || s.status === 'CONNECTED_CONTROL_ENABLED')
                 );

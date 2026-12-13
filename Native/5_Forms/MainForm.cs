@@ -2558,6 +2558,11 @@ namespace JDroidXDesk.Native
             }
         }
 
+        public void SetAndPersistTheme(string themeKey)
+        {
+            ApplyThemeParadigm(themeKey, true, true);
+        }
+
         private void ApplyThemeParadigm(string themeKey, bool saveToDb = true, bool userInitiated = false)
         {
             if (string.IsNullOrEmpty(themeKey)) return;
