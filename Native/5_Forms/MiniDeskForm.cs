@@ -245,7 +245,7 @@ namespace JDroidXDesk.Native
             return btn;
         }
 
-        private void ApplyTheme()
+        public void ApplyTheme()
         {
             this.SuspendLayout();
             try

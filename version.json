@@ -1,9 +1,9 @@
 ﻿{
-    "version":  "2.5.4.2",
+    "version":  "2.5.4.3",
     "releaseDate":  "2026-12-13",
-    "exeSize":  863224,
-    "sha256":  "ed96064cacf9e7e119abb4deaa37f6140ad8d61feff43c5dc9a4d34fbc2ffa72",
+    "exeSize":  880632,
+    "sha256":  "e0977ef401d6875ba8f12b1c030d2d364293cd96f6847f6aea970cf600ef6c07",
     "minDeskSupported":  true,
     "exeUrl":  "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main/jDroid-X-Desk.exe",
-    "description":  "jDroid-X-Desk v2.5.4.2: Strict WAN Lease Parity (push_bin/stream_bin/push_input), Two-Way Theme Sync & Dynamic Port/UI Helpers"
+    "description":  "jDroid-X-Desk v2.5.4.3: Closed Bidirectional Theme Feedback Loop (MainForm <-> MiniDeskForm) & Full E2E Parity"
 }

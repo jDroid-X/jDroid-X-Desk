@@ -2582,6 +2582,10 @@ namespace JDroidXDesk.Native
             try
             {
                 ApplyThemeToApp();
+                if (miniDeskForm != null && !miniDeskForm.IsDisposed)
+                {
+                    miniDeskForm.ApplyTheme();
+                }
             }
             finally
             {
