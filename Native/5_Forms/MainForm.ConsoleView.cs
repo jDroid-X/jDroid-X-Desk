@@ -631,8 +631,11 @@ namespace JDroidXDesk.Native
 
             Label lShareStatus = new Label { Text = "● Ready", Font = new Font("Segoe UI", 7.4f, FontStyle.Bold), ForeColor = Color.FromArgb(16, 185, 129), AutoSize = true, Margin = new Padding(4, 5, 0, 0) };
 
+            ModernButton btnCardDownload = new ModernButton { Text = "⬇ .EXE", Size = new Size(64, 24), NormalColor = Color.FromArgb(16, 185, 129), HoverColor = Color.FromArgb(5, 150, 105), TextColor = Color.White, Font = new Font("Segoe UI", 7.5f, FontStyle.Bold), Margin = new Padding(0, 0, 6, 0) };
+            btnCardDownload.Click += (s, e) => { try { Process.Start(GetDownloadExeUrl()); } catch { } };
             shareBtns.Controls.Add(btnCardCopy);
             shareBtns.Controls.Add(btnCardInvite);
+            shareBtns.Controls.Add(btnCardDownload);
             shareBtns.Controls.Add(lShareStatus);
 
             cardShare.Controls.Add(lShareTitle);
@@ -649,7 +652,8 @@ namespace JDroidXDesk.Native
 
             // FRONT VIEW: Connection Actions
             Label lConnTitle = new Label { Text = "📤  Connect to Remote Desk", Font = new Font("Segoe UI", 10.5f, FontStyle.Bold), ForeColor = ThemePalette.ColorTextPrimary, Location = new Point(14, 10), AutoSize = true };
-            Label lConnDesc = new Label { Text = "Enter partner Desk ID (Password is optional):", Font = new Font("Segoe UI", 7.8f), ForeColor = Color.FromArgb(16, 185, 129), Location = new Point(14, 30), AutoSize = true };
+            Label lConnDesc = new Label { Text = "Enter partner Desk ID (Password is optional):", Font = new Font("Segoe UI", 7.8f), ForeColor = ThemePalette.ColorAccentEmerald, Location = new Point(14, 30), AutoSize = true, UseMnemonic = false };
+            Label lDeskPresence = new Label { Text = "⏳ Waiting for partner workstation online presence...", Font = new Font("Segoe UI", 7.5f), ForeColor = ThemePalette.ColorTextSecondary, Location = new Point(14, 90), AutoSize = true, UseMnemonic = false };
 
             int targetInputW = Math.Max(120, Math.Min(220, portalInnerW - 130));
             modernCardTargetBox = new ModernTextBox { Location = new Point(14, 54), Size = new Size(targetInputW, 36), AutoFormatDeskId = true };
@@ -658,6 +662,9 @@ namespace JDroidXDesk.Native
                 txtCardTargetId.Text = modernCardTargetBox.Text;
                 if (txtTargetId != null && txtTargetId.Text != modernCardTargetBox.Text)
                     txtTargetId.Text = modernCardTargetBox.Text;
+                bool online = IsPartnerOnlineOnLan(modernCardTargetBox.Text);
+                lDeskPresence.Text = online ? "🟢 Partner workstation online on LAN" : "⏳ Waiting for partner workstation online presence...";
+                lDeskPresence.ForeColor = online ? ThemePalette.ColorAccentEmerald : ThemePalette.ColorTextSecondary;
             };
 
             btnCardConnect = new ModernButton { Text = "⚡ Connect", Size = new Size(88, 36), Location = new Point(modernCardTargetBox.Right + 8, 54), NormalColor = Color.FromArgb(239, 51, 64), HoverColor = Color.FromArgb(220, 38, 38) };
@@ -666,7 +673,7 @@ namespace JDroidXDesk.Native
                 ToggleSessionConnection();
             };
 
-            cboSavedFleet = new ComboBox { Location = new Point(14, 102), Size = new Size(portalInnerW - 28, 24), DropDownStyle = ComboBoxStyle.DropDownList, BackColor = ThemePalette.ColorBgInput, ForeColor = ThemePalette.ColorTextPrimary, Font = new Font("Segoe UI", 8f) };
+            cboSavedFleet = new ComboBox { Location = new Point(14, 108), Size = new Size(portalInnerW - 28, 24), DropDownStyle = ComboBoxStyle.DropDownList, BackColor = ThemePalette.ColorBgInput, ForeColor = ThemePalette.ColorTextPrimary, Font = new Font("Segoe UI", 8f) };
             cboSavedFleet.Items.Add("-- Quick Select Fleet Workstation --");
             if (db != null && db.Devices != null)
             {
@@ -689,6 +696,7 @@ namespace JDroidXDesk.Native
 
             flipperConnect.FrontView.Controls.Add(lConnTitle);
             flipperConnect.FrontView.Controls.Add(lConnDesc);
+            flipperConnect.FrontView.Controls.Add(lDeskPresence);
             flipperConnect.FrontView.Controls.Add(modernCardTargetBox);
             flipperConnect.FrontView.Controls.Add(btnCardConnect);
             flipperConnect.FrontView.Controls.Add(cboSavedFleet);

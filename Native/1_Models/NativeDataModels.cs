@@ -114,16 +114,16 @@ namespace JDroidXDesk.Native
                 case "theme-solarized-light":
                     IsDarkTheme = false;
                     ColorBgWorkspace = Color.FromArgb(253, 246, 227);
-                    ColorBgCard = Color.FromArgb(238, 232, 213);
+                    ColorBgCard = Color.FromArgb(245, 240, 225);
                     ColorBgCardHeader = Color.FromArgb(253, 246, 227);
-                    ColorBgInput = Color.FromArgb(253, 246, 227);
-                    ColorTextPrimary = Color.FromArgb(101, 123, 131);
-                    ColorTextSecondary = Color.FromArgb(147, 161, 161);
-                    ColorBorderCard = Color.FromArgb(211, 204, 185);
-                    ColorAccentSky = Color.FromArgb(38, 139, 210);
-                    ColorAccentEmerald = Color.FromArgb(133, 153, 0);
-                    ColorAccentAmber = Color.FromArgb(181, 137, 0);
-                    ColorAccentRose = Color.FromArgb(220, 50, 47);
+                    ColorBgInput = Color.FromArgb(255, 252, 242);
+                    ColorTextPrimary = Color.FromArgb(15, 23, 42);
+                    ColorTextSecondary = Color.FromArgb(71, 85, 105);
+                    ColorBorderCard = Color.FromArgb(203, 195, 175);
+                    ColorAccentSky = Color.FromArgb(2, 132, 199);
+                    ColorAccentEmerald = Color.FromArgb(5, 150, 105);
+                    ColorAccentAmber = Color.FromArgb(180, 83, 9);
+                    ColorAccentRose = Color.FromArgb(220, 38, 38);
                     break;
 
                 case "theme-solarized-dark":
@@ -131,25 +131,25 @@ namespace JDroidXDesk.Native
                     ColorBgWorkspace = Color.FromArgb(0, 43, 54);
                     ColorBgCard = Color.FromArgb(7, 54, 66);
                     ColorBgCardHeader = Color.FromArgb(0, 43, 54);
-                    ColorBgInput = Color.FromArgb(0, 43, 54);
-                    ColorTextPrimary = Color.FromArgb(131, 148, 150);
-                    ColorTextSecondary = Color.FromArgb(88, 110, 117);
-                    ColorBorderCard = Color.FromArgb(20, 75, 90);
-                    ColorAccentSky = Color.FromArgb(38, 139, 210);
-                    ColorAccentEmerald = Color.FromArgb(133, 153, 0);
-                    ColorAccentAmber = Color.FromArgb(181, 137, 0);
-                    ColorAccentRose = Color.FromArgb(220, 50, 47);
+                    ColorBgInput = Color.FromArgb(11, 64, 78);
+                    ColorTextPrimary = Color.FromArgb(238, 242, 246);
+                    ColorTextSecondary = Color.FromArgb(165, 185, 190);
+                    ColorBorderCard = Color.FromArgb(24, 92, 110);
+                    ColorAccentSky = Color.FromArgb(56, 189, 248);
+                    ColorAccentEmerald = Color.FromArgb(74, 222, 128);
+                    ColorAccentAmber = Color.FromArgb(250, 204, 21);
+                    ColorAccentRose = Color.FromArgb(251, 113, 133);
                     break;
 
                 case "theme-monokai":
                     IsDarkTheme = true;
                     ColorBgWorkspace = Color.FromArgb(39, 40, 34);
-                    ColorBgCard = Color.FromArgb(62, 61, 50);
+                    ColorBgCard = Color.FromArgb(54, 53, 44);
                     ColorBgCardHeader = Color.FromArgb(39, 40, 34);
                     ColorBgInput = Color.FromArgb(46, 47, 41);
                     ColorTextPrimary = Color.FromArgb(248, 248, 242);
-                    ColorTextSecondary = Color.FromArgb(117, 113, 94);
-                    ColorBorderCard = Color.FromArgb(73, 72, 62);
+                    ColorTextSecondary = Color.FromArgb(203, 200, 185);
+                    ColorBorderCard = Color.FromArgb(90, 88, 76);
                     ColorAccentSky = Color.FromArgb(102, 217, 239);
                     ColorAccentEmerald = Color.FromArgb(166, 226, 46);
                     ColorAccentAmber = Color.FromArgb(253, 151, 31);
@@ -159,11 +159,11 @@ namespace JDroidXDesk.Native
                 case "theme-dracula":
                     IsDarkTheme = true;
                     ColorBgWorkspace = Color.FromArgb(40, 42, 54);
-                    ColorBgCard = Color.FromArgb(68, 71, 90);
+                    ColorBgCard = Color.FromArgb(56, 59, 76);
                     ColorBgCardHeader = Color.FromArgb(40, 42, 54);
-                    ColorBgInput = Color.FromArgb(56, 58, 74);
+                    ColorBgInput = Color.FromArgb(48, 51, 67);
                     ColorTextPrimary = Color.FromArgb(248, 248, 242);
-                    ColorTextSecondary = Color.FromArgb(98, 114, 164);
+                    ColorTextSecondary = Color.FromArgb(189, 198, 230);
                     ColorBorderCard = Color.FromArgb(98, 114, 164);
                     ColorAccentSky = Color.FromArgb(139, 233, 253);
                     ColorAccentEmerald = Color.FromArgb(80, 250, 123);
@@ -177,8 +177,8 @@ namespace JDroidXDesk.Native
                     ColorBgCard = Color.FromArgb(36, 40, 59);
                     ColorBgCardHeader = Color.FromArgb(26, 27, 38);
                     ColorBgInput = Color.FromArgb(31, 35, 53);
-                    ColorTextPrimary = Color.FromArgb(192, 202, 245);
-                    ColorTextSecondary = Color.FromArgb(86, 95, 137);
+                    ColorTextPrimary = Color.FromArgb(226, 232, 248);
+                    ColorTextSecondary = Color.FromArgb(169, 177, 214);
                     ColorBorderCard = Color.FromArgb(65, 72, 104);
                     ColorAccentSky = Color.FromArgb(122, 162, 247);
                     ColorAccentEmerald = Color.FromArgb(158, 206, 106);

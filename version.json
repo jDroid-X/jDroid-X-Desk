@@ -1,9 +1,9 @@
 ﻿{
-    "version":  "2.5.5.0",
+    "version":  "2.5.5.1",
     "releaseDate":  "2026-12-13",
-    "exeSize":  870392,
-    "sha256":  "032c7922cd6e32649cfe49b36382cee7d5d42df60ba20d2e4d01dc9692f6a321",
+    "exeSize":  998904,
+    "sha256":  "ac56efc4c7eef1f0002bca6eedda50ae89b974a1bd6db88a647d4b0db94e496c",
     "minDeskSupported":  true,
     "exeUrl":  "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main/jDroid-X-Desk.exe",
-    "description":  "jDroid-X-Desk v2.5.5.0: Sovereign 2-Column Portal (Image 2 Parity) in Mini + OOPS MVC Desk/Mini Sync"
+    "description":  "jDroid-X-Desk v2.5.5.1: 3D ModernButton Bevel & Color Fix, High-Contrast Themes, Mini Connecting Splash & Desk Sync"
 }

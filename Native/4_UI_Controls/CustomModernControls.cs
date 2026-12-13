@@ -21,6 +21,8 @@ namespace JDroidXDesk.Native
 {
     public class ModernButton : Button
     {
+        private bool _isHovered = false;
+        private bool _isPressed = false;
         public Color NormalColor { get; set; }
         public Color HoverColor { get; set; }
         public Color TextColor { get; set; }
@@ -28,13 +30,12 @@ namespace JDroidXDesk.Native
 
         public ModernButton()
         {
+            this.SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
             this.FlatStyle = FlatStyle.Flat;
             this.FlatAppearance.BorderSize = 0;
             this.NormalColor = Color.FromArgb(239, 51, 64);
             this.HoverColor = Color.FromArgb(200, 30, 45);
             this.TextColor = Color.White;
-            this.BackColor = NormalColor;
-            this.ForeColor = TextColor;
             this.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
             this.Cursor = Cursors.Hand;
             this.BorderRadius = 6;
@@ -43,28 +44,73 @@ namespace JDroidXDesk.Native
         protected override void OnMouseEnter(EventArgs e)
         {
             base.OnMouseEnter(e);
-            this.BackColor = HoverColor;
+            _isHovered = true;
+            this.Invalidate();
         }
 
         protected override void OnMouseLeave(EventArgs e)
         {
             base.OnMouseLeave(e);
-            this.BackColor = NormalColor;
+            _isHovered = false;
+            _isPressed = false;
+            this.Invalidate();
+        }
+
+        protected override void OnMouseDown(MouseEventArgs mevent)
+        {
+            base.OnMouseDown(mevent);
+            _isPressed = true;
+            this.Invalidate();
+        }
+
+        protected override void OnMouseUp(MouseEventArgs mevent)
+        {
+            base.OnMouseUp(mevent);
+            _isPressed = false;
+            this.Invalidate();
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            Rectangle rect = new Rectangle(0, 0, this.Width - 1, this.Height - 1);
-            using (GraphicsPath path = ThemePalette.CreateRoundedPath(rect, BorderRadius))
+            Color bgParent = (this.Parent != null && this.Parent.BackColor != Color.Transparent) ? this.Parent.BackColor : ThemePalette.ColorBgCard;
+            g.Clear(bgParent);
+
+            Color fill = _isHovered ? this.HoverColor : this.NormalColor;
+            if (_isPressed)
             {
-                using (SolidBrush b = new SolidBrush(this.BackColor))
+                fill = Color.FromArgb(Math.Max(0, fill.R - 20), Math.Max(0, fill.G - 20), Math.Max(0, fill.B - 20));
+            }
+            Color fg = (this.TextColor != Color.Empty) ? this.TextColor : this.ForeColor;
+            int yOff = _isPressed ? 1 : 0;
+
+            // 3D Bottom Drop Shadow
+            Rectangle shadowRect = new Rectangle(1, 2, this.Width - 2, this.Height - 3);
+            using (GraphicsPath sp = ThemePalette.CreateRoundedPath(shadowRect, BorderRadius))
+            using (SolidBrush sb = new SolidBrush(Color.FromArgb(85, 0, 0, 0)))
+            {
+                g.FillPath(sb, sp);
+            }
+
+            // Main 3D Raised Face
+            Rectangle rect = new Rectangle(0, yOff, this.Width - 2, this.Height - 4);
+            using (GraphicsPath path = ThemePalette.CreateRoundedPath(rect, BorderRadius))
+            using (SolidBrush b = new SolidBrush(fill))
+            {
+                g.FillPath(b, path);
+                // Top 3D specular highlight rim
+                using (Pen hiPen = new Pen(Color.FromArgb(80, 255, 255, 255), 1f))
                 {
-                    g.FillPath(b, path);
+                    g.DrawLine(hiPen, rect.Left + BorderRadius, rect.Top + 1, rect.Right - BorderRadius, rect.Top + 1);
+                }
+                // Subtle outer 3D border
+                using (Pen bPen = new Pen(Color.FromArgb(65, 0, 0, 0), 1f))
+                {
+                    g.DrawPath(bPen, path);
                 }
             }
-            TextRenderer.DrawText(g, this.Text, this.Font, rect, this.ForeColor, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(g, this.Text, this.Font, rect, fg, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
         }
     }
 
