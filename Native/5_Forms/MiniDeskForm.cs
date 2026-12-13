@@ -27,8 +27,16 @@ namespace JDroidXDesk.Native
         private Button btnTabClose;
         private Button btnTabAdd;
         private Button btnHeaderProfile;
+        private Button btnHeaderTheme;
         private Button btnHeaderFullScreen;
         private ContextMenuStrip menuHamburger;
+        private readonly Dictionary<Button, Color> actionButtonAccents = new Dictionary<Button, Color>();
+        private Label lblThisTitle;
+        private Label lblThisUacBadge;
+        private Label lblMyPassBadge;
+        private Label lblRemoteTitle;
+        private ModernButton btnOpenWeb;
+        private FlowLayoutPanel flowPreConnectIcons;
 
         // Row 2: jDroid-X Sub-Bar / Action Toolbar
         private Panel toolbarPanel;
@@ -102,19 +110,22 @@ namespace JDroidXDesk.Native
                 ShowAlways = true
             };
 
-            // Master Screen Configuration: Generous, modern workspace, Default Light Theme
+            // Master Screen Configuration: Multi-Device Responsive (Mobile -> Desktop), Theme-Aware (Light/Dark via ThemePalette)
             string appVer = AutoUpdateManager.GetCurrentVersionString();
             this.Text = "jDroid-X-Desk Mini v" + appVer + " | Remote Desktop Console";
             this.Size = new Size(1024, 720);
-            this.MinimumSize = new Size(800, 560);
+            this.MinimumSize = new Size(360, 520);
             this.StartPosition = FormStartPosition.CenterScreen;
             this.FormBorderStyle = FormBorderStyle.Sizable;
-            this.BackColor = Color.FromArgb(13, 20, 36); // Dark Obsidian Workspace (Login/Portal Parity)
-            this.ForeColor = Color.White;
+            this.BackColor = ThemePalette.ColorBgWorkspace;
+            this.ForeColor = ThemePalette.ColorTextPrimary;
             this.Font = new Font("Segoe UI", 9f);
             this.KeyPreview = true;
 
             BuildMiniUi();
+            ApplyTheme();
+            ApplyResponsiveLayout();
+            this.Resize += (s, e) => ApplyResponsiveLayout();
 
             // Wire Incoming Session Accept/Reject Dialog in Mini Mode
             EmbeddedRelayServer.OnViewerActivity += () => {
@@ -182,26 +193,234 @@ namespace JDroidXDesk.Native
             };
         }
 
-        private Button CreateToolbarIconBtn(string text, string tooltip, Action onClick, int width = 30)
+        private Button CreateToolbarIconBtn(string text, string tooltip, Action onClick, Color accentColor, int width = 32)
         {
             Button btn = new Button
             {
                 Text = text,
                 Size = new Size(width, 28),
                 FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI Emoji", 9f, FontStyle.Regular),
-                ForeColor = Color.FromArgb(51, 65, 85),
-                BackColor = Color.Transparent,
+                Font = new Font("Segoe UI Emoji", 9.5f, FontStyle.Bold),
+                ForeColor = accentColor,
+                BackColor = ThemePalette.IsDarkTheme ? Color.FromArgb(30, 41, 59) : Color.FromArgb(241, 245, 249),
                 Cursor = Cursors.Hand,
-                Margin = new Padding(1, 4, 1, 4),
+                Margin = new Padding(2, 4, 2, 4),
                 TextAlign = ContentAlignment.MiddleCenter
             };
-            btn.FlatAppearance.BorderSize = 0;
-            btn.FlatAppearance.MouseOverBackColor = Color.FromArgb(241, 245, 249);
-            btn.FlatAppearance.MouseDownBackColor = Color.FromArgb(226, 232, 240);
+            btn.FlatAppearance.BorderSize = 1;
+            btn.FlatAppearance.BorderColor = Color.FromArgb(ThemePalette.IsDarkTheme ? 110 : 75, accentColor);
+            btn.FlatAppearance.MouseOverBackColor = Color.FromArgb(ThemePalette.IsDarkTheme ? 70 : 40, accentColor);
+            btn.FlatAppearance.MouseDownBackColor = Color.FromArgb(ThemePalette.IsDarkTheme ? 100 : 70, accentColor);
+            actionButtonAccents[btn] = accentColor;
             toolTip.SetToolTip(btn, tooltip);
             btn.Click += (s, e) => onClick();
             return btn;
+        }
+
+        private void ApplyTheme()
+        {
+            this.SuspendLayout();
+            try
+            {
+                bool dark = ThemePalette.IsDarkTheme;
+                this.BackColor = ThemePalette.ColorBgWorkspace;
+                this.ForeColor = ThemePalette.ColorTextPrimary;
+
+                if (topContainerPanel != null) topContainerPanel.BackColor = ThemePalette.ColorBgTabBar;
+                if (headerPanel != null) headerPanel.BackColor = ThemePalette.ColorBgTabBar;
+                if (toolbarPanel != null) toolbarPanel.BackColor = ThemePalette.ColorBgCard;
+                if (lblJDroidTitle != null) lblJDroidTitle.ForeColor = ThemePalette.ColorTextPrimary;
+                if (lblJDroidLogo != null) lblJDroidLogo.ForeColor = ThemePalette.ColorAccentSky;
+                if (tabChip != null) tabChip.BackColor = ThemePalette.ColorBgCard;
+                if (lblTabTitle != null) lblTabTitle.ForeColor = ThemePalette.ColorAccentAmber;
+                if (btnTabClose != null) btnTabClose.ForeColor = ThemePalette.ColorTextSecondary;
+                if (btnTabAdd != null)
+                {
+                    btnTabAdd.ForeColor = ThemePalette.ColorAccentSky;
+                    btnTabAdd.BackColor = dark ? Color.FromArgb(30, 41, 59) : Color.FromArgb(224, 242, 254);
+                }
+                if (btnHeaderTheme != null)
+                {
+                    btnHeaderTheme.Text = dark ? "☀️" : "🌙";
+                    btnHeaderTheme.ForeColor = dark ? Color.FromArgb(250, 204, 21) : Color.FromArgb(79, 70, 229);
+                    btnHeaderTheme.BackColor = dark ? Color.FromArgb(30, 41, 59) : Color.FromArgb(238, 242, 255);
+                }
+                if (btnHeaderProfile != null)
+                {
+                    btnHeaderProfile.ForeColor = ThemePalette.ColorTextPrimary;
+                    btnHeaderProfile.BackColor = dark ? Color.FromArgb(30, 41, 59) : Color.FromArgb(241, 245, 249);
+                }
+                if (btnHeaderFullScreen != null)
+                {
+                    btnHeaderFullScreen.ForeColor = ThemePalette.ColorAccentSky;
+                    btnHeaderFullScreen.BackColor = dark ? Color.FromArgb(30, 41, 59) : Color.FromArgb(224, 242, 254);
+                }
+                if (lblToolbarPipe != null) lblToolbarPipe.ForeColor = ThemePalette.ColorBorderCard;
+                if (lblToolbarDeskId != null) lblToolbarDeskId.ForeColor = ThemePalette.ColorAccentSky;
+
+                foreach (var kv in actionButtonAccents)
+                {
+                    Button b = kv.Key;
+                    Color acc = kv.Value;
+                    if (b == null || b.IsDisposed) continue;
+                    b.ForeColor = acc;
+                    b.BackColor = dark ? Color.FromArgb(30, 41, 59) : Color.FromArgb(248, 250, 252);
+                    b.FlatAppearance.BorderColor = Color.FromArgb(dark ? 120 : 80, acc);
+                    b.FlatAppearance.MouseOverBackColor = Color.FromArgb(dark ? 70 : 38, acc);
+                    b.FlatAppearance.MouseDownBackColor = Color.FromArgb(dark ? 105 : 65, acc);
+                }
+
+                if (pnlPreConnect != null) pnlPreConnect.BackColor = ThemePalette.ColorBgWorkspace;
+                if (cardThisDesk != null)
+                {
+                    cardThisDesk.BackColor = ThemePalette.ColorBgCard;
+                    cardThisDesk.BorderColor = ThemePalette.ColorBorderCard;
+                }
+                if (cardRemoteDesk != null)
+                {
+                    cardRemoteDesk.BackColor = ThemePalette.ColorBgCard;
+                    cardRemoteDesk.BorderColor = ThemePalette.ColorBorderCard;
+                }
+                if (lblThisTitle != null) lblThisTitle.ForeColor = ThemePalette.ColorAccentRose;
+                if (lblRemoteTitle != null) lblRemoteTitle.ForeColor = ThemePalette.ColorAccentRose;
+                if (lblMyDeskId != null) lblMyDeskId.ForeColor = ThemePalette.ColorAccentSky;
+                if (lblMyPassBadge != null) lblMyPassBadge.ForeColor = ThemePalette.ColorAccentEmerald;
+                if (lblMyDeskStatus != null) lblMyDeskStatus.ForeColor = ThemePalette.ColorAccentEmerald;
+                if (btnCopyMyId != null)
+                {
+                    btnCopyMyId.NormalColor = dark ? Color.FromArgb(51, 65, 85) : Color.FromArgb(226, 232, 240);
+                    btnCopyMyId.HoverColor = dark ? Color.FromArgb(71, 85, 105) : Color.FromArgb(203, 213, 225);
+                    btnCopyMyId.TextColor = ThemePalette.ColorTextPrimary;
+                }
+                if (footerStatusBar != null) footerStatusBar.BackColor = ThemePalette.ColorBgTabBar;
+                if (lblFooterStatus != null) lblFooterStatus.ForeColor = ThemePalette.ColorTextSecondary;
+
+                this.Invalidate(true);
+            }
+            finally
+            {
+                this.ResumeLayout(true);
+            }
+        }
+
+        private void ApplyResponsiveLayout()
+        {
+            if (this.IsDisposed) return;
+            int w = this.ClientSize.Width;
+            bool isMobile = w < 520;
+            bool isTablet = w >= 520 && w < 768;
+
+            this.SuspendLayout();
+            try
+            {
+                // Header reflow: prevent tabChip / btnTabAdd / right buttons collision
+                if (tabChip != null && btnTabAdd != null && btnHeaderTheme != null)
+                {
+                    int rightControlsLeft = btnHeaderTheme.Left - 8;
+                    int chipLeft = isMobile ? 120 : 158;
+                    int maxChipW = Math.Max(90, rightControlsLeft - chipLeft - 34);
+                    tabChip.Location = new Point(chipLeft, 5);
+                    tabChip.Width = Math.Min(185, maxChipW);
+                    if (btnTabClose != null) btnTabClose.Location = new Point(tabChip.Width - 22, 4);
+                    btnTabAdd.Location = new Point(tabChip.Right + 6, 6);
+                }
+
+                // Action toolbar reflow: wrap on Mobile/Tablet so all 14 icons stay visible
+                if (pnlActionIcons != null && toolbarPanel != null && topContainerPanel != null && headerPanel != null)
+                {
+                    bool wrapIcons = isMobile || isTablet;
+                    pnlActionIcons.WrapContents = wrapIcons;
+                    if (wrapIcons)
+                    {
+                        pnlActionIcons.Dock = DockStyle.Bottom;
+                        pnlActionIcons.MaximumSize = new Size(Math.Max(200, w - 12), 0);
+                        pnlActionIcons.Height = isMobile ? 76 : 44;
+                        toolbarPanel.Height = 34 + pnlActionIcons.Height;
+                    }
+                    else
+                    {
+                        pnlActionIcons.Dock = DockStyle.Right;
+                        pnlActionIcons.MaximumSize = Size.Empty;
+                        pnlActionIcons.Height = 32;
+                        toolbarPanel.Height = 36;
+                    }
+                    topContainerPanel.Height = headerPanel.Height + toolbarPanel.Height;
+                }
+
+                // Pre-connection cards & inputs responsive sizing
+                if (pnlPreConnect != null)
+                {
+                    int pad = isMobile ? 10 : (isTablet ? 16 : 24);
+                    pnlPreConnect.Padding = new Padding(pad, isMobile ? 10 : 20, pad, isMobile ? 10 : 20);
+                }
+
+                if (cardThisDesk != null)
+                {
+                    int cw = cardThisDesk.ClientSize.Width;
+                    if (isMobile)
+                    {
+                        cardThisDesk.Height = 164;
+                        if (btnCopyMyId != null) { btnCopyMyId.Anchor = AnchorStyles.Top | AnchorStyles.Left; btnCopyMyId.Location = new Point(16, 76); btnCopyMyId.Size = new Size(105, 30); }
+                        if (btnOpenWeb != null) { btnOpenWeb.Anchor = AnchorStyles.Top | AnchorStyles.Left; btnOpenWeb.Location = new Point(128, 76); btnOpenWeb.Size = new Size(Math.Max(120, cw - 144), 30); }
+                        if (lblMyPassBadge != null) lblMyPassBadge.Location = new Point(16, 114);
+                        if (lblMyDeskStatus != null) { lblMyDeskStatus.Anchor = AnchorStyles.Top | AnchorStyles.Left; lblMyDeskStatus.Location = new Point(16, 138); }
+                    }
+                    else
+                    {
+                        cardThisDesk.Height = 118;
+                        if (btnOpenWeb != null) { btnOpenWeb.Anchor = AnchorStyles.Top | AnchorStyles.Right; btnOpenWeb.Size = new Size(165, 32); btnOpenWeb.Location = new Point(cw - 181, 36); }
+                        if (btnCopyMyId != null) { btnCopyMyId.Anchor = AnchorStyles.Top | AnchorStyles.Right; btnCopyMyId.Size = new Size(110, 32); btnCopyMyId.Location = new Point(cw - 299, 36); }
+                        if (lblMyPassBadge != null) lblMyPassBadge.Location = new Point(16, 84);
+                        if (lblMyDeskStatus != null) { lblMyDeskStatus.Anchor = AnchorStyles.Top | AnchorStyles.Right; lblMyDeskStatus.Location = new Point(cw - 181, 84); }
+                    }
+                }
+
+                if (cardRemoteDesk != null && txtRemoteDeskCode != null && txtRemotePass != null && btnConnect != null)
+                {
+                    int cw = Math.Max(260, cardRemoteDesk.ClientSize.Width - 32);
+                    if (isMobile)
+                    {
+                        cardRemoteDesk.Height = 196;
+                        txtRemoteDeskCode.Location = new Point(16, 36);
+                        txtRemoteDeskCode.Size = new Size(cw, 40);
+                        txtRemotePass.Location = new Point(16, 84);
+                        txtRemotePass.Size = new Size(cw, 40);
+                        btnConnect.Location = new Point(16, 134);
+                        btnConnect.Size = new Size(cw, 42);
+                    }
+                    else if (isTablet)
+                    {
+                        cardRemoteDesk.Height = 148;
+                        int half = (cw - 10) / 2;
+                        txtRemoteDeskCode.Location = new Point(16, 36);
+                        txtRemoteDeskCode.Size = new Size(half, 42);
+                        txtRemotePass.Location = new Point(26 + half, 36);
+                        txtRemotePass.Size = new Size(half, 42);
+                        btnConnect.Location = new Point(16, 88);
+                        btnConnect.Size = new Size(cw, 42);
+                    }
+                    else
+                    {
+                        cardRemoteDesk.Height = 100;
+                        txtRemoteDeskCode.Location = new Point(16, 36);
+                        txtRemoteDeskCode.Size = new Size(210, 44);
+                        txtRemotePass.Location = new Point(236, 36);
+                        txtRemotePass.Size = new Size(160, 44);
+                        btnConnect.Location = new Point(406, 36);
+                        btnConnect.Size = new Size(135, 44);
+                    }
+                }
+
+                if (flowPreConnectIcons != null && pnlIconToolbar != null)
+                {
+                    flowPreConnectIcons.WrapContents = true;
+                    pnlIconToolbar.Height = isMobile ? 150 : (isTablet ? 105 : 60);
+                }
+            }
+            finally
+            {
+                this.ResumeLayout(true);
+            }
         }
 
         private void BuildMiniUi()
@@ -213,7 +432,7 @@ namespace JDroidXDesk.Native
             {
                 Dock = DockStyle.Top,
                 Height = 74,
-                BackColor = Color.FromArgb(15, 23, 42)
+                BackColor = ThemePalette.ColorBgTabBar
             };
 
             // ROW 1: jDroid-X Tab Header
@@ -221,11 +440,11 @@ namespace JDroidXDesk.Native
             {
                 Dock = DockStyle.Top,
                 Height = 38,
-                BackColor = Color.FromArgb(15, 23, 42),
+                BackColor = ThemePalette.ColorBgTabBar,
                 Padding = new Padding(8, 2, 8, 2)
             };
             headerPanel.Paint += (s, e) => {
-                using (Pen p = new Pen(Color.FromArgb(226, 232, 240), 1))
+                using (Pen p = new Pen(ThemePalette.ColorBorderCard, 1))
                 {
                     e.Graphics.DrawLine(p, 0, headerPanel.Height - 1, headerPanel.Width, headerPanel.Height - 1);
                 }
@@ -340,6 +559,25 @@ namespace JDroidXDesk.Native
             menuHamburger.Items.Add(new ToolStripSeparator());
             menuHamburger.Items.Add("❌ Exit Application", null, (s, e) => Application.Exit());
 
+            btnHeaderTheme = new Button
+            {
+                Text = ThemePalette.IsDarkTheme ? "☀️" : "🌙",
+                Size = new Size(32, 28),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                Location = new Point(headerPanel.Width - 122, 5),
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI Emoji", 9.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(250, 204, 21),
+                BackColor = Color.Transparent,
+                Cursor = Cursors.Hand
+            };
+            btnHeaderTheme.FlatAppearance.BorderSize = 0;
+            toolTip.SetToolTip(btnHeaderTheme, "Toggle Light / Dark Theme");
+            btnHeaderTheme.Click += (s, e) => {
+                ThemePalette.SetTheme(ThemePalette.IsDarkTheme ? "light-theme" : "dark-theme");
+                ApplyTheme();
+            };
+
             btnHeaderProfile = new Button
             {
                 Text = "👤▼",
@@ -348,7 +586,7 @@ namespace JDroidXDesk.Native
                 Location = new Point(headerPanel.Width - 85, 5),
                 FlatStyle = FlatStyle.Flat,
                 Font = new Font("Segoe UI Emoji", 8.5f),
-                ForeColor = Color.FromArgb(71, 85, 105),
+                ForeColor = ThemePalette.ColorTextPrimary,
                 BackColor = Color.Transparent,
                 Cursor = Cursors.Hand
             };
@@ -364,7 +602,7 @@ namespace JDroidXDesk.Native
                 Location = new Point(headerPanel.Width - 38, 5),
                 FlatStyle = FlatStyle.Flat,
                 Font = new Font("Segoe UI", 10f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(71, 85, 105),
+                ForeColor = ThemePalette.ColorAccentSky,
                 BackColor = Color.Transparent,
                 Cursor = Cursors.Hand
             };
@@ -376,6 +614,7 @@ namespace JDroidXDesk.Native
             headerPanel.Controls.Add(lblJDroidTitle);
             headerPanel.Controls.Add(tabChip);
             headerPanel.Controls.Add(btnTabAdd);
+            headerPanel.Controls.Add(btnHeaderTheme);
             headerPanel.Controls.Add(btnHeaderProfile);
             headerPanel.Controls.Add(btnHeaderFullScreen);
 
@@ -384,11 +623,11 @@ namespace JDroidXDesk.Native
             {
                 Dock = DockStyle.Bottom,
                 Height = 36,
-                BackColor = Color.FromArgb(15, 23, 42),
+                BackColor = ThemePalette.ColorBgCard,
                 Padding = new Padding(6, 2, 6, 2)
             };
             toolbarPanel.Paint += (s, e) => {
-                using (Pen p = new Pen(Color.FromArgb(226, 232, 240), 1))
+                using (Pen p = new Pen(ThemePalette.ColorBorderCard, 1))
                 {
                     e.Graphics.DrawLine(p, 0, toolbarPanel.Height - 1, toolbarPanel.Width, toolbarPanel.Height - 1);
                 }
@@ -446,66 +685,66 @@ namespace JDroidXDesk.Native
                 Margin = new Padding(0)
             };
 
-            // The 14 jDroid-X Action Icons
+            // The 14 Bright & Colorful Semantic jDroid-X Action Icons
             btnPrivacy = CreateToolbarIconBtn("⦸", "Privacy Mode - Blank remote physical monitor", () => {
                 if (mainForm != null) mainForm.TogglePrivacyMode();
-            }, 30);
+            }, Color.FromArgb(244, 63, 94), 32);
 
             btnDiagnostics = CreateToolbarIconBtn("⌛", "Session Telemetry HUD (RTT, FPS, Relay Status)", () => {
                 if (mainForm != null) MessageBox.Show(this, mainForm.GetSessionDiagnostics(), "Session Telemetry & HUD", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            }, 30);
+            }, Color.FromArgb(14, 165, 233), 32);
 
             btnFiles = CreateToolbarIconBtn("🗄️", "File Transfer - Remote File Manager", () => {
                 if (mainForm != null) mainForm.OpenRemoteFileManager();
-            }, 30);
+            }, Color.FromArgb(245, 158, 11), 32);
 
             btnFavorite = CreateToolbarIconBtn("★", "Add to Favorites / Fleet Address Book", () => {
                 if (mainForm != null) mainForm.AddCurrentTargetToFavorites();
-            }, 30);
+            }, Color.FromArgb(234, 179, 8), 32);
 
             btnSwitchSides = CreateToolbarIconBtn("⇔", "Swap Sides (⇔): Desk1 Host <-> Desk2 Client", () => {
                 if (mainForm != null) mainForm.RequestSwitchSides();
-            }, 34);
+            }, Color.FromArgb(16, 185, 129), 36);
 
             btnDisplay = CreateToolbarIconBtn("🖵 1", "Switch Active Display / Monitor", () => {
                 if (mainForm != null) {
                     mainForm.SwitchActiveDisplay();
                     btnDisplay.Text = "🖵 " + (mainForm.CurrentClientMonitorIdx == 3 ? "All" : (mainForm.CurrentClientMonitorIdx + 1).ToString());
                 }
-            }, 38);
+            }, Color.FromArgb(6, 182, 212), 40);
 
             btnViewMode = CreateToolbarIconBtn("🖥️", "Display Scaling (SmartFit / 1:1 / Stretch)", () => {
                 if (mainForm != null) mainForm.ToggleSmartFitMode();
-            }, 30);
+            }, Color.FromArgb(59, 130, 246), 32);
 
             btnChat = CreateToolbarIconBtn("💬", "In-Session Chat", () => {
                 if (mainForm != null) mainForm.OpenInSessionChat();
-            }, 30);
+            }, Color.FromArgb(168, 85, 247), 32);
 
             btnActions = CreateToolbarIconBtn("⚡", "Actions (Ctrl+Alt+Del, Lock, TaskMgr, Restart)", () => {
                 if (mainForm != null) mainForm.ShowActionsMenu(btnActions, new Point(0, btnActions.Height));
-            }, 30);
+            }, Color.FromArgb(249, 115, 22), 32);
 
             btnKeyboard = CreateToolbarIconBtn("⌨️", "Keyboard (Send Win key, Alt+Tab, 1:1 Scancodes)", () => {
                 if (mainForm != null) mainForm.ShowKeyboardMenu(btnKeyboard, new Point(0, btnKeyboard.Height));
-            }, 30);
+            }, Color.FromArgb(20, 184, 166), 32);
 
             btnElevation = CreateToolbarIconBtn("🛡️", "Security (Request UAC Elevation - Full Desk Tier 3)", () => {
                 if (mainForm != null) mainForm.ShowElevationMenu(btnElevation, new Point(0, btnElevation.Height));
-            }, 30);
+            }, Color.FromArgb(239, 68, 68), 32);
             btnElevation.Visible = false; // Tier 2 Mini: Admin/UAC elevation reserved for Tier 3 Full Desk
 
             btnRecord = CreateToolbarIconBtn("📹 PRO", "Session Recording", () => {
                 if (mainForm != null) mainForm.ToggleSessionRecording();
-            }, 54);
+            }, Color.FromArgb(236, 72, 153), 56);
 
             btnWhiteboard = CreateToolbarIconBtn("✏️", "Whiteboard Annotation Tool", () => {
                 if (mainForm != null) mainForm.ToggleWhiteboard();
-            }, 30);
+            }, Color.FromArgb(139, 92, 246), 32);
 
             btnMenu = CreateToolbarIconBtn("☰", "Session Options & Disconnect", () => {
                 if (mainForm != null) mainForm.ShowSessionOptionsMenu(btnMenu, new Point(0, btnMenu.Height));
-            }, 30);
+            }, Color.FromArgb(100, 116, 139), 32);
 
             pnlActionIcons.Controls.Add(btnPrivacy);
             pnlActionIcons.Controls.Add(btnDiagnostics);
@@ -551,16 +790,16 @@ namespace JDroidXDesk.Native
                 Padding = new Padding(16, 12, 16, 12),
                 Margin = new Padding(0, 0, 0, 16)
             };
-            Label lblThisTitle = new Label
+            lblThisTitle = new Label
             {
                 Text = "YOUR DESK ID (GET SUPPORT)",
                 Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(251, 113, 133),
+                ForeColor = ThemePalette.ColorAccentRose,
                 Location = new Point(16, 12),
                 AutoSize = true,
                 BackColor = Color.Transparent
             };
-            Label lblThisUacBadge = new Label
+            lblThisUacBadge = new Label
             {
                 Text = "🛡 UAC Ready",
                 Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
@@ -587,7 +826,7 @@ namespace JDroidXDesk.Native
             toolTip.SetToolTip(lblMyDeskId, "Click to copy your Desk ID");
             lblMyDeskId.Click += (s, e) => CopyDeskIdToClipboard();
 
-            ModernButton btnOpenWeb = new ModernButton
+            btnOpenWeb = new ModernButton
             {
                 Text = "🌐 Open Web Console",
                 Size = new Size(165, 32),
@@ -619,11 +858,11 @@ namespace JDroidXDesk.Native
             toolTip.SetToolTip(btnCopyMyId, "Copy your Desk ID to clipboard");
             btnCopyMyId.Click += (s, e) => CopyDeskIdToClipboard();
 
-            Label lblMyPassBadge = new Label
+            lblMyPassBadge = new Label
             {
                 Text = "One-Time Password: " + myPass,
                 Font = new Font("Consolas", 10f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(74, 222, 128),
+                ForeColor = ThemePalette.ColorAccentEmerald,
                 Location = new Point(16, 84),
                 AutoSize = true,
                 BackColor = Color.Transparent,
@@ -633,7 +872,7 @@ namespace JDroidXDesk.Native
             lblMyPassBadge.Click += (s, e) => {
                 try {
                     Clipboard.SetText(myPass);
-                    MessageBox.Show(this, "Passcode copied to clipboard: " + myPass, "Passcode Copied", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    if (lblFooterStatus != null) lblFooterStatus.Text = "📋 Passcode copied to clipboard (" + myPass + ")";
                 } catch { }
             };
 
@@ -665,11 +904,11 @@ namespace JDroidXDesk.Native
                 BackColor = Color.FromArgb(19, 27, 48),
                 Margin = new Padding(0, 16, 0, 16)
             };
-            Label lblRemoteTitle = new Label
+            lblRemoteTitle = new Label
             {
                 Text = "PARTNER DESK ID (GIVE SUPPORT):",
                 Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(251, 113, 133),
+                ForeColor = ThemePalette.ColorAccentRose,
                 Location = new Point(16, 12),
                 AutoSize = true,
                 BackColor = Color.Transparent
@@ -723,55 +962,56 @@ namespace JDroidXDesk.Native
                 Padding = new Padding(0, 10, 0, 10)
             };
 
-            FlowLayoutPanel flowIcons = new FlowLayoutPanel
+            flowPreConnectIcons = new FlowLayoutPanel
             {
                 Dock = DockStyle.Fill,
                 FlowDirection = FlowDirection.LeftToRight,
-                WrapContents = false,
+                WrapContents = true,
                 BackColor = Color.Transparent
             };
 
-            Func<string, string, Action, Button> makeIconButton = (iconText, tip, action) => {
+            Func<string, string, Color, Action, Button> makeIconButton = (iconText, tip, accentColor, action) => {
                 Button btn = new Button
                 {
                     Text = iconText,
-                    Size = new Size(88, 42),
+                    Size = new Size(92, 42),
                     FlatStyle = FlatStyle.Flat,
                     Font = new Font("Segoe UI Emoji", 9.5f, FontStyle.Bold),
-                    BackColor = Color.White,
-                    ForeColor = Color.FromArgb(15, 23, 42),
+                    BackColor = ThemePalette.IsDarkTheme ? Color.FromArgb(30, 41, 59) : Color.White,
+                    ForeColor = accentColor,
                     Cursor = Cursors.Hand,
-                    Margin = new Padding(0, 0, 10, 0)
+                    Margin = new Padding(0, 0, 10, 6)
                 };
-                btn.FlatAppearance.BorderColor = Color.FromArgb(226, 232, 240);
+                btn.FlatAppearance.BorderColor = Color.FromArgb(ThemePalette.IsDarkTheme ? 120 : 80, accentColor);
                 btn.FlatAppearance.BorderSize = 1;
+                btn.FlatAppearance.MouseOverBackColor = Color.FromArgb(ThemePalette.IsDarkTheme ? 70 : 35, accentColor);
+                actionButtonAccents[btn] = accentColor;
                 toolTip.SetToolTip(btn, tip);
                 btn.Click += (s, e) => action();
                 return btn;
             };
 
-            btnIconAdd = makeIconButton("➕ Add", "Add remote Desk ID to Contacts / Address Book", () => ActionAddContact());
-            btnIconStart = makeIconButton("▶️ Start", "Start / Resume Host Screen Broadcasting", () => ActionStartHosting());
-            btnIconStop = makeIconButton("⏹️ Stop", "Stop Active Session or Disconnect Remote Link", () => ActionStopSession());
-            btnIconDetails = makeIconButton("ℹ️ Details", "Connect Detail: Open Full Detailed Workspace", () => OpenFullDeskDetails());
-            btnIconFullScreen = makeIconButton("⛶ Full", "Toggle Full Screen Remote Viewport", () => ActionToggleFullScreen());
-            btnIconClose = makeIconButton("✕ Close", "Close or Minimize to System Tray", () => this.Close());
+            btnIconAdd = makeIconButton("➕ Add", "Add remote Desk ID to Contacts / Address Book", Color.FromArgb(14, 165, 233), () => ActionAddContact());
+            btnIconStart = makeIconButton("▶️ Start", "Start / Resume Host Screen Broadcasting", Color.FromArgb(16, 185, 129), () => ActionStartHosting());
+            btnIconStop = makeIconButton("⏹️ Stop", "Stop Active Session or Disconnect Remote Link", Color.FromArgb(244, 63, 94), () => ActionStopSession());
+            btnIconDetails = makeIconButton("ℹ️ Details", "Connect Detail: Open Full Detailed Workspace", Color.FromArgb(139, 92, 246), () => OpenFullDeskDetails());
+            btnIconFullScreen = makeIconButton("⛶ Full", "Toggle Full Screen Remote Viewport", Color.FromArgb(245, 158, 11), () => ActionToggleFullScreen());
+            btnIconClose = makeIconButton("✕ Close", "Close or Minimize to System Tray", Color.FromArgb(100, 116, 139), () => this.Close());
 
-            flowIcons.Controls.Add(btnIconAdd);
-            flowIcons.Controls.Add(btnIconStart);
-            flowIcons.Controls.Add(btnIconStop);
-            flowIcons.Controls.Add(btnIconDetails);
-            flowIcons.Controls.Add(btnIconFullScreen);
-            flowIcons.Controls.Add(btnIconClose);
+            flowPreConnectIcons.Controls.Add(btnIconAdd);
+            flowPreConnectIcons.Controls.Add(btnIconStart);
+            flowPreConnectIcons.Controls.Add(btnIconStop);
+            flowPreConnectIcons.Controls.Add(btnIconDetails);
+            flowPreConnectIcons.Controls.Add(btnIconFullScreen);
+            flowPreConnectIcons.Controls.Add(btnIconClose);
 
             if (!MainForm.IsRunningElevated())
             {
-                Button btnIconElevate = makeIconButton("🛡️ Admin", "Elevate to Administrator (Enables UAC & Secure Desktop control)", () => MainForm.RequestProcessElevation());
-                btnIconElevate.ForeColor = Color.FromArgb(234, 88, 12);
-                flowIcons.Controls.Add(btnIconElevate);
+                Button btnIconElevate = makeIconButton("🛡️ Admin", "Elevate to Administrator (Enables UAC & Secure Desktop control)", Color.FromArgb(249, 115, 22), () => MainForm.RequestProcessElevation());
+                flowPreConnectIcons.Controls.Add(btnIconElevate);
             }
 
-            pnlIconToolbar.Controls.Add(flowIcons);
+            pnlIconToolbar.Controls.Add(flowPreConnectIcons);
 
             pnlPreConnect.Controls.Add(pnlIconToolbar);
             pnlPreConnect.Controls.Add(cardRemoteDesk);
@@ -1215,19 +1455,23 @@ namespace JDroidXDesk.Native
                     if (btnRecord != null)
                     {
                         btnRecord.Text = mainForm.IsRecordingSession ? "🔴 REC" : "📹 PRO";
-                        btnRecord.BackColor = mainForm.IsRecordingSession ? Color.FromArgb(254, 226, 226) : Color.Transparent;
-                        btnRecord.ForeColor = mainForm.IsRecordingSession ? Color.FromArgb(220, 38, 38) : Color.FromArgb(51, 65, 85);
+                        Color recAcc = mainForm.IsRecordingSession ? Color.FromArgb(220, 38, 38) : actionButtonAccents[btnRecord];
+                        btnRecord.ForeColor = recAcc;
+                        btnRecord.BackColor = mainForm.IsRecordingSession ? Color.FromArgb(55, 220, 38, 38) : (ThemePalette.IsDarkTheme ? Color.FromArgb(30, 41, 59) : Color.FromArgb(248, 250, 252));
                     }
 
                     if (btnWhiteboard != null)
                     {
-                        btnWhiteboard.BackColor = mainForm.IsWhiteboardActive ? Color.FromArgb(224, 242, 254) : Color.Transparent;
-                        btnWhiteboard.ForeColor = mainForm.IsWhiteboardActive ? Color.FromArgb(2, 132, 199) : Color.FromArgb(51, 65, 85);
+                        Color wbAcc = actionButtonAccents[btnWhiteboard];
+                        btnWhiteboard.ForeColor = wbAcc;
+                        btnWhiteboard.BackColor = mainForm.IsWhiteboardActive ? Color.FromArgb(55, wbAcc) : (ThemePalette.IsDarkTheme ? Color.FromArgb(30, 41, 59) : Color.FromArgb(248, 250, 252));
                     }
 
                     if (btnPrivacy != null)
                     {
-                        btnPrivacy.BackColor = mainForm.IsPrivacyModeActive ? Color.FromArgb(254, 243, 199) : Color.Transparent;
+                        Color prAcc = actionButtonAccents[btnPrivacy];
+                        btnPrivacy.ForeColor = prAcc;
+                        btnPrivacy.BackColor = mainForm.IsPrivacyModeActive ? Color.FromArgb(55, prAcc) : (ThemePalette.IsDarkTheme ? Color.FromArgb(30, 41, 59) : Color.FromArgb(248, 250, 252));
                         btnPrivacy.ForeColor = mainForm.IsPrivacyModeActive ? Color.FromArgb(217, 119, 6) : Color.FromArgb(51, 65, 85);
                     }
                 }
