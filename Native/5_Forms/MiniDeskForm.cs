@@ -1291,6 +1291,25 @@ namespace JDroidXDesk.Native
                 return;
             }
 
+            string cleanTarget = System.Text.RegularExpressions.Regex.Replace(target, @"\D", "");
+            bool isIpOrUrl = target.Contains(".") || target.StartsWith("http", StringComparison.OrdinalIgnoreCase);
+            if (!isIpOrUrl && cleanTarget.Length != 9)
+            {
+                MessageBox.Show(this, "Desk ID must be 9 digits (e.g., 370-328-437) or a valid LAN IP.", "Invalid Desk ID Format", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                txtRemoteDeskCode.Focus();
+                return;
+            }
+
+            string myCleanId = (mainForm != null && mainForm.CurrentHostDesktop != null)
+                ? System.Text.RegularExpressions.Regex.Replace(mainForm.CurrentHostDesktop.RemoteId ?? "", @"\D", "")
+                : System.Text.RegularExpressions.Regex.Replace(lblMyDeskId.Text ?? "", @"\D", "");
+            if (!isIpOrUrl && !string.IsNullOrEmpty(myCleanId) && cleanTarget == myCleanId)
+            {
+                MessageBox.Show(this, "Self-connection blocked (Anti-Mirror Guard): You entered your own Desk ID.", "Self-Connection Blocked", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                txtRemoteDeskCode.Focus();
+                return;
+            }
+
             if (mainForm != null)
             {
                 lblFooterStatus.Text = "🟡 Connecting to " + target + " via Cloud Middle Bridge...";
@@ -1310,7 +1329,7 @@ namespace JDroidXDesk.Native
                 if (!string.IsNullOrEmpty(id) && id != "---")
                 {
                     Clipboard.SetText(id);
-                    MessageBox.Show(this, "Desk ID copied to clipboard: " + id, "Desk ID Copied", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    if (lblFooterStatus != null) lblFooterStatus.Text = "📋 Desk ID copied to clipboard (" + id + ")";
                 }
             }
             catch { }

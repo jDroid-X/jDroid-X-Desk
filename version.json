@@ -1,9 +1,9 @@
 ﻿{
-    "version":  "2.5.4.3",
+    "version":  "2.5.4.4",
     "releaseDate":  "2026-12-13",
-    "exeSize":  880632,
-    "sha256":  "e0977ef401d6875ba8f12b1c030d2d364293cd96f6847f6aea970cf600ef6c07",
+    "exeSize":  889336,
+    "sha256":  "67a23fef6d90581fc1d5e88e93e4dd98370a4b3983304149c5201c18ee1ee802",
     "minDeskSupported":  true,
     "exeUrl":  "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main/jDroid-X-Desk.exe",
-    "description":  "jDroid-X-Desk v2.5.4.3: Closed Bidirectional Theme Feedback Loop (MainForm <-> MiniDeskForm) & Full E2E Parity"
+    "description":  "jDroid-X-Desk v2.5.4.4: HITL Anti-Mirror & 9-Digit Validation in MiniDeskForm + Non-Blocking Clipboard Toast"
 }
