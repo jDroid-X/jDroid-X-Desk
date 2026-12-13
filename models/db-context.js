@@ -120,7 +120,17 @@ const DEFAULT_SETTINGS = {
         fullScreenMode: 'automatic',
         hardwareAcceleration: 'direct3d',
         use16BitRenderer: false,
-        rememberPerDesk: true
+        rememberPerDesk: true,
+        mobileBreakpointPx: 520,
+        tabletBreakpointPx: 768
+    },
+    security: {
+        otpPrefix: 'JDX-',
+        maxFailedAttempts: 5,
+        lockoutMs: 900000,
+        leaseTtlMs: 60000,
+        leaseRenewIntervalMs: 45000,
+        strictWanLease: false
     },
     audio: {
         transmission: 'audio_output',

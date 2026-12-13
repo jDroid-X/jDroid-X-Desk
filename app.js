@@ -1710,7 +1710,12 @@ class AppController {
                         batchLimit: parseInt(document.getElementById('ad-set-history-batch-limit')?.value || '10', 10)
                     },
                     security: {
-                        otpPrefix: document.getElementById('ad-set-otp-prefix')?.value.trim() || 'JDX-'
+                        otpPrefix: document.getElementById('ad-set-otp-prefix')?.value.trim() || 'JDX-',
+                        maxFailedAttempts: Math.max(1, parseInt(document.getElementById('ad-set-max-failed-attempts')?.value || '5', 10)),
+                        lockoutMs: Math.max(1, parseInt(document.getElementById('ad-set-lockout-minutes')?.value || '15', 10)) * 60000,
+                        leaseTtlMs: Math.max(15, parseInt(document.getElementById('ad-set-lease-ttl-sec')?.value || '60', 10)) * 1000,
+                        leaseRenewIntervalMs: Math.max(10, parseInt(document.getElementById('ad-set-lease-renew-sec')?.value || '45', 10)) * 1000,
+                        strictWanLease: document.getElementById('ad-set-strict-wan-lease')?.checked || false
                     },
                     general: {
                         hideLocalTaskbar: document.getElementById('ad-set-hide-taskbar')?.checked || false,
@@ -1789,7 +1794,9 @@ class AppController {
                         showSizeHelper: document.getElementById('ad-disp-show-size')?.checked || false,
                         edgeScrolling: document.getElementById('ad-disp-edge-scroll')?.checked || false,
                         fullscreenStart: document.getElementById('ad-disp-fullscreen-start')?.checked || false,
-                        renderer16bit: document.getElementById('ad-disp-16bit')?.checked || false
+                        renderer16bit: document.getElementById('ad-disp-16bit')?.checked || false,
+                        mobileBreakpointPx: Math.max(320, parseInt(document.getElementById('ad-disp-mobile-bp')?.value || '520', 10)),
+                        tabletBreakpointPx: Math.max(520, parseInt(document.getElementById('ad-disp-tablet-bp')?.value || '768', 10))
                     },
                     audio: {
                         exclusive: document.getElementById('ad-audio-exclusive')?.checked || false
@@ -5376,6 +5383,7 @@ class AppController {
         if (!token) return;
         this._stopSessionLeaseRenewal(false);
         this.systemModel.currentSessionToken = token;
+        const renewMs = Math.max(10000, Number(this.settingsModel?.security?.leaseRenewIntervalMs) || 45000);
         this._leaseRenewTimer = setInterval(() => {
             const activeTok = this.systemModel?.currentSessionToken;
             if (!activeTok) return;
@@ -5387,7 +5395,7 @@ class AppController {
                 },
                 body: JSON.stringify({})
             }).catch(() => {});
-        }, 45000);
+        }, renewMs);
     }
 
     _stopSessionLeaseRenewal(revoke = false) {
@@ -6097,6 +6105,15 @@ class AppController {
             }
             if (s.security) {
                 setVal('ad-set-otp-prefix', s.security.otpPrefix || 'JDX-');
+                setVal('ad-set-max-failed-attempts', s.security.maxFailedAttempts || 5);
+                setVal('ad-set-lockout-minutes', Math.max(1, Math.round((s.security.lockoutMs || 900000) / 60000)));
+                setVal('ad-set-lease-ttl-sec', Math.max(15, Math.round((s.security.leaseTtlMs || 60000) / 1000)));
+                setVal('ad-set-lease-renew-sec', Math.max(10, Math.round((s.security.leaseRenewIntervalMs || 45000) / 1000)));
+                setCheck('ad-set-strict-wan-lease', s.security.strictWanLease);
+            }
+            if (s.display) {
+                setVal('ad-disp-mobile-bp', s.display.mobileBreakpointPx || 520);
+                setVal('ad-disp-tablet-bp', s.display.tabletBreakpointPx || 768);
             }
 
             if (s.general) {

@@ -37,6 +37,8 @@ namespace JDroidXDesk.Native
         private Label lblRemoteTitle;
         private ModernButton btnOpenWeb;
         private FlowLayoutPanel flowPreConnectIcons;
+        private int mobileBreakpointPx = 520;
+        private int tabletBreakpointPx = 768;
 
         // Row 2: jDroid-X Sub-Bar / Action Toolbar
         private Panel toolbarPanel;
@@ -109,6 +111,25 @@ namespace JDroidXDesk.Native
                 ReshowDelay = 200,
                 ShowAlways = true
             };
+
+            // Hydrate theme & responsive breakpoints from DatabaseContext SSOT (C-5 & zero-hardcode)
+            try
+            {
+                var initDb = new DatabaseContext();
+                if (initDb.Settings != null)
+                {
+                    if (!string.IsNullOrEmpty(initDb.Settings.theme))
+                    {
+                        ThemePalette.SetTheme(initDb.Settings.theme);
+                    }
+                    if (initDb.Settings.display != null)
+                    {
+                        if (initDb.Settings.display.mobileBreakpointPx >= 320) mobileBreakpointPx = initDb.Settings.display.mobileBreakpointPx;
+                        if (initDb.Settings.display.tabletBreakpointPx >= 520) tabletBreakpointPx = initDb.Settings.display.tabletBreakpointPx;
+                    }
+                }
+            }
+            catch { }
 
             // Master Screen Configuration: Multi-Device Responsive (Mobile -> Desktop), Theme-Aware (Light/Dark via ThemePalette)
             string appVer = AutoUpdateManager.GetCurrentVersionString();
@@ -307,12 +328,17 @@ namespace JDroidXDesk.Native
         {
             if (this.IsDisposed) return;
             int w = this.ClientSize.Width;
-            bool isMobile = w < 520;
-            bool isTablet = w >= 520 && w < 768;
+            bool isMobile = w < mobileBreakpointPx;
+            bool isTablet = w >= mobileBreakpointPx && w < tabletBreakpointPx;
 
             this.SuspendLayout();
             try
             {
+                // C-4: Explicit right-header coordinates from ClientSize.Width (DPI-safe)
+                if (btnHeaderFullScreen != null) btnHeaderFullScreen.Left = Math.Max(0, w - 38);
+                if (btnHeaderProfile != null) btnHeaderProfile.Left = Math.Max(0, w - 84);
+                if (btnHeaderTheme != null) btnHeaderTheme.Left = Math.Max(0, w - 122);
+
                 // Header reflow: prevent tabChip / btnTabAdd / right buttons collision
                 if (tabChip != null && btnTabAdd != null && btnHeaderTheme != null)
                 {
@@ -576,6 +602,19 @@ namespace JDroidXDesk.Native
             btnHeaderTheme.Click += (s, e) => {
                 ThemePalette.SetTheme(ThemePalette.IsDarkTheme ? "light-theme" : "dark-theme");
                 ApplyTheme();
+                string savedTheme = ThemePalette.IsDarkTheme ? "dark" : "light";
+                System.Threading.ThreadPool.QueueUserWorkItem(delegate {
+                    try
+                    {
+                        var dbSave = new DatabaseContext();
+                        if (dbSave.Settings != null)
+                        {
+                            dbSave.Settings.theme = savedTheme;
+                            dbSave.Save();
+                        }
+                    }
+                    catch { }
+                });
             };
 
             btnHeaderProfile = new Button

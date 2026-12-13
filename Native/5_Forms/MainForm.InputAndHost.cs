@@ -1894,7 +1894,16 @@ namespace JDroidXDesk.Native
             }
             catch { }
             activeReceiverTargetId = targetRemoteId;
-            AcquireAndRenewSessionLease(targetRemoteId);
+            ManualResetEvent leaseReadyEvent = AcquireAndRenewSessionLease(targetRemoteId);
+            try
+            {
+                List<string> candidateCheck = GetRelayCandidateUrls(targetRemoteId);
+                if (candidateCheck != null && candidateCheck.Exists(u => u.StartsWith("https://")))
+                {
+                    leaseReadyEvent.WaitOne(1500); // C-1: Bounded wait so WAN stream_bin carries X-Session-Token
+                }
+            }
+            catch { }
             RuntimeLogger.LogInfo("CONN_START", "Initiating session to " + targetRemoteId + " (v" + RuntimeLogger.GetAppVersion() + ")");
             bytesTransferred = 0;
             framesReceivedCount = 0;
@@ -1927,12 +1936,23 @@ namespace JDroidXDesk.Native
             frameReceiverThread.Start();
         }
 
-        private void AcquireAndRenewSessionLease(string targetRemoteId)
+        private ManualResetEvent AcquireAndRenewSessionLease(string targetRemoteId)
         {
-            if (string.IsNullOrEmpty(targetRemoteId)) return;
+            ManualResetEvent doneSignal = new ManualResetEvent(false);
+            if (string.IsNullOrEmpty(targetRemoteId)) { doneSignal.Set(); return doneSignal; }
             ThreadPool.QueueUserWorkItem(delegate {
                 try
                 {
+                    int renewMs = 45000;
+                    try
+                    {
+                        var dbSec = new DatabaseContext();
+                        if (dbSec.Settings != null && dbSec.Settings.security != null && dbSec.Settings.security.leaseRenewIntervalMs >= 10000)
+                        {
+                            renewMs = dbSec.Settings.security.leaseRenewIntervalMs;
+                        }
+                    }
+                    catch { }
                     List<string> urls = GetRelayCandidateUrls(targetRemoteId);
                     string srcId = currentHostDesktop != null ? currentHostDesktop.RemoteId : "PRIMARY-LOCAL";
                     JavaScriptSerializer ser = new JavaScriptSerializer();
@@ -1948,7 +1968,7 @@ namespace JDroidXDesk.Native
                             HttpWebRequest req = (HttpWebRequest)WebRequest.Create(rUrl + "/api/sessions");
                             req.Method = "POST";
                             req.ContentType = "application/json";
-                            req.Timeout = 2000;
+                            req.Timeout = 1500;
                             req.Proxy = null;
                             req.ContentLength = body.Length;
                             using (Stream os = req.GetRequestStream()) os.Write(body, 0, body.Length);
@@ -1978,7 +1998,7 @@ namespace JDroidXDesk.Native
                                             using (HttpWebResponse rResp = (HttpWebResponse)rReq.GetResponse()) { }
                                         }
                                         catch { }
-                                    }, null, 45000, 45000);
+                                    }, null, renewMs, renewMs);
                                     break;
                                 }
                             }
@@ -1987,7 +2007,9 @@ namespace JDroidXDesk.Native
                     }
                 }
                 catch { }
+                finally { try { doneSignal.Set(); } catch { } }
             });
+            return doneSignal;
         }
 
         private void RevokeSessionLease(string targetRemoteId)

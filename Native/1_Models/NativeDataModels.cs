@@ -425,10 +425,11 @@ namespace JDroidXDesk.Native
         public DisplaySettings display { get; set; }
         public AudioSettings audio { get; set; }
         public AccountSettings account { get; set; }
+        public SecuritySettings security { get; set; }
 
         public AppSettings()
         {
-            theme = "dark";
+            theme = "light";
             language = "autoselect";
             general = new GeneralSettings();
             connection = new ConnectionSettings();
@@ -438,6 +439,7 @@ namespace JDroidXDesk.Native
             display = new DisplaySettings();
             audio = new AudioSettings();
             account = new AccountSettings();
+            security = new SecuritySettings();
         }
     }
 
@@ -548,16 +550,39 @@ namespace JDroidXDesk.Native
         }
     }
 
+    public class SecuritySettings
+    {
+        public string otpPrefix { get; set; }
+        public int maxFailedAttempts { get; set; }
+        public int lockoutMs { get; set; }
+        public int leaseTtlMs { get; set; }
+        public int leaseRenewIntervalMs { get; set; }
+        public bool strictWanLease { get; set; }
+        public SecuritySettings()
+        {
+            otpPrefix = "JDX-";
+            maxFailedAttempts = 5;
+            lockoutMs = 900000;
+            leaseTtlMs = 60000;
+            leaseRenewIntervalMs = 45000;
+            strictWanLease = false;
+        }
+    }
+
     public class DisplaySettings
     {
         public string quality { get; set; }
         public string viewMode { get; set; }
         public bool hardwareAcceleration { get; set; }
+        public int mobileBreakpointPx { get; set; }
+        public int tabletBreakpointPx { get; set; }
         public DisplaySettings()
         {
             quality = "balanced";
             viewMode = "smartfit";
             hardwareAcceleration = true;
+            mobileBreakpointPx = 520;
+            tabletBreakpointPx = 768;
         }
     }
 
