@@ -75,6 +75,11 @@ namespace JDroidXDesk.Native
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             Color bgParent = (this.Parent != null && this.Parent.BackColor != Color.Transparent) ? this.Parent.BackColor : ThemePalette.ColorBgCard;
+            ModernCardPanel mcp = this.Parent as ModernCardPanel;
+            if (mcp != null && mcp.CardBackground != Color.Empty && mcp.CardBackground != Color.Transparent)
+            {
+                bgParent = mcp.CardBackground;
+            }
             g.Clear(bgParent);
 
             Color fill = _isHovered ? this.HoverColor : this.NormalColor;

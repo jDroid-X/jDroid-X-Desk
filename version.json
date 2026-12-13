@@ -1,9 +1,9 @@
 ﻿{
-    "version":  "2.5.5.1",
+    "version":  "2.5.5.2",
     "releaseDate":  "2026-12-13",
-    "exeSize":  998904,
-    "sha256":  "ac56efc4c7eef1f0002bca6eedda50ae89b974a1bd6db88a647d4b0db94e496c",
+    "exeSize":  912888,
+    "sha256":  "79234c587bbcb30b25a05d367078771f6a1e93723baf77b17423d0535a434979",
     "minDeskSupported":  true,
     "exeUrl":  "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main/jDroid-X-Desk.exe",
-    "description":  "jDroid-X-Desk v2.5.5.1: 3D ModernButton Bevel & Color Fix, High-Contrast Themes, Mini Connecting Splash & Desk Sync"
+    "description":  "jDroid-X-Desk v2.5.5.2: Connecting Splash Guard (C-7), btnPrivacy Accent Fix (C-8) & ModernButton CardBackground Parity (C-9)"
 }

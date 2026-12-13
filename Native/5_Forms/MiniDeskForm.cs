@@ -1804,19 +1804,23 @@ namespace JDroidXDesk.Native
                         Color prAcc = actionButtonAccents[btnPrivacy];
                         btnPrivacy.ForeColor = prAcc;
                         btnPrivacy.BackColor = mainForm.IsPrivacyModeActive ? Color.FromArgb(55, prAcc) : (ThemePalette.IsDarkTheme ? Color.FromArgb(30, 41, 59) : Color.FromArgb(248, 250, 252));
-                        btnPrivacy.ForeColor = mainForm.IsPrivacyModeActive ? Color.FromArgb(217, 119, 6) : Color.FromArgb(51, 65, 85);
                     }
                 }
                 else
                 {
-                    // Return to Pre-Connection Cards View
-                    if (!pnlPreConnect.Visible)
+                    bool isConnecting = (mainForm.CurrentConnectionState == MainForm.SessionConnectionState.Connecting);
+                    // Return to Pre-Connection Cards View only when NOT actively connecting (C-7)
+                    if (!isConnecting && !pnlPreConnect.Visible)
                     {
                         pnlConnectedViewport.Visible = false;
                         pnlPreConnect.Visible = true;
                     }
-
-                    bool isConnecting = (mainForm.CurrentConnectionState == MainForm.SessionConnectionState.Connecting) || (btnConnect.Text == "Connecting...");
+                    if (!isConnecting && btnConnect != null && btnConnect.Text == "Connecting...")
+                    {
+                        btnConnect.Text = "🔗 Connect & Control Screen →";
+                        btnConnect.NormalColor = Color.FromArgb(245, 158, 11);
+                        btnConnect.Invalidate();
+                    }
                     string targetId = !string.IsNullOrEmpty(mainForm.ActiveReceiverTargetId) ? mainForm.ActiveReceiverTargetId : txtRemoteDeskCode.Text.Trim();
 
                     if (isConnecting)
