@@ -125,6 +125,19 @@ namespace JDroidXDesk.Native
             }
         }
 
+        public void RenderMiniConnectingSplash(Graphics g, int cw, int ch, string fallbackTargetId)
+        {
+            SimulatorDesktop tgt = connectedTargetDesktop;
+            if (tgt == null)
+            {
+                string id = string.IsNullOrEmpty(fallbackTargetId) ? "Remote Workstation" : fallbackTargetId;
+                tgt = new SimulatorDesktop { Name = "Workstation (" + id + ")", RemoteId = id, Role = "Remote Workstation" };
+            }
+            if (string.IsNullOrEmpty(tgt.Name)) tgt.Name = "Workstation (" + tgt.RemoteId + ")";
+            if (string.IsNullOrEmpty(tgt.Role)) tgt.Role = "Remote Workstation";
+            RenderConnectingHeartbeatScreen(g, tgt, cw, ch);
+        }
+
         private void RenderConnectingHeartbeatScreen(Graphics g, SimulatorDesktop target, int cw, int ch)
         {
             // Background - Deep Futuristic Slate Gradient

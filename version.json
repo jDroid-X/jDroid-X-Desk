@@ -1,9 +1,9 @@
 ﻿{
-    "version":  "2.5.5.2",
+    "version":  "2.5.5.3",
     "releaseDate":  "2026-12-13",
-    "exeSize":  912888,
-    "sha256":  "79234c587bbcb30b25a05d367078771f6a1e93723baf77b17423d0535a434979",
+    "exeSize":  876536,
+    "sha256":  "958561dc4e2323e383c15b771a268934887cc4f824d4021ced1e14671acc548c",
     "minDeskSupported":  true,
     "exeUrl":  "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main/jDroid-X-Desk.exe",
-    "description":  "jDroid-X-Desk v2.5.5.2: Connecting Splash Guard (C-7), btnPrivacy Accent Fix (C-8) & ModernButton CardBackground Parity (C-9)"
+    "description":  "jDroid-X-Desk v2.5.5.3: Sovereign Marquee Bar, Left/Right Tile Height Alignment & Shared ECG Connecting Splash in Mini"
 }

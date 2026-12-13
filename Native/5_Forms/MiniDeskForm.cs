@@ -45,8 +45,12 @@ namespace JDroidXDesk.Native
         private Label lblWelcomeTitle;
         private Label lblWelcomeSub;
         private Label lblPartnerPresence;
+        private Panel pnlSplitRow;
         private Label lblPassLabel;
         private Label lblPassHint;
+        private Panel pnlMarqueeBar;
+        private Label lblMarquee;
+        private Timer marqueeTimer;
         private FlowLayoutPanel flowPreConnectIcons;
         private int mobileBreakpointPx = 520;
         private int tabletBreakpointPx = 768;
@@ -345,6 +349,8 @@ namespace JDroidXDesk.Native
                 if (lblPartnerPresence != null) lblPartnerPresence.ForeColor = ThemePalette.ColorTextSecondary;
                 if (lblPassLabel != null) lblPassLabel.ForeColor = ThemePalette.ColorAccentRose;
                 if (lblPassHint != null) lblPassHint.ForeColor = ThemePalette.ColorAccentEmerald;
+                if (pnlMarqueeBar != null) pnlMarqueeBar.BackColor = ThemePalette.ColorBgCardHeader;
+                if (lblMarquee != null) lblMarquee.ForeColor = ThemePalette.ColorAccentAmber;
                 if (btnCopyMyId != null)
                 {
                     btnCopyMyId.NormalColor = dark ? Color.FromArgb(51, 65, 85) : Color.FromArgb(226, 232, 240);
@@ -482,6 +488,11 @@ namespace JDroidXDesk.Native
                 {
                     flowPreConnectIcons.WrapContents = true;
                     pnlIconToolbar.Height = isMobile ? 148 : (isTablet ? 102 : 56);
+                }
+
+                if (pnlSplitRow != null && cardThisDesk != null && cardRemoteDesk != null)
+                {
+                    pnlSplitRow.Height = cardThisDesk.Height + cardRemoteDesk.Height + 12;
                 }
             }
             finally
@@ -854,10 +865,10 @@ namespace JDroidXDesk.Native
                 AutoScroll = true
             };
 
-            Panel pnlSplitRow = new Panel
+            pnlSplitRow = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 422,
+                Height = 402,
                 BackColor = Color.Transparent
             };
 
@@ -1250,6 +1261,40 @@ namespace JDroidXDesk.Native
             pnlSplitRow.Controls.Add(pnlCenterThemeRail);
             pnlSplitRow.Controls.Add(pnlWelcomeLeft);
 
+            // 2.5 SOVEREIGN MARQUEE BAR (Above Pre-Connect Action Buttons, HTML Parity)
+            pnlMarqueeBar = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 26,
+                BackColor = ThemePalette.ColorBgCardHeader,
+                Margin = new Padding(0, 8, 0, 4)
+            };
+            pnlMarqueeBar.Paint += (s, e) => {
+                using (Pen p = new Pen(ThemePalette.ColorBorderCard, 1))
+                {
+                    e.Graphics.DrawLine(p, 0, 0, pnlMarqueeBar.Width, 0);
+                    e.Graphics.DrawLine(p, 0, pnlMarqueeBar.Height - 1, pnlMarqueeBar.Width, pnlMarqueeBar.Height - 1);
+                }
+            };
+            lblMarquee = new Label
+            {
+                Text = "★ jDroid-X Sovereign Remote Gateway   •   Sub-15ms Direct UDP P2P Relay   •   22 Autonomous AI Cognitive Agents   •   Zero-Trust Military Grade AES-256 GCM   •   Scoped 60s Session Leases ★",
+                Font = new Font("Segoe UI", 8.2f, FontStyle.Bold),
+                ForeColor = ThemePalette.ColorAccentAmber,
+                AutoSize = true,
+                UseMnemonic = false,
+                Location = new Point(20, 5),
+                BackColor = Color.Transparent
+            };
+            pnlMarqueeBar.Controls.Add(lblMarquee);
+            marqueeTimer = new Timer { Interval = 45 };
+            marqueeTimer.Tick += (s, e) => {
+                if (this.IsDisposed || !this.Visible || pnlPreConnect == null || !pnlPreConnect.Visible || lblMarquee == null || pnlMarqueeBar == null) return;
+                lblMarquee.Left -= 2;
+                if (lblMarquee.Right < 0) lblMarquee.Left = pnlMarqueeBar.Width;
+            };
+            marqueeTimer.Start();
+
             // 3. MANDATORY ICON TOOLBAR
             pnlIconToolbar = new Panel
             {
@@ -1308,6 +1353,7 @@ namespace JDroidXDesk.Native
             pnlIconToolbar.Controls.Add(flowPreConnectIcons);
 
             pnlPreConnect.Controls.Add(pnlIconToolbar);
+            pnlPreConnect.Controls.Add(pnlMarqueeBar);
             pnlPreConnect.Controls.Add(pnlSplitRow);
 
             // 4. CONNECTED VIEWPORT (Remote Screen displayed right within THIS screen!)
@@ -1406,24 +1452,8 @@ namespace JDroidXDesk.Native
             Image frame = mainForm.GetLatestRemoteFrameClone();
             if (frame == null)
             {
-                e.Graphics.Clear(ThemePalette.ColorBgWorkspace);
-                int cardW = Math.Min(460, Math.Max(280, remoteCanvas.Width - 40));
-                int cardH = 160;
-                int cardX = (remoteCanvas.Width - cardW) / 2;
-                int cardY = (remoteCanvas.Height - cardH) / 2;
-                ThemePalette.DrawFloatingCard(e.Graphics, new Rectangle(cardX, cardY, cardW, cardH), ThemePalette.ColorBgCard, ThemePalette.ColorAccentSky, ThemePalette.ColorShadow, 10);
-
-                string targetName = (mainForm.ActiveReceiverTargetId ?? (txtRemoteDeskCode != null ? txtRemoteDeskCode.Text.Trim() : "")) ;
-                if (string.IsNullOrEmpty(targetName)) targetName = "Remote Workstation";
-                using (Brush bTitle = new SolidBrush(ThemePalette.ColorAccentSky))
-                using (Brush bSub = new SolidBrush(ThemePalette.ColorTextPrimary))
-                using (Font fTitle = new Font("Segoe UI", 13f, FontStyle.Bold))
-                using (Font fSub = new Font("Segoe UI", 9.5f, FontStyle.Regular))
-                {
-                    StringFormat sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-                    e.Graphics.DrawString("⚡ Connecting to " + targetName + "...", fTitle, bTitle, new RectangleF(cardX + 12, cardY + 28, cardW - 24, 36), sf);
-                    e.Graphics.DrawString("Authenticating Scoped Session Lease & Awaiting Video Keyframe...", fSub, bSub, new RectangleF(cardX + 16, cardY + 76, cardW - 32, 48), sf);
-                }
+                string targetName = (mainForm.ActiveReceiverTargetId ?? (txtRemoteDeskCode != null ? txtRemoteDeskCode.Text.Trim() : ""));
+                mainForm.RenderMiniConnectingSplash(e.Graphics, remoteCanvas.Width, remoteCanvas.Height, targetName);
                 return;
             }
 
@@ -1810,6 +1840,10 @@ namespace JDroidXDesk.Native
                 {
                     bool isConnecting = (mainForm.CurrentConnectionState == MainForm.SessionConnectionState.Connecting);
                     // Return to Pre-Connection Cards View only when NOT actively connecting (C-7)
+                    if (isConnecting && remoteCanvas != null && remoteCanvas.Visible && !remoteCanvas.IsDisposed)
+                    {
+                        remoteCanvas.Invalidate();
+                    }
                     if (!isConnecting && !pnlPreConnect.Visible)
                     {
                         pnlConnectedViewport.Visible = false;
