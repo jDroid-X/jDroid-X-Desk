@@ -1035,7 +1035,7 @@ namespace JDroidXDesk.Native
             SwitchWorkspaceView(tabKey);
         }
 
-        public void InitiateRemoteConnection(string targetId, bool keepMiniActive = false)
+        public void InitiateRemoteConnection(string targetId, bool keepMiniActive = false, string passcode = null)
         {
             if (string.IsNullOrEmpty(targetId)) return;
             if (!keepMiniActive)
@@ -1046,7 +1046,53 @@ namespace JDroidXDesk.Native
             if (txtTargetId != null) txtTargetId.Text = targetId;
             if (txtCardTargetId != null) txtCardTargetId.Text = targetId;
             if (modernCardTargetBox != null) modernCardTargetBox.Text = targetId;
+            if (!string.IsNullOrEmpty(passcode))
+            {
+                if (connectedTargetDesktop == null) connectedTargetDesktop = new SimulatorDesktop();
+                connectedTargetDesktop.Passcode = passcode.Trim();
+            }
             ToggleSessionConnection();
+        }
+
+        public string GetWebConsoleUrl()
+        {
+            int webPort = (db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.tunnelPort > 0)
+                ? db.Settings.connection.tunnelPort : 7700;
+            return "http://localhost:" + webPort + "/jdroid-x-desk/index.html#remote-console";
+        }
+
+        public string GetDownloadExeUrl()
+        {
+            if (db != null && db.Settings != null && db.Settings.general != null && !string.IsNullOrEmpty(db.Settings.general.githubDownloadUrl))
+                return db.Settings.general.githubDownloadUrl;
+            return "https://desk.jdroid-x.com/download";
+        }
+
+        public string BuildPartnerInviteLink()
+        {
+            string domain = (db != null && db.Settings != null && db.Settings.connection != null && !string.IsNullOrEmpty(db.Settings.connection.customDomain))
+                ? db.Settings.connection.customDomain.TrimEnd('/') : "https://desk.jdroid-x.com";
+            string myId = (currentHostDesktop != null && !string.IsNullOrEmpty(currentHostDesktop.RemoteId))
+                ? currentHostDesktop.RemoteId : "";
+            return string.IsNullOrEmpty(myId) ? domain : (domain + "/?connect=" + Uri.EscapeDataString(myId));
+        }
+
+        public bool IsPartnerOnlineOnLan(string targetId)
+        {
+            if (string.IsNullOrEmpty(targetId) || LanDiscoveryEngine.Instance == null) return false;
+            string clean = System.Text.RegularExpressions.Regex.Replace(targetId, @"\D", "");
+            if (clean.Length != 9) return false;
+            try
+            {
+                foreach (var d in LanDiscoveryEngine.Instance.GetDiscoveredDesks())
+                {
+                    if (d == null) continue;
+                    string dClean = System.Text.RegularExpressions.Regex.Replace(d.deskId ?? "", @"\D", "");
+                    if (dClean == clean && d.isOnline) return true;
+                }
+            }
+            catch { }
+            return false;
         }
 
         public Image GetLatestRemoteFrameClone()

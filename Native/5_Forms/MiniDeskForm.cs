@@ -36,6 +36,17 @@ namespace JDroidXDesk.Native
         private Label lblMyPassBadge;
         private Label lblRemoteTitle;
         private ModernButton btnOpenWeb;
+        private ModernButton btnEditDeskId;
+        private ModernButton btnInvitePartner;
+        private ModernButton btnDownloadExe;
+        private ModernCardPanel pnlWelcomeLeft;
+        private Panel pnlCenterThemeRail;
+        private Panel pnlPortalRight;
+        private Label lblWelcomeTitle;
+        private Label lblWelcomeSub;
+        private Label lblPartnerPresence;
+        private Label lblPassLabel;
+        private Label lblPassHint;
         private FlowLayoutPanel flowPreConnectIcons;
         private int mobileBreakpointPx = 520;
         private int tabletBreakpointPx = 768;
@@ -294,6 +305,14 @@ namespace JDroidXDesk.Native
                 if (txtRemotePass != null) txtRemotePass.ApplyTheme();
 
                 if (pnlPreConnect != null) pnlPreConnect.BackColor = ThemePalette.ColorBgWorkspace;
+                if (pnlWelcomeLeft != null)
+                {
+                    pnlWelcomeLeft.BackColor = ThemePalette.ColorBgCard;
+                    pnlWelcomeLeft.BorderColor = ThemePalette.ColorBorderCard;
+                }
+                if (lblWelcomeTitle != null) lblWelcomeTitle.ForeColor = ThemePalette.ColorTextPrimary;
+                if (lblWelcomeSub != null) lblWelcomeSub.ForeColor = ThemePalette.ColorAccentRose;
+                if (pnlCenterThemeRail != null) pnlCenterThemeRail.BackColor = ThemePalette.ColorBgWorkspace;
                 if (cardThisDesk != null)
                 {
                     cardThisDesk.BackColor = ThemePalette.ColorBgCard;
@@ -309,11 +328,20 @@ namespace JDroidXDesk.Native
                 if (lblMyDeskId != null) lblMyDeskId.ForeColor = ThemePalette.ColorAccentSky;
                 if (lblMyPassBadge != null) lblMyPassBadge.ForeColor = ThemePalette.ColorAccentEmerald;
                 if (lblMyDeskStatus != null) lblMyDeskStatus.ForeColor = ThemePalette.ColorAccentEmerald;
+                if (lblPartnerPresence != null) lblPartnerPresence.ForeColor = ThemePalette.ColorTextSecondary;
+                if (lblPassLabel != null) lblPassLabel.ForeColor = ThemePalette.ColorAccentRose;
+                if (lblPassHint != null) lblPassHint.ForeColor = ThemePalette.ColorAccentEmerald;
                 if (btnCopyMyId != null)
                 {
                     btnCopyMyId.NormalColor = dark ? Color.FromArgb(51, 65, 85) : Color.FromArgb(226, 232, 240);
                     btnCopyMyId.HoverColor = dark ? Color.FromArgb(71, 85, 105) : Color.FromArgb(203, 213, 225);
                     btnCopyMyId.TextColor = ThemePalette.ColorTextPrimary;
+                }
+                if (btnEditDeskId != null)
+                {
+                    btnEditDeskId.NormalColor = dark ? Color.FromArgb(51, 65, 85) : Color.FromArgb(226, 232, 240);
+                    btnEditDeskId.HoverColor = dark ? Color.FromArgb(71, 85, 105) : Color.FromArgb(203, 213, 225);
+                    btnEditDeskId.TextColor = ThemePalette.ColorTextPrimary;
                 }
                 if (footerStatusBar != null) footerStatusBar.BackColor = ThemePalette.ColorBgTabBar;
                 if (lblFooterStatus != null) lblFooterStatus.ForeColor = ThemePalette.ColorTextSecondary;
@@ -375,74 +403,71 @@ namespace JDroidXDesk.Native
                     topContainerPanel.Height = headerPanel.Height + toolbarPanel.Height;
                 }
 
-                // Pre-connection cards & inputs responsive sizing
+                // Pre-connection Sovereign 2-Column Split (Image 2 Parity) + Responsive Collapse
                 if (pnlPreConnect != null)
                 {
-                    int pad = isMobile ? 10 : (isTablet ? 16 : 24);
-                    pnlPreConnect.Padding = new Padding(pad, isMobile ? 10 : 20, pad, isMobile ? 10 : 20);
+                    int pad = isMobile ? 8 : (isTablet ? 12 : 18);
+                    pnlPreConnect.Padding = new Padding(pad, isMobile ? 8 : 14, pad, isMobile ? 8 : 14);
                 }
+
+                bool showSplit = !(isMobile || isTablet);
+                if (pnlWelcomeLeft != null)
+                {
+                    pnlWelcomeLeft.Visible = showSplit;
+                    if (showSplit)
+                    {
+                        int avail = Math.Max(680, w - 36);
+                        pnlWelcomeLeft.Width = Math.Min(430, (int)(avail * 0.43));
+                    }
+                }
+                if (pnlCenterThemeRail != null) pnlCenterThemeRail.Visible = showSplit;
 
                 if (cardThisDesk != null)
                 {
-                    int cw = cardThisDesk.ClientSize.Width;
-                    if (isMobile)
+                    int cw = Math.Max(260, cardThisDesk.ClientSize.Width);
+                    cardThisDesk.Height = isMobile ? 196 : 162;
+                    if (btnCopyMyId != null)
                     {
-                        cardThisDesk.Height = 164;
-                        if (btnCopyMyId != null) { btnCopyMyId.Anchor = AnchorStyles.Top | AnchorStyles.Left; btnCopyMyId.Location = new Point(16, 76); btnCopyMyId.Size = new Size(105, 30); }
-                        if (btnOpenWeb != null) { btnOpenWeb.Anchor = AnchorStyles.Top | AnchorStyles.Left; btnOpenWeb.Location = new Point(128, 76); btnOpenWeb.Size = new Size(Math.Max(120, cw - 144), 30); }
-                        if (lblMyPassBadge != null) lblMyPassBadge.Location = new Point(16, 114);
-                        if (lblMyDeskStatus != null) { lblMyDeskStatus.Anchor = AnchorStyles.Top | AnchorStyles.Left; lblMyDeskStatus.Location = new Point(16, 138); }
+                        btnCopyMyId.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+                        btnCopyMyId.Location = new Point(Math.Max(140, cw - 82), 34);
                     }
-                    else
+                    if (btnEditDeskId != null)
                     {
-                        cardThisDesk.Height = 118;
-                        if (btnOpenWeb != null) { btnOpenWeb.Anchor = AnchorStyles.Top | AnchorStyles.Right; btnOpenWeb.Size = new Size(165, 32); btnOpenWeb.Location = new Point(cw - 181, 36); }
-                        if (btnCopyMyId != null) { btnCopyMyId.Anchor = AnchorStyles.Top | AnchorStyles.Right; btnCopyMyId.Size = new Size(110, 32); btnCopyMyId.Location = new Point(cw - 299, 36); }
-                        if (lblMyPassBadge != null) lblMyPassBadge.Location = new Point(16, 84);
-                        if (lblMyDeskStatus != null) { lblMyDeskStatus.Anchor = AnchorStyles.Top | AnchorStyles.Right; lblMyDeskStatus.Location = new Point(cw - 181, 84); }
+                        btnEditDeskId.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+                        btnEditDeskId.Location = new Point(Math.Max(70, cw - 156), 34);
+                    }
+                    int rowY = 74;
+                    int btnW = Math.Max(90, (cw - 44) / 3);
+                    if (btnInvitePartner != null) { btnInvitePartner.Location = new Point(14, rowY); btnInvitePartner.Size = new Size(btnW, 32); }
+                    if (btnDownloadExe != null) { btnDownloadExe.Location = new Point(20 + btnW, rowY); btnDownloadExe.Size = new Size(btnW, 32); }
+                    if (btnOpenWeb != null) { btnOpenWeb.Anchor = AnchorStyles.Top | AnchorStyles.Left; btnOpenWeb.Location = new Point(26 + btnW * 2, rowY); btnOpenWeb.Size = new Size(btnW, 32); }
+                    if (lblMyPassBadge != null) lblMyPassBadge.Location = new Point(14, isMobile ? 118 : 118);
+                    if (lblMyDeskStatus != null)
+                    {
+                        lblMyDeskStatus.Anchor = AnchorStyles.Top | (isMobile ? AnchorStyles.Left : AnchorStyles.Right);
+                        lblMyDeskStatus.Location = isMobile ? new Point(14, 144) : new Point(Math.Max(160, cw - 175), 118);
                     }
                 }
 
                 if (cardRemoteDesk != null && txtRemoteDeskCode != null && txtRemotePass != null && btnConnect != null)
                 {
-                    int cw = Math.Max(260, cardRemoteDesk.ClientSize.Width - 32);
-                    if (isMobile)
-                    {
-                        cardRemoteDesk.Height = 196;
-                        txtRemoteDeskCode.Location = new Point(16, 36);
-                        txtRemoteDeskCode.Size = new Size(cw, 40);
-                        txtRemotePass.Location = new Point(16, 84);
-                        txtRemotePass.Size = new Size(cw, 40);
-                        btnConnect.Location = new Point(16, 134);
-                        btnConnect.Size = new Size(cw, 42);
-                    }
-                    else if (isTablet)
-                    {
-                        cardRemoteDesk.Height = 148;
-                        int half = (cw - 10) / 2;
-                        txtRemoteDeskCode.Location = new Point(16, 36);
-                        txtRemoteDeskCode.Size = new Size(half, 42);
-                        txtRemotePass.Location = new Point(26 + half, 36);
-                        txtRemotePass.Size = new Size(half, 42);
-                        btnConnect.Location = new Point(16, 88);
-                        btnConnect.Size = new Size(cw, 42);
-                    }
-                    else
-                    {
-                        cardRemoteDesk.Height = 100;
-                        txtRemoteDeskCode.Location = new Point(16, 36);
-                        txtRemoteDeskCode.Size = new Size(210, 44);
-                        txtRemotePass.Location = new Point(236, 36);
-                        txtRemotePass.Size = new Size(160, 44);
-                        btnConnect.Location = new Point(406, 36);
-                        btnConnect.Size = new Size(135, 44);
-                    }
+                    int cw = Math.Max(240, cardRemoteDesk.ClientSize.Width - 28);
+                    cardRemoteDesk.Height = 228;
+                    txtRemoteDeskCode.Location = new Point(14, 34);
+                    txtRemoteDeskCode.Size = new Size(cw, 38);
+                    if (lblPartnerPresence != null) lblPartnerPresence.Location = new Point(14, 76);
+                    if (lblPassLabel != null) lblPassLabel.Location = new Point(14, 98);
+                    if (lblPassHint != null) lblPassHint.Location = new Point(Math.Max(14, cw - 180), 98);
+                    txtRemotePass.Location = new Point(14, 118);
+                    txtRemotePass.Size = new Size(cw, 38);
+                    btnConnect.Location = new Point(14, 166);
+                    btnConnect.Size = new Size(cw, 44);
                 }
 
                 if (flowPreConnectIcons != null && pnlIconToolbar != null)
                 {
                     flowPreConnectIcons.WrapContents = true;
-                    pnlIconToolbar.Height = isMobile ? 150 : (isTablet ? 105 : 60);
+                    pnlIconToolbar.Height = isMobile ? 148 : (isTablet ? 102 : 56);
                 }
             }
             finally
@@ -806,32 +831,149 @@ namespace JDroidXDesk.Native
             topContainerPanel.Controls.Add(toolbarPanel);
             topContainerPanel.Controls.Add(headerPanel);
 
-            // 2. PRE-CONNECTION VIEW (Light Theme Cards + Icon Toolbar)
+            // 2. PRE-CONNECTION VIEW (Image 2 Sovereign 2-Column Split + Center Theme Rail + Action Toolbar)
             pnlPreConnect = new Panel
             {
                 Dock = DockStyle.Fill,
-                BackColor = Color.FromArgb(13, 20, 36),
-                Padding = new Padding(24, 20, 24, 20),
+                BackColor = ThemePalette.ColorBgWorkspace,
+                Padding = new Padding(18, 14, 18, 14),
                 AutoScroll = true
             };
 
-            // CARD 1: THIS DESK CODE (Context-Grouped Smart-Fit Layout)
+            Panel pnlSplitRow = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 408,
+                BackColor = Color.Transparent
+            };
+
+            // LEFT COLUMN: Sovereign Welcome & Capabilities Card (Image 2 Left)
+            pnlWelcomeLeft = new ModernCardPanel
+            {
+                Dock = DockStyle.Left,
+                Width = 400,
+                BorderColor = ThemePalette.ColorBorderCard,
+                BackColor = ThemePalette.ColorBgCard,
+                Padding = new Padding(18, 16, 18, 16)
+            };
+            lblWelcomeTitle = new Label
+            {
+                Text = "⚡ jDroid-X v" + AutoUpdateManager.GetCurrentVersionString() + "\r\nWelcome 👍",
+                Font = new Font("Segoe UI", 14f, FontStyle.Bold),
+                ForeColor = ThemePalette.ColorTextPrimary,
+                Location = new Point(18, 16),
+                AutoSize = true,
+                BackColor = Color.Transparent
+            };
+            lblWelcomeSub = new Label
+            {
+                Text = "Next-Gen Sovereign Remote Desktop & Ultra-Low Latency P2P Workspace.",
+                Font = new Font("Segoe UI", 9f),
+                ForeColor = ThemePalette.ColorAccentRose,
+                Location = new Point(18, 74),
+                Size = new Size(360, 38),
+                BackColor = Color.Transparent
+            };
+            string[] capPills = new string[] {
+                "⚡ 1-Click Ultra-Low Latency (60 FPS D3D11/DXGI)",
+                "🔒 100% Secure P2P & Scoped 60s Session Leases",
+                "🛡️ Built-in UAC Admin Elevation & Privacy Curtain",
+                "🟢 Zero-Install Web & Native LAN/Cloud Mesh",
+                "🎧 24x7 Instant Remote Support & Audio Bridge"
+            };
+            int pillY = 122;
+            foreach (string cap in capPills)
+            {
+                Label lblCap = new Label
+                {
+                    Text = cap,
+                    Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+                    ForeColor = ThemePalette.ColorAccentSky,
+                    Location = new Point(18, pillY),
+                    Size = new Size(360, 28),
+                    BackColor = Color.Transparent
+                };
+                pnlWelcomeLeft.Controls.Add(lblCap);
+                pillY += 34;
+            }
+            Label lblCrossPlat = new Label
+            {
+                Text = "Cross-platform: Windows 11/10, Linux, macOS, iOS & Android.",
+                Font = new Font("Segoe UI", 8.2f),
+                ForeColor = ThemePalette.ColorTextSecondary,
+                Location = new Point(18, 306),
+                Size = new Size(360, 34),
+                BackColor = Color.Transparent
+            };
+            pnlWelcomeLeft.Controls.Add(lblWelcomeTitle);
+            pnlWelcomeLeft.Controls.Add(lblWelcomeSub);
+            pnlWelcomeLeft.Controls.Add(lblCrossPlat);
+
+            // CENTER THEME & ACCENT RAIL (Image 2 Center Strip)
+            pnlCenterThemeRail = new Panel
+            {
+                Dock = DockStyle.Left,
+                Width = 38,
+                BackColor = ThemePalette.ColorBgWorkspace,
+                Padding = new Padding(6, 12, 6, 12)
+            };
+            string[] themeKeys = new string[] { "light-theme", "dark-theme", "theme-nord", "theme-solarized-dark", "theme-monokai", "theme-solarized-light" };
+            Color[] swatchColors = new Color[] {
+                Color.FromArgb(248, 250, 252),
+                Color.FromArgb(15, 23, 42),
+                Color.FromArgb(56, 189, 248),
+                Color.FromArgb(20, 184, 166),
+                Color.FromArgb(245, 158, 11),
+                Color.FromArgb(244, 63, 94)
+            };
+            int swY = 58;
+            for (int ti = 0; ti < themeKeys.Length; ti++)
+            {
+                string tk = themeKeys[ti];
+                Button sw = new Button
+                {
+                    Text = "",
+                    Size = new Size(22, 22),
+                    Location = new Point(8, swY),
+                    BackColor = swatchColors[ti],
+                    FlatStyle = FlatStyle.Flat,
+                    Cursor = Cursors.Hand
+                };
+                sw.FlatAppearance.BorderSize = 1;
+                sw.FlatAppearance.BorderColor = Color.FromArgb(148, 163, 184);
+                toolTip.SetToolTip(sw, "Switch Theme: " + tk);
+                sw.Click += (s, e) => {
+                    if (mainForm != null && !mainForm.IsDisposed) mainForm.SetAndPersistTheme(tk);
+                    else ThemePalette.SetTheme(tk);
+                    ApplyTheme();
+                };
+                pnlCenterThemeRail.Controls.Add(sw);
+                swY += 32;
+            }
+
+            // RIGHT COLUMN: Sovereign Connection Portal (Image 2 Right)
+            pnlPortalRight = new Panel
+            {
+                Dock = DockStyle.Fill,
+                BackColor = Color.Transparent
+            };
+
+            // CARD 1: THIS DESK CODE (Get Support)
             cardThisDesk = new ModernCardPanel
             {
-                Size = new Size(720, 118),
                 Dock = DockStyle.Top,
-                Height = 118,
-                BorderColor = Color.FromArgb(234, 179, 8),
-                BackColor = Color.FromArgb(19, 27, 48),
-                Padding = new Padding(16, 12, 16, 12),
-                Margin = new Padding(0, 0, 0, 16)
+                Height = 162,
+                BorderColor = ThemePalette.ColorBorderCard,
+                BackColor = ThemePalette.ColorBgCard,
+                Padding = new Padding(14, 10, 14, 10),
+                Margin = new Padding(0, 0, 0, 12)
             };
             lblThisTitle = new Label
             {
-                Text = "YOUR DESK ID (GET SUPPORT)",
+                Text = "🖥️ YOUR DESK ID (GET SUPPORT)",
                 Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
                 ForeColor = ThemePalette.ColorAccentRose,
-                Location = new Point(16, 12),
+                Location = new Point(14, 10),
                 AutoSize = true,
                 BackColor = Color.Transparent
             };
@@ -842,7 +984,7 @@ namespace JDroidXDesk.Native
                 ForeColor = Color.FromArgb(74, 222, 128),
                 AutoSize = true,
                 Anchor = AnchorStyles.Top | AnchorStyles.Right,
-                Location = new Point(cardThisDesk.Width - 110, 12),
+                Location = new Point(320, 10),
                 BackColor = Color.Transparent
             };
 
@@ -852,9 +994,9 @@ namespace JDroidXDesk.Native
             lblMyDeskId = new Label
             {
                 Text = myId,
-                Font = new Font("Consolas", 18f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(56, 189, 248), // Accent Sky
-                Location = new Point(16, 36),
+                Font = new Font("Consolas", 17f, FontStyle.Bold),
+                ForeColor = ThemePalette.ColorAccentSky,
+                Location = new Point(14, 34),
                 AutoSize = true,
                 BackColor = Color.Transparent,
                 Cursor = Cursors.Hand
@@ -862,54 +1004,93 @@ namespace JDroidXDesk.Native
             toolTip.SetToolTip(lblMyDeskId, "Click to copy your Desk ID");
             lblMyDeskId.Click += (s, e) => CopyDeskIdToClipboard();
 
-            btnOpenWeb = new ModernButton
+            btnEditDeskId = new ModernButton
             {
-                Text = "🌐 Open Web Console",
-                Size = new Size(165, 32),
+                Text = "✏️ Edit",
+                Size = new Size(68, 28),
                 Anchor = AnchorStyles.Top | AnchorStyles.Right,
-                Location = new Point(cardThisDesk.Width - 181, 36),
-                NormalColor = Color.FromArgb(56, 189, 248),
-                HoverColor = Color.FromArgb(14, 165, 233),
-                TextColor = Color.White,
-                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold)
+                Location = new Point(280, 34),
+                NormalColor = Color.FromArgb(51, 65, 85),
+                HoverColor = Color.FromArgb(71, 85, 105),
+                TextColor = ThemePalette.ColorTextPrimary,
+                Font = new Font("Segoe UI", 8f, FontStyle.Bold)
             };
-            toolTip.SetToolTip(btnOpenWeb, "Open desk.jdroid-x.com (Web Connection Portal)");
-            btnOpenWeb.Click += (s, e) => {
-                try {
-                    int webPort = 7700;
-                    try
-                    {
-                        var dbPort = new DatabaseContext();
-                        if (dbPort.Settings != null && dbPort.Settings.connection != null && dbPort.Settings.connection.tunnelPort > 0)
-                        {
-                            webPort = dbPort.Settings.connection.tunnelPort;
-                        }
-                    }
-                    catch { }
-                    Process.Start("http://localhost:" + webPort + "/jdroid-x-desk/index.html#remote-console");
-                } catch { }
+            toolTip.SetToolTip(btnEditDeskId, "Open Identity / Alias Settings");
+            btnEditDeskId.Click += (s, e) => {
+                if (mainForm != null) { mainForm.ShowFullConsole(); mainForm.SwitchToTab("Settings"); }
             };
 
             btnCopyMyId = new ModernButton
             {
-                Text = "📋 Copy Code",
-                Size = new Size(110, 32),
+                Text = "📋 Copy",
+                Size = new Size(68, 28),
                 Anchor = AnchorStyles.Top | AnchorStyles.Right,
-                Location = new Point(cardThisDesk.Width - 299, 36),
-                NormalColor = Color.FromArgb(30, 41, 59),
-                HoverColor = Color.FromArgb(51, 65, 85),
-                TextColor = Color.White,
-                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold)
+                Location = new Point(354, 34),
+                NormalColor = Color.FromArgb(51, 65, 85),
+                HoverColor = Color.FromArgb(71, 85, 105),
+                TextColor = ThemePalette.ColorTextPrimary,
+                Font = new Font("Segoe UI", 8f, FontStyle.Bold)
             };
             toolTip.SetToolTip(btnCopyMyId, "Copy your Desk ID to clipboard");
             btnCopyMyId.Click += (s, e) => CopyDeskIdToClipboard();
 
+            btnInvitePartner = new ModernButton
+            {
+                Text = "📨 Invite Partner",
+                Size = new Size(135, 32),
+                Location = new Point(14, 74),
+                NormalColor = Color.FromArgb(244, 63, 94),
+                HoverColor = Color.FromArgb(225, 29, 72),
+                TextColor = Color.White,
+                Font = new Font("Segoe UI", 8.2f, FontStyle.Bold)
+            };
+            toolTip.SetToolTip(btnInvitePartner, "Copy direct session invite link to clipboard");
+            btnInvitePartner.Click += (s, e) => {
+                try
+                {
+                    string link = (mainForm != null) ? mainForm.BuildPartnerInviteLink() : "https://desk.jdroid-x.com";
+                    Clipboard.SetText(link);
+                    if (lblFooterStatus != null) lblFooterStatus.Text = "📨 Partner invite link copied: " + link;
+                }
+                catch { }
+            };
+
+            btnDownloadExe = new ModernButton
+            {
+                Text = "⬇ Download .EXE",
+                Size = new Size(135, 32),
+                Location = new Point(155, 74),
+                NormalColor = Color.FromArgb(16, 185, 129),
+                HoverColor = Color.FromArgb(5, 150, 105),
+                TextColor = Color.White,
+                Font = new Font("Segoe UI", 8.2f, FontStyle.Bold)
+            };
+            toolTip.SetToolTip(btnDownloadExe, "Download portable jDroid-X-Desk.exe");
+            btnDownloadExe.Click += (s, e) => {
+                try { Process.Start(mainForm != null ? mainForm.GetDownloadExeUrl() : "https://desk.jdroid-x.com/download"); } catch { }
+            };
+
+            btnOpenWeb = new ModernButton
+            {
+                Text = "🌐 Web Console",
+                Size = new Size(135, 32),
+                Location = new Point(296, 74),
+                NormalColor = Color.FromArgb(14, 165, 233),
+                HoverColor = Color.FromArgb(2, 132, 199),
+                TextColor = Color.White,
+                Font = new Font("Segoe UI", 8.2f, FontStyle.Bold)
+            };
+            toolTip.SetToolTip(btnOpenWeb, "Open Local Web Connection Portal");
+            btnOpenWeb.Click += (s, e) => {
+                try { Process.Start(mainForm != null ? mainForm.GetWebConsoleUrl() : "http://localhost:7700/jdroid-x-desk/index.html#remote-console"); } catch { }
+            };
+
             lblMyPassBadge = new Label
             {
                 Text = "One-Time Password: " + myPass,
-                Font = new Font("Consolas", 10f, FontStyle.Bold),
+                Font = new Font("Consolas", 9.5f, FontStyle.Bold),
                 ForeColor = ThemePalette.ColorAccentEmerald,
-                Location = new Point(16, 84),
+                Location = new Point(14, 118),
                 AutoSize = true,
                 BackColor = Color.Transparent,
                 Cursor = Cursors.Hand
@@ -924,11 +1105,11 @@ namespace JDroidXDesk.Native
 
             lblMyDeskStatus = new Label
             {
-                Text = "🟢 Ready via Cloud Bridge",
-                Font = new Font("Segoe UI", 8.5f),
-                ForeColor = Color.FromArgb(16, 185, 129),
+                Text = "🔒 Auto-Generated • Ready",
+                Font = new Font("Segoe UI", 8.2f),
+                ForeColor = ThemePalette.ColorAccentEmerald,
                 Anchor = AnchorStyles.Top | AnchorStyles.Right,
-                Location = new Point(cardThisDesk.Width - 181, 84),
+                Location = new Point(250, 118),
                 AutoSize = true,
                 BackColor = Color.Transparent
             };
@@ -936,46 +1117,87 @@ namespace JDroidXDesk.Native
             cardThisDesk.Controls.Add(lblThisTitle);
             cardThisDesk.Controls.Add(lblThisUacBadge);
             cardThisDesk.Controls.Add(lblMyDeskId);
+            cardThisDesk.Controls.Add(btnEditDeskId);
             cardThisDesk.Controls.Add(btnCopyMyId);
+            cardThisDesk.Controls.Add(btnInvitePartner);
+            cardThisDesk.Controls.Add(btnDownloadExe);
             cardThisDesk.Controls.Add(btnOpenWeb);
             cardThisDesk.Controls.Add(lblMyPassBadge);
             cardThisDesk.Controls.Add(lblMyDeskStatus);
 
-            // CARD 2: REMOTE DESK
+            // CARD 2: REMOTE DESK (Give Support - Image 2 Right Bottom)
             cardRemoteDesk = new ModernCardPanel
             {
                 Dock = DockStyle.Top,
-                Height = 100,
-                BorderColor = Color.FromArgb(234, 179, 8),
-                BackColor = Color.FromArgb(19, 27, 48),
-                Margin = new Padding(0, 16, 0, 16)
+                Height = 228,
+                BorderColor = ThemePalette.ColorBorderCard,
+                BackColor = ThemePalette.ColorBgCard,
+                Margin = new Padding(0, 12, 0, 12)
             };
             lblRemoteTitle = new Label
             {
-                Text = "PARTNER DESK ID (GIVE SUPPORT):",
+                Text = "🖥️ PARTNER DESK ID (GIVE SUPPORT)",
                 Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
                 ForeColor = ThemePalette.ColorAccentRose,
-                Location = new Point(16, 12),
+                Location = new Point(14, 10),
                 AutoSize = true,
                 BackColor = Color.Transparent
             };
 
             txtRemoteDeskCode = new ModernTextBox
             {
-                Location = new Point(16, 36),
-                Size = new Size(210, 44),
-                PlaceholderText = "XXX-XXX-XXX",
+                Location = new Point(14, 34),
+                Size = new Size(360, 38),
+                PlaceholderText = "e.g. 582-109-431 or LAN IP",
                 AutoFormatDeskId = true
             };
             txtRemoteDeskCode.KeyDown += (s, e) => {
                 if (e.KeyCode == Keys.Enter) TriggerConnect();
             };
+            txtRemoteDeskCode.TextChanged += (s, e) => {
+                if (lblPartnerPresence == null || mainForm == null) return;
+                bool online = mainForm.IsPartnerOnlineOnLan(txtRemoteDeskCode.Text);
+                lblPartnerPresence.Text = online
+                    ? "🟢 Partner workstation online on LAN"
+                    : "⏳ Waiting for partner workstation online presence...";
+                lblPartnerPresence.ForeColor = online ? ThemePalette.ColorAccentEmerald : ThemePalette.ColorTextSecondary;
+            };
+
+            lblPartnerPresence = new Label
+            {
+                Text = "⏳ Waiting for partner workstation online presence...",
+                Font = new Font("Segoe UI", 8f),
+                ForeColor = ThemePalette.ColorTextSecondary,
+                Location = new Point(14, 76),
+                AutoSize = true,
+                BackColor = Color.Transparent
+            };
+
+            lblPassLabel = new Label
+            {
+                Text = "SECURITY PASSWORD:",
+                Font = new Font("Segoe UI", 8f, FontStyle.Bold),
+                ForeColor = ThemePalette.ColorAccentRose,
+                Location = new Point(14, 98),
+                AutoSize = true,
+                BackColor = Color.Transparent
+            };
+
+            lblPassHint = new Label
+            {
+                Text = "✓ (Password is not mandatory)",
+                Font = new Font("Segoe UI", 8f),
+                ForeColor = ThemePalette.ColorAccentEmerald,
+                Location = new Point(220, 98),
+                AutoSize = true,
+                BackColor = Color.Transparent
+            };
 
             txtRemotePass = new ModernTextBox
             {
-                Location = new Point(236, 36),
-                Size = new Size(160, 44),
-                PlaceholderText = "Passcode (Optional)"
+                Location = new Point(14, 118),
+                Size = new Size(360, 38),
+                PlaceholderText = "Enter partner password (optional)"
             };
             txtRemotePass.KeyDown += (s, e) => {
                 if (e.KeyCode == Keys.Enter) TriggerConnect();
@@ -983,11 +1205,11 @@ namespace JDroidXDesk.Native
 
             btnConnect = new ModernButton
             {
-                Text = "Connect Screen",
-                Size = new Size(135, 44),
-                Location = new Point(406, 36),
-                NormalColor = Color.FromArgb(234, 179, 8),
-                HoverColor = Color.FromArgb(245, 158, 11),
+                Text = "🔗 Connect & Control Screen →",
+                Size = new Size(360, 44),
+                Location = new Point(14, 166),
+                NormalColor = Color.FromArgb(245, 158, 11),
+                HoverColor = Color.FromArgb(217, 119, 6),
                 TextColor = Color.Black,
                 Font = new Font("Segoe UI", 10.5f, FontStyle.Bold)
             };
@@ -996,16 +1218,26 @@ namespace JDroidXDesk.Native
 
             cardRemoteDesk.Controls.Add(lblRemoteTitle);
             cardRemoteDesk.Controls.Add(txtRemoteDeskCode);
+            cardRemoteDesk.Controls.Add(lblPartnerPresence);
+            cardRemoteDesk.Controls.Add(lblPassLabel);
+            cardRemoteDesk.Controls.Add(lblPassHint);
             cardRemoteDesk.Controls.Add(txtRemotePass);
             cardRemoteDesk.Controls.Add(btnConnect);
+
+            pnlPortalRight.Controls.Add(cardRemoteDesk);
+            pnlPortalRight.Controls.Add(cardThisDesk);
+
+            pnlSplitRow.Controls.Add(pnlPortalRight);
+            pnlSplitRow.Controls.Add(pnlCenterThemeRail);
+            pnlSplitRow.Controls.Add(pnlWelcomeLeft);
 
             // 3. MANDATORY ICON TOOLBAR
             pnlIconToolbar = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 60,
+                Height = 56,
                 BackColor = Color.Transparent,
-                Padding = new Padding(0, 10, 0, 10)
+                Padding = new Padding(0, 8, 0, 8)
             };
 
             flowPreConnectIcons = new FlowLayoutPanel
@@ -1057,8 +1289,7 @@ namespace JDroidXDesk.Native
             pnlIconToolbar.Controls.Add(flowPreConnectIcons);
 
             pnlPreConnect.Controls.Add(pnlIconToolbar);
-            pnlPreConnect.Controls.Add(cardRemoteDesk);
-            pnlPreConnect.Controls.Add(cardThisDesk);
+            pnlPreConnect.Controls.Add(pnlSplitRow);
 
             // 4. CONNECTED VIEWPORT (Remote Screen displayed right within THIS screen!)
             pnlConnectedViewport = new Panel
@@ -1316,8 +1547,9 @@ namespace JDroidXDesk.Native
                 btnConnect.Text = "Connecting...";
                 btnConnect.NormalColor = Color.FromArgb(245, 158, 11);
 
-                // Initiate connection while KEEPING MiniDeskForm active as the primary viewport
-                mainForm.InitiateRemoteConnection(target, keepMiniActive: true);
+                // Initiate connection while KEEPING MiniDeskForm active as the primary viewport (passcode wired)
+                string pass = (txtRemotePass != null) ? txtRemotePass.Text.Trim() : "";
+                mainForm.InitiateRemoteConnection(target, keepMiniActive: true, passcode: pass);
             }
         }
 
@@ -1370,8 +1602,8 @@ namespace JDroidXDesk.Native
                 {
                     mainForm.DisconnectActiveSession();
                     lblFooterStatus.Text = "🟢 Session Disconnected | Ready";
-                    btnConnect.Text = "⚡ Connect";
-                    btnConnect.NormalColor = Color.FromArgb(16, 185, 129);
+                    btnConnect.Text = "🔗 Connect & Control Screen →";
+                    btnConnect.NormalColor = Color.FromArgb(245, 158, 11);
                     MessageBox.Show(this, "Active remote session has been disconnected.", "Session Ended", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
                 else

@@ -451,6 +451,7 @@ namespace JDroidXDesk.Native
         public bool autoUpdate { get; set; }
         public string updateChannel { get; set; }
         public string startupMode { get; set; }
+        public string githubDownloadUrl { get; set; }
         public GeneralSettings()
         {
             hideLocalTaskbar = false;
@@ -459,6 +460,7 @@ namespace JDroidXDesk.Native
             autoUpdate = true;
             updateChannel = "stable";
             startupMode = "ask";
+            githubDownloadUrl = "https://github.com/jDroid-X/jDroid-X-Desk/raw/main/jDroid-X-Desk.exe";
         }
     }
 
