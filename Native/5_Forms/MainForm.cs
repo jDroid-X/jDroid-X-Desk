@@ -1121,7 +1121,7 @@ namespace JDroidXDesk.Native
 
         public void DisconnectActiveSession()
         {
-            if (isSessionActive)
+            if (isSessionActive || currentConnectionState == SessionConnectionState.Connecting)
             {
                 ToggleSessionConnection();
             }

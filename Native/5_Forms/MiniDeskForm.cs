@@ -349,7 +349,7 @@ namespace JDroidXDesk.Native
                 if (lblPartnerPresence != null) lblPartnerPresence.ForeColor = ThemePalette.ColorTextSecondary;
                 if (lblPassLabel != null) lblPassLabel.ForeColor = ThemePalette.ColorAccentRose;
                 if (lblPassHint != null) lblPassHint.ForeColor = ThemePalette.ColorAccentEmerald;
-                if (pnlMarqueeBar != null) pnlMarqueeBar.BackColor = ThemePalette.ColorBgCardHeader;
+                if (pnlMarqueeBar != null) { pnlMarqueeBar.BackColor = ThemePalette.ColorBgCardHeader; pnlMarqueeBar.Invalidate(); }
                 if (lblMarquee != null) lblMarquee.ForeColor = ThemePalette.ColorAccentAmber;
                 if (btnCopyMyId != null)
                 {
@@ -595,7 +595,7 @@ namespace JDroidXDesk.Native
             btnTabClose.FlatAppearance.BorderSize = 0;
             toolTip.SetToolTip(btnTabClose, "Close / Disconnect Session");
             btnTabClose.Click += (s, e) => {
-                if (mainForm != null && mainForm.IsSessionActive)
+                if (mainForm != null && (mainForm.IsSessionActive || mainForm.CurrentConnectionState == MainForm.SessionConnectionState.Connecting))
                 {
                     ActionStopSession();
                 }
@@ -1666,17 +1666,19 @@ namespace JDroidXDesk.Native
         {
             if (mainForm != null)
             {
-                if (mainForm.IsSessionActive)
+                if (mainForm.IsSessionActive || mainForm.CurrentConnectionState == MainForm.SessionConnectionState.Connecting)
                 {
                     mainForm.DisconnectActiveSession();
+                    if (pnlConnectedViewport != null) pnlConnectedViewport.Visible = false;
+                    if (pnlPreConnect != null) pnlPreConnect.Visible = true;
                     lblFooterStatus.Text = "🟢 Session Disconnected | Ready";
                     btnConnect.Text = "🔗 Connect & Control Screen →";
                     btnConnect.NormalColor = Color.FromArgb(245, 158, 11);
-                    MessageBox.Show(this, "Active remote session has been disconnected.", "Session Ended", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    btnConnect.Invalidate();
                 }
                 else
                 {
-                    MessageBox.Show(this, "No active session is currently connected.", "Idle State", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    lblFooterStatus.Text = "ℹ️ No active session is currently connected.";
                 }
             }
         }

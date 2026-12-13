@@ -172,7 +172,7 @@ namespace JDroidXDesk.Native
             using (Font fSub = new Font("Segoe UI", 8.5f))
             using (Font fCode = new Font("Consolas", 9f))
             using (Font fSec = new Font("Segoe UI", 8f, FontStyle.Bold))
-            using (SolidBrush bWhite = new SolidBrush(Color.White))
+            using (SolidBrush bWhite = new SolidBrush(ThemePalette.ColorTextPrimary))
             using (SolidBrush bGreen = new SolidBrush(Color.FromArgb(16, 185, 129)))
             using (SolidBrush bCyan = new SolidBrush(Color.FromArgb(56, 189, 248)))
             using (SolidBrush bAmber = new SolidBrush(Color.FromArgb(245, 158, 11)))

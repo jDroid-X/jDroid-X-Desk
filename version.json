@@ -1,9 +1,9 @@
 ﻿{
-    "version":  "2.5.5.3",
+    "version":  "2.5.5.4",
     "releaseDate":  "2026-12-13",
-    "exeSize":  876536,
-    "sha256":  "958561dc4e2323e383c15b771a268934887cc4f824d4021ced1e14671acc548c",
+    "exeSize":  878584,
+    "sha256":  "87f7b7ee198601f6cfbadd9c2d76ad809dd843c6ec3a299eb2350052d865abf2",
     "minDeskSupported":  true,
     "exeUrl":  "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main/jDroid-X-Desk.exe",
-    "description":  "jDroid-X-Desk v2.5.5.3: Sovereign Marquee Bar, Left/Right Tile Height Alignment & Shared ECG Connecting Splash in Mini"
+    "description":  "jDroid-X-Desk v2.5.5.4: Cancel-While-Connecting Fix, Light Theme ECG Splash Contrast & Non-Blocking Stop"
 }
