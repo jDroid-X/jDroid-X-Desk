@@ -26,6 +26,9 @@ namespace JDroidXDesk.Native
         // ======================================================================
 
         private System.Windows.Forms.Timer signalingHeartbeatTimer;
+        private volatile string activeSessionToken = null;
+        private System.Threading.Timer sessionLeaseRenewTimer = null;
+        private string activeLeaseRelayUrl = null;
         private volatile int lastStreamedFrameWidth = 1280;
         private volatile int lastStreamedFrameHeight = 720;
         private int lastCloudInputPollTick = 0;
@@ -1396,6 +1399,8 @@ namespace JDroidXDesk.Native
                             req.Headers["X-Source-Id"] = srcId;
                             req.Headers["X-Unattended-Access"] = "true";
                             req.Headers["X-Target-Id"] = activeReceiverTargetId;
+                            string tok = activeSessionToken;
+                            if (!string.IsNullOrEmpty(tok)) req.Headers["X-Session-Token"] = tok;
                             req.ContentLength = bytes.Length;
                             using (Stream os = req.GetRequestStream())
                             {
@@ -1610,6 +1615,8 @@ namespace JDroidXDesk.Native
                             req.ServicePoint.UseNagleAlgorithm = false;
                             req.Timeout = 1500;
                             req.Proxy = null;
+                            string tok = activeSessionToken;
+                            if (!string.IsNullOrEmpty(tok)) req.Headers["X-Session-Token"] = tok;
                             req.ContentLength = bytes.Length;
                             using (Stream os = req.GetRequestStream()) os.Write(bytes, 0, bytes.Length);
                             using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
@@ -1887,6 +1894,7 @@ namespace JDroidXDesk.Native
             }
             catch { }
             activeReceiverTargetId = targetRemoteId;
+            AcquireAndRenewSessionLease(targetRemoteId);
             RuntimeLogger.LogInfo("CONN_START", "Initiating session to " + targetRemoteId + " (v" + RuntimeLogger.GetAppVersion() + ")");
             bytesTransferred = 0;
             framesReceivedCount = 0;
@@ -1919,9 +1927,103 @@ namespace JDroidXDesk.Native
             frameReceiverThread.Start();
         }
 
+        private void AcquireAndRenewSessionLease(string targetRemoteId)
+        {
+            if (string.IsNullOrEmpty(targetRemoteId)) return;
+            ThreadPool.QueueUserWorkItem(delegate {
+                try
+                {
+                    List<string> urls = GetRelayCandidateUrls(targetRemoteId);
+                    string srcId = currentHostDesktop != null ? currentHostDesktop.RemoteId : "PRIMARY-LOCAL";
+                    JavaScriptSerializer ser = new JavaScriptSerializer();
+                    byte[] body = System.Text.Encoding.UTF8.GetBytes(ser.Serialize(new Dictionary<string, object> {
+                        { "targetId", targetRemoteId },
+                        { "sourceId", srcId }
+                    }));
+                    foreach (string rUrl in urls)
+                    {
+                        if (rUrl.StartsWith("http://127.0.0.1:8088") || rUrl.StartsWith("http://localhost:8088")) continue;
+                        try
+                        {
+                            HttpWebRequest req = (HttpWebRequest)WebRequest.Create(rUrl + "/api/sessions");
+                            req.Method = "POST";
+                            req.ContentType = "application/json";
+                            req.Timeout = 2000;
+                            req.Proxy = null;
+                            req.ContentLength = body.Length;
+                            using (Stream os = req.GetRequestStream()) os.Write(body, 0, body.Length);
+                            using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                            using (StreamReader sr = new StreamReader(resp.GetResponseStream()))
+                            {
+                                var parsed = ser.Deserialize<Dictionary<string, object>>(sr.ReadToEnd());
+                                if (parsed != null && parsed.ContainsKey("sessionToken") && parsed["sessionToken"] != null)
+                                {
+                                    activeSessionToken = parsed["sessionToken"].ToString();
+                                    activeLeaseRelayUrl = rUrl;
+                                    if (sessionLeaseRenewTimer != null) { try { sessionLeaseRenewTimer.Dispose(); } catch { } }
+                                    sessionLeaseRenewTimer = new System.Threading.Timer(_ => {
+                                        string tok = activeSessionToken;
+                                        string leaseUrl = activeLeaseRelayUrl;
+                                        if (string.IsNullOrEmpty(tok) || string.IsNullOrEmpty(leaseUrl)) return;
+                                        try
+                                        {
+                                            HttpWebRequest rReq = (HttpWebRequest)WebRequest.Create(leaseUrl + "/api/security/lease/renew");
+                                            rReq.Method = "POST";
+                                            rReq.ContentType = "application/json";
+                                            rReq.Timeout = 2000;
+                                            rReq.Proxy = null;
+                                            rReq.Headers["X-Session-Token"] = tok;
+                                            rReq.ContentLength = 2;
+                                            using (Stream ros = rReq.GetRequestStream()) ros.Write(new byte[] { 123, 125 }, 0, 2);
+                                            using (HttpWebResponse rResp = (HttpWebResponse)rReq.GetResponse()) { }
+                                        }
+                                        catch { }
+                                    }, null, 45000, 45000);
+                                    break;
+                                }
+                            }
+                        }
+                        catch { }
+                    }
+                }
+                catch { }
+            });
+        }
+
+        private void RevokeSessionLease(string targetRemoteId)
+        {
+            if (sessionLeaseRenewTimer != null)
+            {
+                try { sessionLeaseRenewTimer.Dispose(); } catch { }
+                sessionLeaseRenewTimer = null;
+            }
+            string tok = activeSessionToken;
+            string leaseUrl = activeLeaseRelayUrl;
+            activeSessionToken = null;
+            activeLeaseRelayUrl = null;
+            if (string.IsNullOrEmpty(tok) || string.IsNullOrEmpty(leaseUrl)) return;
+            ThreadPool.QueueUserWorkItem(delegate {
+                try
+                {
+                    HttpWebRequest req = (HttpWebRequest)WebRequest.Create(leaseUrl + "/api/security/lease/revoke");
+                    req.Method = "POST";
+                    req.ContentType = "application/json";
+                    req.Timeout = 1200;
+                    req.Proxy = null;
+                    req.Headers["X-Session-Token"] = tok;
+                    byte[] body = System.Text.Encoding.UTF8.GetBytes("{\"targetId\":\"" + (targetRemoteId ?? "") + "\"}");
+                    req.ContentLength = body.Length;
+                    using (Stream os = req.GetRequestStream()) os.Write(body, 0, body.Length);
+                    using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse()) { }
+                }
+                catch { }
+            });
+        }
+
         private void StopFrameReceiver()
         {
             isFrameReceiverActive = false;
+            RevokeSessionLease(activeReceiverTargetId);
             if (frameReceiverThread != null && frameReceiverThread.IsAlive)
             {
                 try { frameReceiverThread.Join(300); } catch { }
@@ -2101,6 +2203,11 @@ namespace JDroidXDesk.Native
                                     if (connectedTargetDesktop != null && !string.IsNullOrEmpty(connectedTargetDesktop.Passcode))
                                     {
                                         reqStream.Headers["X-Passcode"] = connectedTargetDesktop.Passcode;
+                                    }
+                                    string streamTok = activeSessionToken;
+                                    if (!string.IsNullOrEmpty(streamTok))
+                                    {
+                                        reqStream.Headers["X-Session-Token"] = streamTok;
                                     }
                                     using (HttpWebResponse respStream = (HttpWebResponse)reqStream.GetResponse())
                                     {

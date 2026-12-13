@@ -1,9 +1,9 @@
 ﻿{
-    "version":  "2.5.2.0",
-    "releaseDate":  "2026-12-11",
-    "exeSize":  852472,
-    "sha256":  "638d88b32dd6f1a9242e4b1cef19e96ccf641d25f8f4144f4e0e934dd0e26c31",
+    "version":  "2.5.3.0",
+    "releaseDate":  "2026-12-13",
+    "exeSize":  870904,
+    "sha256":  "fdfafb62116d3e033410e6a7c9551886244d108019fca469f6b5b8efc7772b3a",
     "minDeskSupported":  true,
     "exeUrl":  "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main/jDroid-X-Desk.exe",
-    "description":  "jDroid-X-Desk v2.5.2.0: AnyDesk REA Input Optimization + Bidirectional Header Swap (<=>)"
+    "description":  "jDroid-X-Desk v2.5.3.0: End-to-End Scoped 60s Session Leases (X-Session-Token), 45s Auto-Renewal, Rate Limiter & Log Secret Masking"
 }

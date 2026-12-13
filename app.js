@@ -3038,6 +3038,9 @@ class AppController {
                     if (resData.success && resData.data) {
                         pendingInviteId = resData.data.id;
                         this._currentPendingInviteId = pendingInviteId;
+                        if (resData.data.sessionToken) {
+                            this._startSessionLeaseRenewal(resData.data.sessionToken);
+                        }
                     } else {
                         throw new Error(resData.error || 'Failed to dispatch session invitation.');
                     }
@@ -3132,6 +3135,9 @@ class AppController {
 
                                 if (pollData.session && pollData.session.id) {
                                     this.systemModel.currentSessionDbId = pollData.session.id;
+                                    if (pollData.session.sessionToken) {
+                                        this._startSessionLeaseRenewal(pollData.session.sessionToken);
+                                    }
                                 }
 
                                 connectBtn.disabled = false;
@@ -3280,6 +3286,7 @@ class AppController {
         }
 
         const disconnectSession = async () => {
+            this._stopSessionLeaseRenewal(true);
             if (this.systemModel.currentSessionDbId) {
                 try {
                     await apiFetch(`/api/sessions/${this.systemModel.currentSessionDbId}`, {
@@ -4033,9 +4040,13 @@ class AppController {
             try {
                 // High-Speed Binary Frame Pull (Wire-speed AnyDesk standard with 304 Delta Support)
                 const sinceParam = lastFrameTimestamp > 0 ? `&since=${lastFrameTimestamp}` : '';
+                const frameHeaders = lastFrameTimestamp > 0 ? { 'If-None-Match': lastFrameTimestamp.toString() } : {};
+                if (this.systemModel?.currentSessionToken) {
+                    frameHeaders['x-session-token'] = this.systemModel.currentSessionToken;
+                }
                 const res = await apiFetch(`/api/relay/frame_bin?targetId=${encodeURIComponent(targetId)}${sinceParam}`, {
                     cache: 'no-store',
-                    headers: lastFrameTimestamp > 0 ? { 'If-None-Match': lastFrameTimestamp.toString() } : {}
+                    headers: frameHeaders
                 });
 
                 if (res.status === 200) {
@@ -5346,15 +5357,58 @@ class AppController {
 
         // Fallback: Wire-speed HTTP Relay Push Input
         try {
+            const inputHeaders = { 'Content-Type': 'application/json' };
+            if (this.systemModel?.currentSessionToken) {
+                inputHeaders['x-session-token'] = this.systemModel.currentSessionToken;
+            }
             apiFetch('/api/relay/push_input', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: inputHeaders,
                 body: JSON.stringify({
                     targetId: this._streamTargetId,
                     event: evDetails
                 })
             }).catch(() => {});
         } catch (_) {}
+    }
+
+    _startSessionLeaseRenewal(token) {
+        if (!token) return;
+        this._stopSessionLeaseRenewal(false);
+        this.systemModel.currentSessionToken = token;
+        this._leaseRenewTimer = setInterval(() => {
+            const activeTok = this.systemModel?.currentSessionToken;
+            if (!activeTok) return;
+            apiFetch('/api/security/lease/renew', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'x-session-token': activeTok
+                },
+                body: JSON.stringify({})
+            }).catch(() => {});
+        }, 45000);
+    }
+
+    _stopSessionLeaseRenewal(revoke = false) {
+        if (this._leaseRenewTimer) {
+            clearInterval(this._leaseRenewTimer);
+            this._leaseRenewTimer = null;
+        }
+        const tok = this.systemModel?.currentSessionToken;
+        if (revoke && tok) {
+            apiFetch('/api/security/lease/revoke', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'x-session-token': tok
+                },
+                body: JSON.stringify({ targetId: this.systemModel?.activeSession || '' })
+            }).catch(() => {});
+        }
+        if (this.systemModel) {
+            this.systemModel.currentSessionToken = null;
+        }
     }
 
     switchView(viewId) {
