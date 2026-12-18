@@ -61,3 +61,11 @@ Sub-Panel Action Buttons:
   * Account (Relational): username, enterpriseTenant, licenseType, plus current DeviceItem name/accessLevel/groupId bound dynamically to db.Groups
 - End-to-End Runtime Wiring: targetFps drives CaptureAndPushLoop frame delay, keyDedupMs drives DispatchRemoteKey dedup guard, connectTimeoutSeconds drives ConnectionTimeoutSeconds property, bootGraceSeconds/relayCooldownSeconds drive RelaySessionController & DependencySupervisor, and DatabaseContext.Load() backfills defaults for legacy database.json files.
 - Source Control Hygiene: Removed stale autostart.state and added autostart.state to .gitignore.
+
+[2026-12-18] v2.5.5.19–v2.5.5.20 — Cross-Layer Database Parity, Zero-Hardcode Relay/Splash & 42-Item Grouped Settings Studio:
+- DependencySupervisor.cs: Added ResolveConnectionPorts() reading InstallationManager.GetUserDataDirectory()\database.json first (with BaseDirectory fallback), wiring dynamic localPort, relayPort, and customDomain into RunHealthAudit() and AutostartGateway().
+- Models/db-context.js: Aligned DB_PATH resolution with C# InstallationManager.GetUserDataDirectory() (%LOCALAPPDATA%\jDroid-X-Desk\database.json on non-dev machines; workspace database.json in dev workspaces).
+- MainForm.InputAndHost.cs: Extracted shared OOPS helpers GetConfiguredRelayPort() and IsLocalRelayUrl(string url), replacing hardcoded :8088 checks across SendRemoteInputEvent, viewerLanUrl, and session lease creation.
+- SplashScreenForm.cs: Replaced hardcoded desk.jdroid-x.com status/footer strings with dynamic customDomain from DatabaseContext.
+- MainForm.Subviews.cs: btnSaveConn now pushes customDomain, bootGraceSeconds, and relayCooldownSeconds directly to the active relayController on Save & Apply.
+- Verified Settings Studio Total: 42 editable items across 5 categories (General: 6, Connection: 17, Security: 8, Display: 5, Account & Relational DeviceItem<->GroupItem: 6).
