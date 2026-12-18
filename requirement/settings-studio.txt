@@ -69,3 +69,10 @@ Sub-Panel Action Buttons:
 - SplashScreenForm.cs: Replaced hardcoded desk.jdroid-x.com status/footer strings with dynamic customDomain from DatabaseContext.
 - MainForm.Subviews.cs: btnSaveConn now pushes customDomain, bootGraceSeconds, and relayCooldownSeconds directly to the active relayController on Save & Apply.
 - Verified Settings Studio Total: 42 editable items across 5 categories (General: 6, Connection: 17, Security: 8, Display: 5, Account & Relational DeviceItem<->GroupItem: 6).
+
+[2026-12-18] v2.5.5.21–v2.5.5.22 — Multi-Instance Lock Unification, Port 12345 Collision Removal & Interdependent Objective Hardening:
+- Eliminated ProcessSupervisor headless race (services/process-supervisor.js): removed automatic 15s jDroid-X-Desk.exe --headless spawn that hijacked SingleInstance-Mutex, hid TrayIcon, and caused spawn EBUSY locks during rebuilds/updates.
+- Unified Gateway/Tunnel Single-Flight Launcher: added OS Mutex (Global\jDroid-X-Desk-ServiceLauncher-Mutex-2026) and DependencySupervisor.EnsureHostServicesOnce() called by MainForm, SplashScreenForm, and scripts/run-services.ps1; fixed run-services.ps1 dynamic $tunnelPort probe, $cfProc.ProcessId lookup, duplicate tray_icon.ps1 skip when native exe exists, and broken Launch-Desk.bat forwarder.
+- Eliminated Dual Port 12345 Binding Conflict: EmbeddedRelayServer no longer steals :12345 when server.js exists in BaseDirectory, keeping Express Web Console owner of :7700/:12345.
+- Fixed CLI Wake & Desktop Shortcut Parity: /api/window/show?mode=<tray|mini|desk> preserves silent tray mode without GUI popup and promotes headless->tray cleanly; AutoUpdateManager.ApplyUpdateAndRestart waits on PID exit & preserves --tray; InstallationManager.EnsureDesktopShortcut keeps Desktop shortcut synced with dev workspace binary.
+- Fixed customDomain Overwrite Bug & Split-Brain Input Poll: PingColabServer/CheckClipboardForColabUrl/DatabaseContext.Load protect customDomain from loopback overwrites; PollInputLoop uses dedicated cloudInputPollCounter to cycle LAN/gateway/cloud even while idle; GeneralSettings hideLocalTaskbar & requestComment wired into active session lifecycle and SessionItem.notes.

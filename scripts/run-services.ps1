@@ -33,6 +33,16 @@ function Log-Message([string]$msg) {
     Add-Content -Path $log -Value "[$timestamp] $msg" -ErrorAction SilentlyContinue
 }
 
+# Single-flight OS Mutex guard so concurrent cold-boot/health callers never race
+$createdSvcMutex = $false
+$svcMutex = New-Object System.Threading.Mutex($true, "Global\jDroid-X-Desk-ServiceLauncher-Mutex-2026", [ref]$createdSvcMutex)
+if (-not $createdSvcMutex) {
+    try {
+        if (-not $svcMutex.WaitOne(4000)) { exit 0 }
+    } catch { exit 0 }
+}
+
+try {
 Log-Message "Ingress Supervisor Triggered (Silent=$Silent, Restart=$Restart)"
 
 # 0. Handle Restart Request
@@ -59,17 +69,17 @@ for ($i = 0; $i -lt 10; $i++) {
 }
 Log-Message "Network Ready: $netReady"
 
-# 2. Ensure Node Gateway (Port 7700) is running
+# 2. Ensure Node Gateway ($tunnelPort) is running
 $nodeListening = $false
 try {
     $tcp = New-Object System.Net.Sockets.TcpClient
-    $tcp.Connect("127.0.0.1", 7700)
+    $tcp.Connect("127.0.0.1", $tunnelPort)
     $nodeListening = $true
     $tcp.Close()
 } catch {}
 
 if (-not $nodeListening) {
-    Log-Message "Starting Node.js Gateway on Port 7700 (Hidden)"
+    Log-Message "Starting Node.js Gateway on Port $tunnelPort (Hidden)"
     $nodeBin = "node.exe"
     if (Test-Path "C:\jDroid-X-AI-Tools\NodeJS\node.exe") {
         $nodeBin = "C:\jDroid-X-AI-Tools\NodeJS\node.exe"
@@ -92,7 +102,7 @@ if (-not $nodeListening) {
 }
 
 # 3. Ensure Cloudflare Edge Tunnel is running (using dynamic $tunnelId and $tunnelPort loaded above)
-$cfProc = Get-CimInstance Win32_Process -Filter "Name='cloudflared.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match $tunnelId }
+$cfProc = Get-CimInstance Win32_Process -Filter "Name='cloudflared.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match $tunnelId } | Select-Object -First 1
 if (-not $cfProc) {
     Log-Message "Starting Cloudflare Edge Tunnel ($tunnelId -> :$tunnelPort)"
     $cfBin = "$ws\cloudflared.exe"
@@ -106,12 +116,13 @@ if (-not $cfProc) {
     }
     Log-Message "Cloudflare Edge Tunnel launched via Start-Process"
 } else {
-    Log-Message "Cloudflare Tunnel already active (PID: $($cfProc.Id))"
+    Log-Message "Cloudflare Tunnel already active (PID: $($cfProc.ProcessId))"
 }
 
-# 4. System Tray Icon is unified inside jDroid-X-Desk.exe (only fallback to tray_icon.ps1 if native exe is absent)
+# 4. System Tray Icon is unified inside jDroid-X-Desk.exe; only fall back to tray_icon.ps1 if native exe is completely absent
+$nativeExeExists = Test-Path "$ws\jDroid-X-Desk.exe"
 $nativeTrayRunning = Get-Process -Name "jDroid-X-Desk" -ErrorAction SilentlyContinue
-if (-not $nativeTrayRunning) {
+if (-not $nativeExeExists -and -not $nativeTrayRunning) {
     $trayRunning = Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'tray_icon\.ps1' }
     if (-not $trayRunning) {
         Log-Message "Starting fallback System Tray notification supervisor"
@@ -124,7 +135,7 @@ if (-not $nativeTrayRunning) {
 
 # 5. Open Desktop App Window (if not silent mode)
 if (-not $Silent) {
-    $launchUrl = "http://localhost:7700/jdroid-x-desk/index.html"
+    $launchUrl = "http://localhost:$tunnelPort/jdroid-x-desk/index.html"
     $browserBin = $null
     
     $candidates = @(
@@ -153,3 +164,9 @@ if (-not $Silent) {
 }
 
 Log-Message "Ingress Sequence Completed Successfully"
+} finally {
+    if ($svcMutex) {
+        try { $svcMutex.ReleaseMutex() } catch {}
+        try { $svcMutex.Dispose() } catch {}
+    }
+}

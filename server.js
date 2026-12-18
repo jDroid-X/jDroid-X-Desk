@@ -197,6 +197,7 @@ app.get(['/api/system/diagnostics', '/api/dependencies/status'], async (req, res
 
 // Automated Self-Healing / Autostart Dispatcher (Unified ProcessSupervisor)
 app.post(['/api/system/heal', '/api/dependencies/heal'], (req, res) => {
+    const includeCompanion = Boolean(req.body && req.body.includeCompanion);
     processSupervisor.reconcileAll((err, healedActions) => {
         res.status(200).json({
             success: true,
@@ -204,7 +205,7 @@ app.post(['/api/system/heal', '/api/dependencies/heal'], (req, res) => {
             actions: (healedActions && healedActions.length > 0) ? healedActions : ['All services are already active.'],
             timestamp: new Date().toISOString()
         });
-    });
+    }, { includeCompanion });
 });
 
 app.get('/api/gateway/routes', (req, res) => {

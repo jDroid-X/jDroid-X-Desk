@@ -663,6 +663,7 @@ namespace JDroidXDesk.Native
         public int durationSeconds { get; set; }
         public string status { get; set; }
         public string sourceIp { get; set; }
+        public string notes { get; set; }
     }
 
     public class GuardianItem

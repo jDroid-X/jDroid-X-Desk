@@ -51,7 +51,17 @@ namespace JDroidXDesk.Native
 
                 string baseUrl = !string.IsNullOrEmpty(backendUrl) ? backendUrl.TrimEnd('/') : DEFAULT_SSOT_URL;
                 string cacheBust = "?t=" + DateTime.UtcNow.Ticks.ToString();
-                string versionManifestUrl = baseUrl + "/version.json" + cacheBust;
+                string updateChannel = "stable";
+                try
+                {
+                    var cfgDb = new DatabaseContext();
+                    if (cfgDb.Settings != null && cfgDb.Settings.general != null && !string.IsNullOrEmpty(cfgDb.Settings.general.updateChannel))
+                        updateChannel = cfgDb.Settings.general.updateChannel.Trim().ToLowerInvariant();
+                }
+                catch { }
+                string manifestFile = (updateChannel == "beta") ? "version-beta.json" : "version.json";
+                string versionManifestUrl = baseUrl + "/" + manifestFile + cacheBust;
+                string fallbackManifestUrl = baseUrl + "/version.json" + cacheBust;
                 string exeDownloadUrl = baseUrl + "/jDroid-X-Desk.exe";
                 res.DownloadUrl = exeDownloadUrl;
 
@@ -60,7 +70,7 @@ namespace JDroidXDesk.Native
                 string notes = null;
                 string remoteSha = null;
 
-                // 1. Try reading version.json (prefer GitHub Contents API for 0s CDN cache, fallback to raw URL)
+                // 1. Try reading version manifest (prefer GitHub Contents API for 0s CDN cache, fallback to raw URL / stable version.json)
                 string manifestErr = null;
                 string json = null;
                 try
@@ -71,7 +81,16 @@ namespace JDroidXDesk.Native
                         {
                             apiWc.Headers[HttpRequestHeader.UserAgent] = "jDroid-X-Desk-Client";
                             apiWc.Headers[HttpRequestHeader.Accept] = "application/vnd.github.v3.raw";
-                            json = apiWc.DownloadString("https://api.github.com/repos/jDroid-X/jDroid-X-Desk/contents/version.json" + cacheBust);
+                            try
+                            {
+                                json = apiWc.DownloadString("https://api.github.com/repos/jDroid-X/jDroid-X-Desk/contents/" + manifestFile + cacheBust);
+                            }
+                            catch
+                            {
+                                if (manifestFile != "version.json")
+                                    json = apiWc.DownloadString("https://api.github.com/repos/jDroid-X/jDroid-X-Desk/contents/version.json" + cacheBust);
+                                else throw;
+                            }
                         }
                     }
                 }
@@ -84,7 +103,12 @@ namespace JDroidXDesk.Native
                         using (WebClient wc = new WebClient())
                         {
                             wc.Headers[HttpRequestHeader.UserAgent] = "jDroid-X-Desk-Client";
-                            json = wc.DownloadString(versionManifestUrl);
+                            try { json = wc.DownloadString(versionManifestUrl); }
+                            catch
+                            {
+                                if (manifestFile != "version.json") json = wc.DownloadString(fallbackManifestUrl);
+                                else throw;
+                            }
                         }
                     }
                     if (!string.IsNullOrEmpty(json))
@@ -350,17 +374,18 @@ namespace JDroidXDesk.Native
             }
         }
 
-        private static void LaunchUpdateBatchAndExit(string targetExe, string updateFile)
+        public static void ApplyUpdateAndRestart(string targetExe, string updateFile, bool preserveTray = false)
         {
             try
             {
                 int currentPid = Process.GetCurrentProcess().Id;
                 string scriptPath = Path.Combine(Path.GetTempPath(), "jdroid_update_" + Guid.NewGuid().ToString("N") + ".bat");
+                string launchArgs = preserveTray ? " --tray" : "";
 
                 string batCode = "@echo off\r\n" +
                                  "set PID=" + currentPid + "\r\n" +
-                                 "set TARGET=\"" + targetExe.Replace("\\", "\\\\") + "\"\r\n" +
-                                 "set UPDATE=\"" + updateFile.Replace("\\", "\\\\") + "\"\r\n" +
+                                 "set TARGET=\"" + targetExe + "\"\r\n" +
+                                 "set UPDATE=\"" + updateFile + "\"\r\n" +
                                  ":wait_loop\r\n" +
                                  "tasklist /fi \"PID eq %PID%\" 2>nul | find \"%PID%\" >nul\r\n" +
                                  "if %ERRORLEVEL% equ 0 (\r\n" +
@@ -368,9 +393,11 @@ namespace JDroidXDesk.Native
                                  "    goto wait_loop\r\n" +
                                  ")\r\n" +
                                  "timeout /t 1 /nobreak >nul\r\n" +
-                                 "move /y %UPDATE% %TARGET% >nul\r\n" +
+                                 "move /y %UPDATE% %TARGET% >nul 2>&1\r\n" +
+                                 "if errorlevel 1 copy /y %UPDATE% %TARGET% >nul 2>&1\r\n" +
+                                 "del /f /q %UPDATE% >nul 2>&1\r\n" +
                                  "powershell -NoProfile -ExecutionPolicy Bypass -Command \"Unblock-File -Path %TARGET% -ErrorAction SilentlyContinue\"\r\n" +
-                                 "start \"\" %TARGET%\r\n" +
+                                 "start \"\" %TARGET%" + launchArgs + "\r\n" +
                                  "del \"%~f0\" 2>nul\r\n" +
                                  "exit\r\n";
 
@@ -384,6 +411,11 @@ namespace JDroidXDesk.Native
                 Application.Exit();
             }
             catch { }
+        }
+
+        private static void LaunchUpdateBatchAndExit(string targetExe, string updateFile)
+        {
+            ApplyUpdateAndRestart(targetExe, updateFile, false);
         }
     }
 }

@@ -71,6 +71,7 @@ namespace JDroidXDesk.Native
 
         private Timer _monitorTimer;
         private bool _isEvaluating;
+        private static readonly object _serviceLaunchLock = new object();
 
         private DependencySupervisor()
         {
@@ -223,8 +224,10 @@ namespace JDroidXDesk.Native
             return r;
         }
 
-        public bool AutostartGateway()
+        public bool EnsureHostServicesOnce(int waitTimeoutMs = 3500)
         {
+            Mutex svcMutex = null;
+            bool acquired = false;
             try
             {
                 int gatewayPort;
@@ -232,46 +235,79 @@ namespace JDroidXDesk.Native
                 string customDomain;
                 ResolveConnectionPorts(out gatewayPort, out localRelayPort, out customDomain);
 
-                string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-                string scriptPath = Path.Combine(baseDir, "scripts", "jdroid-x-desk-tunnel.bat");
+                bool nodeUp = ProbeTcpPort("127.0.0.1", gatewayPort, 250);
+                bool cfUp = IsProcessRunning("cloudflared");
+                if (nodeUp && cfUp) return true;
 
-                if (File.Exists(scriptPath))
+                bool createdNew;
+                svcMutex = new Mutex(false, @"Global\jDroid-X-Desk-ServiceLauncher-Mutex-2026", out createdNew);
+                try
                 {
-                    ProcessStartInfo psi = new ProcessStartInfo
+                    acquired = svcMutex.WaitOne(150);
+                }
+                catch (AbandonedMutexException)
+                {
+                    acquired = true;
+                }
+
+                if (!acquired)
+                {
+                    // Another launcher instance holds the lock; wait briefly for gateway port instead of double-spawning
+                    int steps = Math.Max(1, waitTimeoutMs / 400);
+                    for (int i = 0; i < steps; i++)
                     {
-                        FileName = "cmd.exe",
-                        Arguments = string.Format("/c \"{0}\"", scriptPath),
-                        WorkingDirectory = baseDir,
-                        CreateNoWindow = true,
-                        UseShellExecute = false,
-                        WindowStyle = ProcessWindowStyle.Hidden
-                    };
-                    Process p = Process.Start(psi);
-                    if (p != null)
+                        Thread.Sleep(400);
+                        if (ProbeTcpPort("127.0.0.1", gatewayPort, 300)) return true;
+                    }
+                    return ProbeTcpPort("127.0.0.1", gatewayPort, 300);
+                }
+
+                lock (_serviceLaunchLock)
+                {
+                    nodeUp = ProbeTcpPort("127.0.0.1", gatewayPort, 250);
+                    cfUp = IsProcessRunning("cloudflared");
+                    if (nodeUp && cfUp) return true;
+
+                    string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+                    string runServicesPs1 = Path.Combine(baseDir, "scripts", "run-services.ps1");
+
+                    // Release cross-process mutex right before delegating to run-services.ps1 so it can take ownership cleanly
+                    if (File.Exists(runServicesPs1))
                     {
-                        // Wait up to 3.5 seconds for Gateway Port to bind
-                        for (int i = 0; i < 7; i++)
+                        try { svcMutex.ReleaseMutex(); acquired = false; } catch { }
+                        ProcessStartInfo psiSup = new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + runServicesPs1 + "\" -Silent")
                         {
-                            Thread.Sleep(500);
-                            if (ProbeTcpPort("127.0.0.1", gatewayPort, 400))
+                            WorkingDirectory = baseDir,
+                            WindowStyle = ProcessWindowStyle.Hidden,
+                            CreateNoWindow = true,
+                            UseShellExecute = false
+                        };
+                        Process p = Process.Start(psiSup);
+                        if (p != null && waitTimeoutMs > 0)
+                        {
+                            int steps = Math.Max(1, waitTimeoutMs / 500);
+                            for (int i = 0; i < steps; i++)
                             {
-                                if (OnSelfHealed != null)
+                                Thread.Sleep(500);
+                                if (ProbeTcpPort("127.0.0.1", gatewayPort, 400))
                                 {
-                                    OnSelfHealed(string.Format("🟢 Ingress Port {0} & Tunnel successfully restored via automated self-healing.", gatewayPort));
+                                    if (OnSelfHealed != null)
+                                    {
+                                        OnSelfHealed(string.Format("🟢 Ingress Port {0} & Tunnel verified via single-flight supervisor.", gatewayPort));
+                                    }
+                                    return true;
                                 }
-                                return true;
                             }
                         }
+                        return ProbeTcpPort("127.0.0.1", gatewayPort, 400);
                     }
-                }
-                else
-                {
-                    // Direct node fallback if batch script not located
-                    string nodeExe;
-                    if (TryFindNodeExecutable(out nodeExe))
+
+                    // Fallback direct node/cloudflared start when scripts/run-services.ps1 is absent
+                    if (!nodeUp)
                     {
+                        string nodeExe;
                         string serverJs = Path.Combine(baseDir, "server.js");
-                        if (File.Exists(serverJs))
+                        if (File.Exists(serverJs) && TryFindNodeExecutable(out nodeExe))
                         {
                             ProcessStartInfo psi = new ProcessStartInfo
                             {
@@ -282,17 +318,66 @@ namespace JDroidXDesk.Native
                                 UseShellExecute = false
                             };
                             Process.Start(psi);
-                            Thread.Sleep(1000);
-                            return ProbeTcpPort("127.0.0.1", gatewayPort, 600);
                         }
                     }
+
+                    if (!cfUp)
+                    {
+                        string cfBin = Path.Combine(baseDir, "cloudflared.exe");
+                        if (!File.Exists(cfBin)) cfBin = "cloudflared.exe";
+                        string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                        string configPath = Path.Combine(userProfile, ".cloudflared", "config.yml");
+                        if (File.Exists(cfBin) || File.Exists(configPath))
+                        {
+                            string tunnelArgs = File.Exists(configPath)
+                                ? string.Format("--config \"{0}\" tunnel run ad79a58a-f017-49a0-a560-7f654565a482", configPath)
+                                : string.Format("tunnel --protocol http2 --url http://127.0.0.1:{0}", gatewayPort);
+                            ProcessStartInfo psiCf = new ProcessStartInfo
+                            {
+                                FileName = cfBin,
+                                Arguments = tunnelArgs,
+                                WorkingDirectory = baseDir,
+                                WindowStyle = ProcessWindowStyle.Hidden,
+                                CreateNoWindow = true,
+                                UseShellExecute = false
+                            };
+                            try { Process.Start(psiCf); } catch { }
+                        }
+                    }
+
+                    if (waitTimeoutMs > 0)
+                    {
+                        int steps = Math.Max(1, waitTimeoutMs / 500);
+                        for (int i = 0; i < steps; i++)
+                        {
+                            Thread.Sleep(500);
+                            if (ProbeTcpPort("127.0.0.1", gatewayPort, 400)) return true;
+                        }
+                    }
+                    return ProbeTcpPort("127.0.0.1", gatewayPort, 500);
                 }
             }
             catch (Exception ex)
             {
                 Debug.WriteLine("[SUPERVISOR RECOVERY ERROR] " + ex.Message);
+                return false;
             }
-            return false;
+            finally
+            {
+                if (acquired && svcMutex != null)
+                {
+                    try { svcMutex.ReleaseMutex(); } catch { }
+                }
+                if (svcMutex != null)
+                {
+                    try { svcMutex.Dispose(); } catch { }
+                }
+            }
+        }
+
+        public bool AutostartGateway()
+        {
+            return EnsureHostServicesOnce(3500);
         }
 
         public static bool ProbeTcpPort(string host, int port, int timeoutMs = 600)

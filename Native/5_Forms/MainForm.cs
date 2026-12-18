@@ -25,15 +25,30 @@ namespace JDroidXDesk.Native
         public static MainForm MainInstance = null;
         public static MiniDeskForm ActiveMiniForm = null;
 
-        public static void WakeUpOrShowActiveWindow()
+        private static readonly object _wakeLogLock = new object();
+
+        public static bool IsPublicCloudUrl(string url)
+        {
+            if (string.IsNullOrEmpty(url)) return false;
+            string low = url.Trim().ToLowerInvariant();
+            if (!low.StartsWith("https://") && !low.StartsWith("http://")) return false;
+            if (low.Contains("127.0.0.1") || low.Contains("localhost") || low.Contains("::1")) return false;
+            if (low.StartsWith("http://192.168.") || low.StartsWith("http://10.") || low.StartsWith("http://172.")) return false;
+            return true;
+        }
+
+        public static void WakeUpOrShowActiveWindow(string requestedMode = null)
         {
             try
             {
                 string logFile = Path.Combine(InstallationManager.GetUserDataDirectory(), "logs", "window_wake.log");
                 try
                 {
-                    File.AppendAllText(logFile, string.Format("[{0}] WakeUp requested. MainUiContext={1}, MainInstance={2}, ActiveMiniForm={3}\r\n",
-                        DateTime.Now, MainUiContext != null, MainInstance != null, ActiveMiniForm != null));
+                    lock (_wakeLogLock)
+                    {
+                        File.AppendAllText(logFile, string.Format("[{0}] WakeUp requested (mode={1}). MainUiContext={2}, MainInstance={3}, ActiveMiniForm={4}, Headless={5}\r\n",
+                            DateTime.Now, requestedMode ?? "", MainUiContext != null, MainInstance != null, ActiveMiniForm != null, IsHeadlessMode));
+                    }
                 }
                 catch { }
 
@@ -42,43 +57,78 @@ namespace JDroidXDesk.Native
                     MainUiContext.Post(_ => {
                         try
                         {
-                            File.AppendAllText(logFile, string.Format("[{0}] MainUiContext.Post executing!\r\n", DateTime.Now));
+                            string reqM = (requestedMode ?? "").Trim().ToLowerInvariant();
+                            if (IsHeadlessMode)
+                            {
+                                IsHeadlessMode = false;
+                            }
+                            if (MainInstance != null && MainInstance.TrayIcon != null)
+                            {
+                                MainInstance.TrayIcon.Visible = true;
+                                InstallationManager.EnsureTrayIconPromoted();
+                            }
+
+                            if (reqM == "tray")
+                            {
+                                lock (_wakeLogLock)
+                                {
+                                    File.AppendAllText(logFile, string.Format("[{0}] Tray icon ensured silently without window popup.\r\n", DateTime.Now));
+                                }
+                                return;
+                            }
+
+                            if (reqM == "desk" && MainInstance != null && !MainInstance.IsDisposed)
+                            {
+                                MainInstance.ShowFullConsole();
+                                lock (_wakeLogLock)
+                                {
+                                    File.AppendAllText(logFile, string.Format("[{0}] MainInstance console shown via explicit --desk wake!\r\n", DateTime.Now));
+                                }
+                                return;
+                            }
+
                             if (ActiveMiniForm == null || ActiveMiniForm.IsDisposed)
                             {
                                 if (MainInstance != null && !MainInstance.Visible)
                                 {
-                                    try { SplashScreenForm.ShowSplash(); } catch { }
-                                    string wakeMode = "mini";
-                                    try
+                                    if (reqM != "mini")
                                     {
-                                        DatabaseContext wakeDb = new DatabaseContext();
-                                        string savedMode = (wakeDb.Settings != null && wakeDb.Settings.general != null) ? wakeDb.Settings.general.startupMode : "ask";
-                                        if (savedMode == "ask")
+                                        try { SplashScreenForm.ShowSplash(); } catch { }
+                                    }
+                                    string wakeMode = !string.IsNullOrEmpty(reqM) ? reqM : "mini";
+                                    if (string.IsNullOrEmpty(reqM))
+                                    {
+                                        try
                                         {
-                                            bool remember;
-                                            wakeMode = StartupModeDialog.PromptStartupMode(null, out remember);
-                                            if (remember && wakeDb.Settings != null && wakeDb.Settings.general != null)
+                                            DatabaseContext wakeDb = new DatabaseContext();
+                                            string savedMode = (wakeDb.Settings != null && wakeDb.Settings.general != null) ? wakeDb.Settings.general.startupMode : "ask";
+                                            if (savedMode == "ask")
                                             {
-                                                wakeDb.Settings.general.startupMode = wakeMode;
-                                                wakeDb.Save();
+                                                bool remember;
+                                                wakeMode = StartupModeDialog.PromptStartupMode(null, out remember);
+                                                if (remember && wakeDb.Settings != null && wakeDb.Settings.general != null)
+                                                {
+                                                    wakeDb.Settings.general.startupMode = wakeMode;
+                                                    wakeDb.Save();
+                                                }
+                                            }
+                                            else if (!string.IsNullOrEmpty(savedMode))
+                                            {
+                                                wakeMode = savedMode;
                                             }
                                         }
-                                        else if (!string.IsNullOrEmpty(savedMode))
-                                        {
-                                            wakeMode = savedMode;
-                                        }
+                                        catch { }
                                     }
-                                    catch { }
 
                                     if (wakeMode == "desk")
                                     {
                                         MainInstance.ShowFullConsole();
-                                        File.AppendAllText(logFile, string.Format("[{0}] MainInstance console shown via wake mode!\r\n", DateTime.Now));
+                                        lock (_wakeLogLock) { File.AppendAllText(logFile, string.Format("[{0}] MainInstance console shown via wake mode!\r\n", DateTime.Now)); }
                                         return;
                                     }
                                     if (wakeMode == "web" || wakeMode == "html")
                                     {
-                                        Process.Start("http://localhost:7700/jdroid-x-desk/index.html");
+                                        Process.Start(MainInstance.GetWebConsoleUrl());
                                         return;
                                     }
                                 }
@@ -94,34 +144,32 @@ namespace JDroidXDesk.Native
                                 ActiveMiniForm.RestoreFromTray();
                                 ActiveMiniForm.BringToFront();
                                 ActiveMiniForm.Activate();
-                                File.AppendAllText(logFile, string.Format("[{0}] ActiveMiniForm shown successfully! Handle={1}\r\n", DateTime.Now, ActiveMiniForm.Handle));
+                                lock (_wakeLogLock) { File.AppendAllText(logFile, string.Format("[{0}] ActiveMiniForm shown successfully! Handle={1}\r\n", DateTime.Now, ActiveMiniForm.Handle)); }
                             }
                             else if (MainInstance != null && !MainInstance.IsDisposed)
                             {
                                 MainInstance.ShowFullConsole();
-                                File.AppendAllText(logFile, string.Format("[{0}] MainInstance console shown!\r\n", DateTime.Now));
+                                lock (_wakeLogLock) { File.AppendAllText(logFile, string.Format("[{0}] MainInstance console shown!\r\n", DateTime.Now)); }
                             }
-                            else
+                            else if (MainInstance != null)
                             {
-                                Process.Start("http://localhost:7700/jdroid-x-desk/index.html");
+                                Process.Start(MainInstance.GetWebConsoleUrl());
                             }
                         }
                         catch (Exception ex)
                         {
-                            File.AppendAllText(logFile, string.Format("[{0}] Error in UI Context: {1}\r\n", DateTime.Now, ex.ToString()));
-                            try { Process.Start("http://localhost:7700/jdroid-x-desk/index.html"); } catch { }
+                            try { lock (_wakeLogLock) { File.AppendAllText(logFile, string.Format("[{0}] Error in UI Context: {1}\r\n", DateTime.Now, ex.ToString())); } } catch { }
                         }
                     }, null);
                 }
                 else
                 {
-                    File.AppendAllText(logFile, string.Format("[{0}] MainUiContext was NULL, fallback to web.\r\n", DateTime.Now));
-                    try { Process.Start("http://localhost:7700/jdroid-x-desk/index.html"); } catch { }
+                    try { lock (_wakeLogLock) { File.AppendAllText(logFile, string.Format("[{0}] MainUiContext was NULL.\r\n", DateTime.Now)); } } catch { }
                 }
             }
             catch (Exception ex)
             {
-                try { File.AppendAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "window_wake.log"), "[Fatal] " + ex.Message + "\r\n"); } catch { }
+                try { File.AppendAllText(Path.Combine(InstallationManager.GetUserDataDirectory(), "logs", "window_wake.log"), "[Fatal] " + ex.Message + "\r\n"); } catch { }
             }
         }
 
@@ -578,60 +626,7 @@ namespace JDroidXDesk.Native
         private static void EnsureLocalNodeGatewayAsync()
         {
             ThreadPool.QueueUserWorkItem(delegate {
-                try
-                {
-                    string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-                    string supervisorScript = Path.Combine(baseDir, "scripts", "run-services.ps1");
-                    bool nodeListening = false;
-                    try
-                    {
-                        using (System.Net.Sockets.TcpClient tc = new System.Net.Sockets.TcpClient())
-                        {
-                            IAsyncResult ar = tc.BeginConnect("127.0.0.1", 7700, null, null);
-                            if (ar.AsyncWaitHandle.WaitOne(250) && tc.Connected) nodeListening = true;
-                        }
-                    }
-                    catch { }
-
-                    // Master Server (Desk1): if run-services.ps1 exists, ensure BOTH port 7700 gateway AND Cloudflare named tunnel are running
-                    if (File.Exists(supervisorScript))
-                    {
-                        bool cloudflaredRunning = false;
-                        try
-                        {
-                            Process[] cfProcs = Process.GetProcessesByName("cloudflared");
-                            cloudflaredRunning = (cfProcs != null && cfProcs.Length > 0);
-                        }
-                        catch { }
-
-                        if (!nodeListening || !cloudflaredRunning)
-                        {
-                            ProcessStartInfo psiSup = new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + supervisorScript + "\" -Silent")
-                            {
-                                WorkingDirectory = baseDir,
-                                WindowStyle = ProcessWindowStyle.Hidden,
-                                CreateNoWindow = true,
-                                UseShellExecute = false
-                            };
-                            Process.Start(psiSup);
-                            return;
-                        }
-                    }
-
-                    if (nodeListening) return;
-                    string serverJs = Path.Combine(baseDir, "server.js");
-                    if (!File.Exists(serverJs)) return;
-                    string nodeExe = @"C:\jDroid-X-AI-Tools\NodeJS\node.exe";
-                    if (!File.Exists(nodeExe)) nodeExe = "node";
-                    ProcessStartInfo psi = new ProcessStartInfo(nodeExe, "\"" + serverJs + "\"")
-                    {
-                        WorkingDirectory = baseDir,
-                        UseShellExecute = false,
-                        CreateNoWindow = true
-                    };
-                    Process.Start(psi);
-                }
-                catch { }
+                DependencySupervisor.Instance.EnsureHostServicesOnce(1500);
             });
         }
 
@@ -715,36 +710,55 @@ namespace JDroidXDesk.Native
 
                     if (!isFirstInstance)
                     {
-                        File.AppendAllText(traceLog, string.Format("[{0}] Not first instance. Pinging 8088\r\n", DateTime.Now));
-                        // Layer 1: Ping local Embedded Relay to restore existing window to foreground instantly
+                        string reqMode = "";
+                        if (args != null)
+                        {
+                            if (Array.IndexOf(args, "--tray") >= 0 || Array.IndexOf(args, "/tray") >= 0) reqMode = "tray";
+                            else if (Array.IndexOf(args, "--desk") >= 0 || Array.IndexOf(args, "/desk") >= 0 || Array.IndexOf(args, "--full") >= 0) reqMode = "desk";
+                            else if (Array.IndexOf(args, "--mini") >= 0 || Array.IndexOf(args, "/mini") >= 0) reqMode = "mini";
+                        }
+
+                        File.AppendAllText(traceLog, string.Format("[{0}] Not first instance (reqMode={1}). Signaling existing instance.\r\n", DateTime.Now, reqMode));
+                        int wakePort = 8088;
                         try
                         {
-                            int wakePort = 8088;
-                            try
+                            string dbPath = Path.Combine(InstallationManager.GetUserDataDirectory(), "database.json");
+                            if (!File.Exists(dbPath)) dbPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "database.json");
+                            if (File.Exists(dbPath))
                             {
-                                string dbPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "database.json");
-                                if (File.Exists(dbPath))
+                                string txt = File.ReadAllText(dbPath);
+                                int idx = txt.IndexOf("\"relayPort\":");
+                                if (idx > 0)
                                 {
-                                    string txt = File.ReadAllText(dbPath);
-                                    int idx = txt.IndexOf("\"relayPort\":");
-                                    if (idx > 0)
-                                    {
-                                        string sub = txt.Substring(idx + 12, Math.Min(12, txt.Length - (idx + 12)));
-                                        var m = System.Text.RegularExpressions.Regex.Match(sub, @"\d+");
-                                        if (m.Success) wakePort = int.Parse(m.Value);
-                                    }
+                                    string sub = txt.Substring(idx + 12, Math.Min(12, txt.Length - (idx + 12)));
+                                    var m = System.Text.RegularExpressions.Regex.Match(sub, @"\d+");
+                                    if (m.Success) wakePort = int.Parse(m.Value);
                                 }
-                            }
-                            catch { }
-
-                            var req = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(string.Format("http://127.0.0.1:{0}/api/window/show", wakePort));
-                            req.Timeout = 800;
-                            using (var resp = req.GetResponse())
-                            {
-                                return; // Existing instance successfully awakened and brought to foreground!
                             }
                         }
                         catch { }
+
+                        // Layer 1: Ping local Embedded Relay to wake/promote existing instance (retry briefly if instance 1 is mid-splash)
+                        for (int attempt = 0; attempt < 4; attempt++)
+                        {
+                            try
+                            {
+                                string wakeUrl = string.Format("http://127.0.0.1:{0}/api/window/show", wakePort);
+                                if (!string.IsNullOrEmpty(reqMode)) wakeUrl += "?mode=" + Uri.EscapeDataString(reqMode);
+                                var req = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(wakeUrl);
+                                req.Timeout = 700;
+                                using (var resp = req.GetResponse())
+                                {
+                                    return;
+                                }
+                            }
+                            catch { }
+                            if (reqMode == "tray") break;
+                            Thread.Sleep(500);
+                        }
+
+                        // Silent --tray launch should never pop up an existing window via EventWaitHandle/FindWindow
+                        if (reqMode == "tray") return;
 
                         // Layer 2: Signal existing running instance IPC restore event
                         try
@@ -757,23 +771,22 @@ namespace JDroidXDesk.Native
                         }
                         catch { }
 
-                        // Layer 3: Fallback Win32 FindWindow search across all official window titles
-                        string[] knownTitles = new string[] {
-                            "jDroid-X-Desk Mini | Remote Desktop Console",
-                            "jDroid-X-Desk | Remote Desktop Workspace",
-                            "jDroid-X-Desk Launcher"
-                        };
-                        foreach (string title in knownTitles)
+                        // Layer 3: Fallback Win32 MainWindowHandle restore on running sibling process
+                        try
                         {
-                            IntPtr hWnd = FindWindow(null, title);
-                            if (hWnd != IntPtr.Zero)
+                            int myPid = Process.GetCurrentProcess().Id;
+                            foreach (Process p in Process.GetProcessesByName("jDroid-X-Desk"))
                             {
-                                ShowWindow(hWnd, 9); // SW_RESTORE
-                                ShowWindow(hWnd, 5); // SW_SHOW
-                                SetForegroundWindow(hWnd);
-                                return;
+                                if (p.Id != myPid && p.MainWindowHandle != IntPtr.Zero)
+                                {
+                                    ShowWindow(p.MainWindowHandle, 9); // SW_RESTORE
+                                    ShowWindow(p.MainWindowHandle, 5); // SW_SHOW
+                                    SetForegroundWindow(p.MainWindowHandle);
+                                    return;
+                                }
                             }
                         }
+                        catch { }
                         return;
                     }
 
@@ -1890,6 +1903,9 @@ namespace JDroidXDesk.Native
             {
                 EmbeddedRelayServer.OnViewerActivity += () => {
                     try { if (hostWakeEvent != null) hostWakeEvent.Set(); } catch { }
+                };
+                EmbeddedRelayServer.Instance.OnWindowShowWithModeRequested += (mode) => {
+                    WakeUpOrShowActiveWindow(mode);
                 };
                 EmbeddedRelayServer.Instance.OnWindowShowRequested += () => {
                     WakeUpOrShowActiveWindow();
@@ -4141,15 +4157,32 @@ namespace JDroidXDesk.Native
 
                 if (connected && !string.IsNullOrEmpty(winningUrl))
                 {
-                    if (db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.relayServer != winningUrl)
+                    if (db != null && db.Settings != null && db.Settings.connection != null)
                     {
-                        db.Settings.connection.relayServer = winningUrl;
-                        db.Settings.connection.customDomain = winningUrl;
-                        db.Save();
-                        db.SyncYaml();
-                        try {
-                            File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "colab_tunnel.txt"), winningUrl);
-                        } catch { }
+                        bool changed = false;
+                        // Only persist relayServer/colab_tunnel when winningUrl is not a loopback fallback stomping public config,
+                        // and NEVER overwrite customDomain with 127.0.0.1/localhost/LAN IPs!
+                        if (IsPublicCloudUrl(winningUrl))
+                        {
+                            if (db.Settings.connection.relayServer != winningUrl)
+                            {
+                                db.Settings.connection.relayServer = winningUrl;
+                                changed = true;
+                            }
+                            if (string.IsNullOrEmpty(db.Settings.connection.customDomain) || !IsPublicCloudUrl(db.Settings.connection.customDomain))
+                            {
+                                db.Settings.connection.customDomain = winningUrl;
+                                changed = true;
+                            }
+                            try {
+                                File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "colab_tunnel.txt"), winningUrl);
+                            } catch { }
+                        }
+                        if (changed)
+                        {
+                            db.Save();
+                            db.SyncYaml();
+                        }
                     }
                 }
             } catch { }

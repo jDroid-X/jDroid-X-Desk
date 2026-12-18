@@ -17,13 +17,19 @@ class ProcessSupervisor {
 
     spawnSilentBinary(binPath, args = []) {
         if (!fs.existsSync(binPath)) return false;
-        spawn(binPath, args, {
-            cwd: this.rootDir,
-            detached: true,
-            stdio: 'ignore',
-            windowsHide: true
-        }).unref();
-        return true;
+        try {
+            const child = spawn(binPath, args, {
+                cwd: this.rootDir,
+                detached: true,
+                stdio: 'ignore',
+                windowsHide: true
+            });
+            child.on('error', () => {});
+            child.unref();
+            return true;
+        } catch (_) {
+            return false;
+        }
     }
 
     ensureCloudflared(tasklistLower = '') {
@@ -43,11 +49,14 @@ class ProcessSupervisor {
 
     ensureNativeCompanion(tasklistLower = '') {
         if (tasklistLower.includes('jdroid-x-desk.exe')) return false;
+        // Skip spawning while an EXE build/update replacement is in progress to avoid EBUSY or mutex hijacking
+        const updatePath = path.join(this.rootDir, 'jDroid-X-Desk.exe.update');
+        if (fs.existsSync(updatePath)) return false;
         const exePath = path.join(this.rootDir, 'jDroid-X-Desk.exe');
-        return this.spawnSilentBinary(exePath, ['--headless', '--no-splash']);
+        return this.spawnSilentBinary(exePath, ['--tray']);
     }
 
-    reconcileAll(callback) {
+    reconcileAll(callback, options = {}) {
         if (this._busy) {
             if (typeof callback === 'function') callback(null, []);
             return;
@@ -64,10 +73,11 @@ class ProcessSupervisor {
             if (this.ensureCloudflared(lower)) {
                 actions.push('Started Cloudflare Tunnel silently (windowsHide)');
             }
-            if (this.ensureNativeCompanion(lower)) {
+            // Only supervise jDroid-X-Desk.exe when explicitly requested; never hijack startup mutex or spawn headless ghost on 15s tick
+            if (options && options.includeCompanion === true && this.ensureNativeCompanion(lower)) {
                 const db = (this.dbContext && this.dbContext.readDB) ? this.dbContext.readDB() : {};
                 const port = (this.dbContext && this.dbContext.getNativePort) ? this.dbContext.getNativePort(db) : 8088;
-                actions.push(`Launched jDroid-X-Desk native companion worker (Port ${port}, Headless)`);
+                actions.push(`Launched jDroid-X-Desk native tray service (Port ${port})`);
             }
             if (typeof callback === 'function') callback(null, actions);
         });

@@ -132,8 +132,10 @@ namespace JDroidXDesk.Native
                 string installDir = GetStandardInstallDirectory();
                 string installExe = Path.Combine(installDir, "jDroid-X-Desk.exe");
                 string currentExe = Assembly.GetExecutingAssembly().Location;
-                string targetExe = File.Exists(installExe) ? installExe : currentExe;
-                string workDir = File.Exists(installExe) ? installDir : AppDomain.CurrentDomain.BaseDirectory;
+                // Keep desktop shortcut bound to the active dev workspace binary when running from workspace,
+                // eliminating dual-binary mismatches against older AppData copies.
+                string targetExe = (IsDevWorkspaceDirectory() || !File.Exists(installExe)) ? currentExe : installExe;
+                string workDir = Path.GetDirectoryName(targetExe);
                 if (string.IsNullOrEmpty(targetExe) || !File.Exists(targetExe)) return;
 
                 string[] desktopDirs = new string[] {
@@ -145,7 +147,7 @@ namespace JDroidXDesk.Native
                 {
                     if (string.IsNullOrEmpty(d) || !Directory.Exists(d) || !seen.Add(d)) continue;
                     string lnkPath = Path.Combine(d, "jDroid-X-Desk.lnk");
-                    if (!File.Exists(lnkPath))
+                    if (!File.Exists(lnkPath) || IsDevWorkspaceDirectory())
                     {
                         CreateWindowsShortcut(lnkPath, targetExe, workDir, "jDroid-X-Desk Enterprise Remote Desktop Console");
                     }

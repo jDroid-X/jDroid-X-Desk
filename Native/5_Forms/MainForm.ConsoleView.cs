@@ -1209,21 +1209,21 @@ namespace JDroidXDesk.Native
             });
         }
 
-        public void OpenInSessionChat()
+        private string PromptSingleLineInput(IWin32Window owner, string title, string labelText, string confirmText)
         {
             using (Form prompt = new Form())
             {
                 prompt.Width = 440;
                 prompt.Height = 165;
-                prompt.Text = "💬 jDroid-X In-Session Chat";
+                prompt.Text = title;
                 prompt.StartPosition = FormStartPosition.CenterParent;
-                bool isDarkChat = ThemePalette.IsDarkTheme;
-                prompt.BackColor = isDarkChat ? Color.FromArgb(15, 23, 42) : Color.FromArgb(255, 255, 255);
-                prompt.ForeColor = isDarkChat ? Color.White : Color.FromArgb(15, 23, 42);
+                bool isDarkDlg = ThemePalette.IsDarkTheme;
+                prompt.BackColor = isDarkDlg ? Color.FromArgb(15, 23, 42) : Color.FromArgb(255, 255, 255);
+                prompt.ForeColor = isDarkDlg ? Color.White : Color.FromArgb(15, 23, 42);
 
-                Label textLabel = new Label() { Left = 16, Top = 14, Text = "Message to Remote Operator:", AutoSize = true, ForeColor = Color.White, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
-                TextBox textBox = new TextBox() { Left = 16, Top = 40, Width = 390, BackColor = Color.FromArgb(30, 41, 59), ForeColor = Color.White, Font = new Font("Segoe UI", 9.5f) };
-                Button confirmation = new Button() { Text = "Send", Left = 246, Width = 76, Top = 80, DialogResult = DialogResult.OK, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(16, 185, 129), ForeColor = Color.White, Font = new Font("Segoe UI", 8.5f, FontStyle.Bold) };
+                Label textLabel = new Label() { Left = 16, Top = 14, Text = labelText, AutoSize = true, ForeColor = prompt.ForeColor, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
+                TextBox textBox = new TextBox() { Left = 16, Top = 40, Width = 390, BackColor = isDarkDlg ? Color.FromArgb(30, 41, 59) : ThemePalette.ColorBgInput, ForeColor = prompt.ForeColor, Font = new Font("Segoe UI", 9.5f) };
+                Button confirmation = new Button() { Text = confirmText, Left = 246, Width = 76, Top = 80, DialogResult = DialogResult.OK, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(16, 185, 129), ForeColor = Color.White, Font = new Font("Segoe UI", 8.5f, FontStyle.Bold) };
                 confirmation.FlatAppearance.BorderSize = 0;
                 Button cancel = new Button() { Text = "Cancel", Left = 330, Width = 76, Top = 80, DialogResult = DialogResult.Cancel, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(51, 65, 85), ForeColor = Color.White, Font = new Font("Segoe UI", 8.5f) };
                 cancel.FlatAppearance.BorderSize = 0;
@@ -1236,16 +1236,25 @@ namespace JDroidXDesk.Native
                 prompt.AcceptButton = confirmation;
                 prompt.CancelButton = cancel;
 
-                if (prompt.ShowDialog(this) == DialogResult.OK && !string.IsNullOrEmpty(textBox.Text))
+                if (prompt.ShowDialog(owner ?? this) == DialogResult.OK && !string.IsNullOrEmpty(textBox.Text))
                 {
-                    string msg = textBox.Text.Trim();
-                    string myId = currentHostDesktop != null ? currentHostDesktop.RemoteId : "Operator";
-                    Dictionary<string, object> chatEv = new Dictionary<string, object>();
-                    chatEv["sender"] = myId;
-                    chatEv["text"] = msg;
-                    SendRemoteInput("chat", chatEv);
-                    ShowToast("💬 Sent: " + msg);
+                    return textBox.Text.Trim();
                 }
+            }
+            return null;
+        }
+
+        public void OpenInSessionChat()
+        {
+            string msg = PromptSingleLineInput(this, "💬 jDroid-X In-Session Chat", "Message to Remote Operator:", "Send");
+            if (!string.IsNullOrEmpty(msg))
+            {
+                string myId = currentHostDesktop != null ? currentHostDesktop.RemoteId : "Operator";
+                Dictionary<string, object> chatEv = new Dictionary<string, object>();
+                chatEv["sender"] = myId;
+                chatEv["text"] = msg;
+                SendRemoteInput("chat", chatEv);
+                ShowToast("💬 Sent: " + msg);
             }
         }
 
@@ -1532,6 +1541,11 @@ namespace JDroidXDesk.Native
                 if (sessionFloatingToolbar != null) sessionFloatingToolbar.Visible = true;
                 if (panelWelcomeCards != null) panelWelcomeCards.Visible = false;
                 if (viewportCanvas != null) viewportCanvas.Visible = true;
+                if (db != null && db.Settings != null && db.Settings.general != null && db.Settings.general.hideLocalTaskbar)
+                {
+                    if (this.Visible) this.ShowInTaskbar = false;
+                    if (miniDeskForm != null && !miniDeskForm.IsDisposed && miniDeskForm.Visible) miniDeskForm.ShowInTaskbar = false;
+                }
 
                 // Symmetric ribbon bar buttons in connecting mode
                 btnConnect.Visible = false;
@@ -1638,12 +1652,25 @@ namespace JDroidXDesk.Native
             if (sessionFloatingToolbar != null) sessionFloatingToolbar.Visible = false;
             if (viewportCanvas != null) viewportCanvas.Visible = false;
             if (panelWelcomeCards != null) panelWelcomeCards.Visible = true;
+            if (this.Visible) this.ShowInTaskbar = true;
+            if (miniDeskForm != null && !miniDeskForm.IsDisposed && miniDeskForm.Visible) miniDeskForm.ShowInTaskbar = true;
 
             if (sessionStartTime == DateTime.MinValue) sessionStartTime = DateTime.Now;
             TimeSpan duration = DateTime.Now - sessionStartTime;
 
             if (wasConnected)
             {
+                string sessionNotes = "";
+                if (db != null && db.Settings != null && db.Settings.general != null && db.Settings.general.requestComment)
+                {
+                    try
+                    {
+                        IWin32Window dlgOwner = (miniDeskForm != null && !miniDeskForm.IsDisposed && miniDeskForm.Visible) ? (IWin32Window)miniDeskForm : this;
+                        sessionNotes = PromptSingleLineInput(dlgOwner, "Session Closure Note", "Enter brief comment for this remote session:", "Save Note") ?? "";
+                    }
+                    catch { }
+                }
+
                 db.Sessions.Add(new SessionItem {
                     id = "ses-" + (db.Sessions.Count + 1),
                     targetId = connectedTargetDesktop != null ? connectedTargetDesktop.RemoteId : "Unknown",
@@ -1653,9 +1680,10 @@ namespace JDroidXDesk.Native
                     endTime = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
                     durationSeconds = (int)duration.TotalSeconds,
                     status = "Completed",
-                    sourceIp = currentHostDesktop != null ? currentHostDesktop.Ip : "127.0.0.1"
+                    sourceIp = currentHostDesktop != null ? currentHostDesktop.Ip : "127.0.0.1",
+                    notes = sessionNotes
                 });
-                db.AddLog("SESSION_END", "DISCONNECT", "Session closed (" + (int)duration.TotalSeconds + "s)");
+                db.AddLog("SESSION_END", "DISCONNECT", "Session closed (" + (int)duration.TotalSeconds + "s)" + (!string.IsNullOrEmpty(sessionNotes) ? " | Note: " + sessionNotes : ""));
                 db.Save();
             }
 

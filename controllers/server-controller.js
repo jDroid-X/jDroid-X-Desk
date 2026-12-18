@@ -60,6 +60,19 @@ class ServerController {
         } = dbContext;
 
         const ROOT_DIR = path.resolve(__dirname, '..');
+        let cachedNativePort = 8088;
+        let cachedNativePortAt = 0;
+        const getCachedNativePort = () => {
+            const now = Date.now();
+            if (now - cachedNativePortAt > 5000) {
+                try {
+                    const db = readDB();
+                    cachedNativePort = dbContext.getNativePort(db);
+                } catch (_) {}
+                cachedNativePortAt = now;
+            }
+            return cachedNativePort;
+        };
 
         const validateBody = (requiredFields, maxLen = 255) => {
             return (req, res, next) => {
@@ -1270,8 +1283,7 @@ class ServerController {
             }
 
             // Fallback proxy to native port if not in cloud relay memory
-            const db = readDB();
-            const nativePort = dbContext.getNativePort(db);
+            const nativePort = getCachedNativePort();
             const proxyReq = http.get(`http://127.0.0.1:${nativePort}/api/relay/frame_bin?targetId=${encodeURIComponent(targetId)}`, { timeout: 1000 }, (pRes) => {
                 if (pRes.statusCode === 200) {
                     res.setHeader('Content-Type', pRes.headers['content-type'] || 'image/jpeg');
@@ -2193,8 +2205,7 @@ class ServerController {
             }
 
             // Fallback proxy to native port
-            const db = readDB();
-            const nativePort = dbContext.getNativePort(db);
+            const nativePort = getCachedNativePort();
             const pReq = http.get(`http://127.0.0.1:${nativePort}/api/relay/input?targetId=${encodeURIComponent(targetId)}`, { timeout: 600 }, (pRes) => {
                 let data = '';
                 pRes.on('data', chunk => data += chunk);
@@ -2253,12 +2264,17 @@ class ServerController {
         app.get(['/api/relay/status', '/api/relay/ping'], (req, res) => {
             const db = readDB();
             const nativePort = dbContext.getNativePort(db);
+            const now = Date.now();
+            let activeCount = 0;
+            for (const dev of relayDevices.values()) {
+                if (now - dev.lastSeen < 60000) activeCount++;
+            }
             res.status(200).json({
                 success: true,
                 status: 'ONLINE',
                 engine: 'NodeRelayHub',
                 hubMode: 'AUTONOMOUS_IN_MEMORY',
-                activeDevices: relayDevices.size,
+                activeDevices: activeCount,
                 cachedFrames: relayFrames.size,
                 nativePort,
                 timestamp: new Date().toISOString()

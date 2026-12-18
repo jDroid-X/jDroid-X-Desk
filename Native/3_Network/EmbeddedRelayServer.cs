@@ -65,6 +65,7 @@ namespace JDroidXDesk.Native
         public string LastViewerEndpoint { get { return _lastViewerEndpoint; } set { _lastViewerEndpoint = value; } }
 
         public event Action OnWindowShowRequested;
+        public event Action<string> OnWindowShowWithModeRequested;
         public static event Action OnViewerActivity;
 
         public static void NotifyViewerActivity()
@@ -79,11 +80,15 @@ namespace JDroidXDesk.Native
             catch { }
         }
 
-        public void RequestWindowShow()
+        public void RequestWindowShow(string requestedMode = null)
         {
             try
             {
-                if (OnWindowShowRequested != null)
+                if (OnWindowShowWithModeRequested != null)
+                {
+                    OnWindowShowWithModeRequested(requestedMode);
+                }
+                else if (OnWindowShowRequested != null)
                 {
                     OnWindowShowRequested();
                 }
@@ -250,8 +255,10 @@ namespace JDroidXDesk.Native
                 _isRunning = true;
             }
 
-            // 2. Secondary Admin & Engine Switch Listener (Port 12345)
-            if (_adminListener == null && !IsPortInUse(_adminPort))
+            // 2. Secondary Admin & Engine Switch Listener (Port 12345):
+            // Only bind when Node.js server.js is absent so Express owns :12345 cleanly without EADDRINUSE conflicts
+            bool hasNodeServer = File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "server.js"));
+            if (!hasNodeServer && _adminListener == null && !IsPortInUse(_adminPort))
             {
                 try
                 {
@@ -554,11 +561,13 @@ namespace JDroidXDesk.Native
 
                     if (path == "/api/window/show" || path == "/restore" || path == "/api/restore" || path == "/show")
                     {
-                        RequestWindowShow();
+                        string wakeMode = queryParams.ContainsKey("mode") ? queryParams["mode"] : "";
+                        RequestWindowShow(wakeMode);
                         Dictionary<string, object> showResp = new Dictionary<string, object>();
                         showResp["success"] = true;
                         showResp["action"] = "window_restored";
-                        showResp["message"] = "Native workspace window brought to foreground.";
+                        showResp["mode"] = wakeMode;
+                        showResp["message"] = "Native workspace window command processed.";
                         showResp["timestamp"] = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalSeconds;
                         SendJsonResponse(stream, 200, serializer.Serialize(showResp));
                         return;

@@ -61,6 +61,7 @@ namespace JDroidXDesk.Native
         private bool isInputSenderRunning = false;
         private int lastPushedFrameTick = 0;
         private int hostFramePushCounter = 0;
+        private int cloudInputPollCounter = 0;
         private volatile bool isUdpInputHandlerBound = false;
         private volatile bool isLanUdpVerified = false;
         private volatile string verifiedUdpHostIp = null;
@@ -568,10 +569,19 @@ namespace JDroidXDesk.Native
                             string pollBaseUrl = !string.IsNullOrEmpty(activeHostLanRelayUrl)
                                 ? activeHostLanRelayUrl
                                 : secondaryUrl;
-                            // Prevent split-brain input loss: when activeHostLanRelayUrl is set, alternate every other tick with cloud/gateway relay
-                            if (!string.IsNullOrEmpty(activeHostLanRelayUrl) && !string.IsNullOrEmpty(secondaryUrl) && secondaryUrl != activeHostLanRelayUrl)
+                            // Prevent split-brain input loss on BOTH idle wakeups and live streaming by using a dedicated poll counter
+                            int pollSeq = Interlocked.Increment(ref cloudInputPollCounter);
+                            List<string> pollTargets = new List<string>();
+                            if (!string.IsNullOrEmpty(activeHostLanRelayUrl)) pollTargets.Add(activeHostLanRelayUrl);
+                            if (useLocalGateway)
                             {
-                                if ((hostFramePushCounter & 1) == 1) pollBaseUrl = secondaryUrl;
+                                string gwPollUrl = "http://127.0.0.1:" + gwPort;
+                                if (!pollTargets.Contains(gwPollUrl)) pollTargets.Add(gwPollUrl);
+                            }
+                            if (!string.IsNullOrEmpty(cfgDomain) && !pollTargets.Contains(cfgDomain)) pollTargets.Add(cfgDomain);
+                            if (pollTargets.Count > 0)
+                            {
+                                pollBaseUrl = pollTargets[(pollSeq & 0x7FFFFFFF) % pollTargets.Count];
                             }
                             ThreadPool.QueueUserWorkItem(delegate {
                                 try
@@ -1819,40 +1829,10 @@ namespace JDroidXDesk.Native
         {
             try
             {
-                string currentExe = Application.ExecutablePath;
-                string currentDir = AppDomain.CurrentDomain.BaseDirectory;
-                string batPath = Path.Combine(currentDir, "apply_update.bat");
-
-                string batScript = "@echo off\r\n" +
-                                   "title jDroid-X-Desk Auto-Updater\r\n" +
-                                   "echo Waiting for application to exit...\r\n" +
-                                   "timeout /t 1 /nobreak >nul\r\n" +
-                                   ":retry\r\n" +
-                                   "copy /y \"" + updateFilePath + "\" \"" + currentExe + "\" >nul 2>&1\r\n" +
-                                   "if errorlevel 1 (\r\n" +
-                                   "    timeout /t 1 /nobreak >nul\r\n" +
-                                   "    goto retry\r\n" +
-                                   ")\r\n" +
-                                   "del \"" + updateFilePath + "\" >nul 2>&1\r\n" +
-                                   "echo Launching updated jDroid-X-Desk...\r\n" +
-                                   "start \"\" \"" + currentExe + "\"\r\n" +
-                                   "del \"%~f0\" >nul 2>&1\r\n" +
-                                   "exit\r\n";
-
-                File.WriteAllText(batPath, batScript);
-
-                ProcessStartInfo psi = new ProcessStartInfo
-                {
-                    FileName = batPath,
-                    WorkingDirectory = currentDir,
-                    CreateNoWindow = true,
-                    UseShellExecute = true
-                };
-                Process.Start(psi);
-
                 isSessionActive = false;
                 AbortSessionConnection("Application restarting for update");
-                Application.Exit();
+                bool preserveTray = MainForm.IsHeadlessMode || (trayIcon != null && trayIcon.Visible && !this.Visible && (miniDeskForm == null || !miniDeskForm.Visible));
+                AutoUpdateManager.ApplyUpdateAndRestart(Application.ExecutablePath, updateFilePath, preserveTray);
             }
             catch (Exception ex)
             {
@@ -2825,9 +2805,7 @@ namespace JDroidXDesk.Native
                             if (db.Settings.connection.relayServer != clip)
                             {
                                 db.Settings.connection.relayServer = clip;
-                                db.Settings.connection.customDomain = clip;
                                 db.Save();
-                                db.SyncYaml();
                                 try {
                                     File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "colab_tunnel.txt"), clip);
                                 } catch { }

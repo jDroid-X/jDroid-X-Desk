@@ -97,6 +97,8 @@ namespace JDroidXDesk.Native
                     if (Settings.connection.relayPort <= 0) Settings.connection.relayPort = 8088;
                     if (Settings.connection.discoveryPort <= 0) Settings.connection.discoveryPort = 8089;
                     if (string.IsNullOrEmpty(Settings.connection.tunnelId)) Settings.connection.tunnelId = "ad79a58a-f017-49a0-a560-7f654565a482";
+                    if (string.IsNullOrEmpty(Settings.connection.customDomain) || !MainForm.IsPublicCloudUrl(Settings.connection.customDomain))
+                        Settings.connection.customDomain = "https://desk.jdroid-x.com";
                     if (Settings.connection.bootGraceSeconds <= 0) Settings.connection.bootGraceSeconds = 20;
                     if (Settings.connection.relayCooldownSeconds <= 0) Settings.connection.relayCooldownSeconds = 30;
                     if (Settings.connection.heartbeatIntervalMs <= 0) Settings.connection.heartbeatIntervalMs = 15000;

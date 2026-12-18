@@ -1,9 +1,9 @@
 ﻿{
-    "version":  "2.5.5.21",
+    "version":  "2.5.5.22",
     "releaseDate":  "2026-12-18",
-    "exeSize":  862712,
-    "sha256":  "b6b202d5024e1bc35628a2f1bfe8bb5c6f6042118c130a82ac2cf02c2d9e398b",
+    "exeSize":  912376,
+    "sha256":  "87db77b1a4c6d1ad30d6f8a2e0e1f1409cda8e7ff1d8c4170289251f362f33c1",
     "minDeskSupported":  true,
     "exeUrl":  "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main/jDroid-X-Desk.exe",
-    "description":  "jDroid-X-Desk v2.5.5.21: Fix Desk2->Desk1 registration hijack, mouse/keyboard split-brain input polling, and Swap Sides UI thread marshaling"
+    "description":  "jDroid-X-Desk v2.5.5.22: Eliminate multi-instance conflicts, headless mutex hijacks, dual port 12345 bindings, customDomain overwrites, and wire hideLocalTaskbar & requestComment"
 }

@@ -327,75 +327,8 @@ namespace JDroidXDesk.Native
 
         private void StartHostServicesSilently(int gatewayPort, string customDomain)
         {
-            try
-            {
-                string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-
-                // 1. Check & reuse or autostart Node.js Gateway
-                if (!ProbePort(gatewayPort))
-                {
-                    string nodeBin = "node.exe";
-                    if (File.Exists(@"C:\jDroid-X-AI-Tools\NodeJS\node.exe"))
-                    {
-                        nodeBin = @"C:\jDroid-X-AI-Tools\NodeJS\node.exe";
-                    }
-
-                    string serverJs = Path.Combine(baseDir, "server.js");
-                    if (File.Exists(serverJs))
-                    {
-                        ProcessStartInfo psiNode = new ProcessStartInfo
-                        {
-                            FileName = nodeBin,
-                            Arguments = "server.js",
-                            WorkingDirectory = baseDir,
-                            WindowStyle = ProcessWindowStyle.Hidden,
-                            CreateNoWindow = true,
-                            UseShellExecute = false
-                        };
-                        Process.Start(psiNode);
-                    }
-                }
-
-                // 2. Check & reuse or autostart Cloudflare Tunnel (Fixing Error 1033)
-                if (!IsProcessActive("cloudflared"))
-                {
-                    string cfBin = Path.Combine(baseDir, "cloudflared.exe");
-                    if (!File.Exists(cfBin))
-                    {
-                        string envPath = Environment.GetEnvironmentVariable("PATH");
-                        if (!string.IsNullOrEmpty(envPath))
-                        {
-                            foreach (string p in envPath.Split(';'))
-                            {
-                                string candidate = Path.Combine(p.Trim(), "cloudflared.exe");
-                                if (File.Exists(candidate)) { cfBin = candidate; break; }
-                            }
-                        }
-                    }
-
-                    if (File.Exists(cfBin))
-                    {
-                        string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-                        string configPath = Path.Combine(userProfile, ".cloudflared", "config.yml");
-
-                        string tunnelArgs = File.Exists(configPath)
-                            ? string.Format("--config \"{0}\" tunnel run ad79a58a-f017-49a0-a560-7f654565a482", configPath)
-                            : string.Format("tunnel --protocol http2 --url http://127.0.0.1:{0}", gatewayPort);
-
-                        ProcessStartInfo psiTunnel = new ProcessStartInfo
-                        {
-                            FileName = cfBin,
-                            Arguments = tunnelArgs,
-                            WorkingDirectory = baseDir,
-                            WindowStyle = ProcessWindowStyle.Hidden,
-                            CreateNoWindow = true,
-                            UseShellExecute = false
-                        };
-                        Process.Start(psiTunnel);
-                    }
-                }
-            }
-            catch { }
+            // Single-flight OOPS delegation: avoids concurrent dual-launch races with MainForm and DependencySupervisor
+            DependencySupervisor.Instance.EnsureHostServicesOnce(1500);
         }
 
         private bool ProbeHttpEndpoint(string url, int timeoutMs = 1500)
