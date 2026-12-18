@@ -2577,37 +2577,17 @@ namespace JDroidXDesk.Native
             });
 
             MenuItem autoStartItem = new MenuItem("🚀 Start with Windows (24/7 Host)");
-            try
-            {
-                using (RegistryKey rk = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", false))
-                {
-                    autoStartItem.Checked = (rk != null && rk.GetValue("jDroid-X Desk") != null);
-                }
-            }
-            catch { }
+            autoStartItem.Checked = InstallationManager.IsAutoStartEnabled();
             autoStartItem.Click += (s, e) => {
-                try
+                bool nextState = !InstallationManager.IsAutoStartEnabled();
+                if (InstallationManager.SetAutoStartEnabled(nextState))
                 {
-                    using (RegistryKey rk = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true))
-                    {
-                        if (rk != null)
-                        {
-                            if (rk.GetValue("jDroid-X Desk") != null)
-                            {
-                                rk.DeleteValue("jDroid-X Desk", false);
-                                autoStartItem.Checked = false;
-                                ShowToast("Autostart Disabled", "jDroid-X Desk will not auto-launch on Windows boot.", "info");
-                            }
-                            else
-                            {
-                                rk.SetValue("jDroid-X Desk", "\"" + Application.ExecutablePath + "\" --tray");
-                                autoStartItem.Checked = true;
-                                ShowToast("Autostart Enabled", "jDroid-X Desk will start in tray on Windows boot.", "info");
-                            }
-                        }
-                    }
+                    autoStartItem.Checked = nextState;
+                    ShowToast(
+                        nextState ? "Autostart Enabled" : "Autostart Disabled",
+                        nextState ? "jDroid-X Desk will start silently in tray on Windows boot." : "jDroid-X Desk will not auto-launch on Windows boot.",
+                        "info");
                 }
-                catch { }
             };
             serverActivityMenu.MenuItems.Add(autoStartItem);
 
@@ -2624,6 +2604,9 @@ namespace JDroidXDesk.Native
                 catch { }
             });
             trayMenu.MenuItems.Add(serverActivityMenu);
+            trayMenu.MenuItems.Add("⚖️ License & Disclaimer", (s, e) => {
+                ShowLicenseAndDisclaimerDialog();
+            });
 
             trayMenu.MenuItems.Add("-");
             trayMenu.MenuItems.Add("Exit Application", (s, e) => {
@@ -2665,7 +2648,9 @@ namespace JDroidXDesk.Native
                 }
                 else
                 {
-                    ShowFullConsole();
+                    string modePref = (db != null && db.Settings != null && db.Settings.general != null) ? db.Settings.general.startupMode : "mini";
+                    if (modePref == "desk") ShowFullConsole();
+                    else ShowMiniDesk();
                 }
             };
 

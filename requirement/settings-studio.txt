@@ -44,3 +44,9 @@ Sub-Panel Action Buttons:
 [MODEL_CONTRACTS]
 - SettingsModel: GET /api/settings, PUT /api/settings
 - LocalStorage: jdx_theme, jdx_settings_cache
+
+[2026-12-18] v2.5.5.6 — User Data Folder, Silent Tray Auto-Start & License/Disclaimer Parity:
+- InstallationManager.GetUserDataDirectory(): Provisions %LocalAppData%\jDroid-X-Desk (logs, transfers, database.json, version.json, assets, scripts) on end-user systems; RuntimeLogger & DatabaseContext bound to it.
+- InstallationManager.EnsureDefaultAutoStart() / SetAutoStartEnabled(): Enables HKCU\...\Run ("jDroid-X Desk" = "<exe> --tray") by default on first run and persists manual tray checkmark opt-out/opt-in in autostart.state.
+- MainForm.Main(): Added --tray / /tray silent tray startup mode (skipSplash=true, trayIcon.Visible=true, relay & discovery active).
+- Added License Agreement & Disclaimer dialog (MainForm.ShowLicenseAndDisclaimerDialog) wired into Tray Menu, MiniDeskForm hamburger menu, and Settings Studio License view.

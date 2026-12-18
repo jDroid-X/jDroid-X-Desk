@@ -43,7 +43,7 @@ namespace JDroidXDesk.Native
         public DatabaseContext()
         {
             serializer = new JavaScriptSerializer();
-            DbPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "database.json");
+            DbPath = Path.Combine(InstallationManager.GetUserDataDirectory(), "database.json");
             Load();
         }
 

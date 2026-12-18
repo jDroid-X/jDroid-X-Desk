@@ -230,13 +230,22 @@ node test.js
 
 ---
 
-## 📄 License, Copyright & Attribution
+## 🛠️ Silent Tray Auto-Start & User Data Directory
+
+- **Automatic Silent Tray Startup (`--tray`):** On first run, `jDroid-X-Desk.exe` registers `"jDroid-X Desk"` (`"<exe>" --tray`) in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` so it starts silently in the Windows system tray on boot/restart without showing the splash screen.
+- **Manual Toggle (Tray Checkmark):** Right-click the **jDroid-X** tray icon -> **Server Activity** -> **Start with Windows (24/7 Host)** (`✓` = enabled, unchecked = disabled; preference is persisted in `autostart.state`).
+- **User Application Data Folder:** On end-user workstations, `RuntimeLogger`, `DatabaseContext`, transfers, and essential assets are automatically provisioned under `%LocalAppData%\jDroid-X-Desk` (`logs\`, `transfers\`, `database.json`, `version.json`).
+
+---
+
+## 📄 License, Disclaimer, Copyright & Attribution
 
 Designed and developed by **jDroid-X Studio**.  
 **jDroid-X-Desk** is an enterprise remote desktop application of **jDroid-X Studio**.  
 Architected following the Senior Dynamic OOPS-based MVC Standard.
 
 - **License**: Released under the [MIT License](LICENSE) with Enterprise Commercial terms.
+- **Disclaimer & Acceptable Use**: Use only on workstations and networks where you have explicit authorization from the device owner or administrator. Provided **"AS IS"** without warranty of any kind; the authors are not liable for data loss, service interruption, or unauthorized access resulting from misconfiguration or shared passcodes. Session logs and configuration are stored locally in `%LocalAppData%\jDroid-X-Desk`.
 - **Copyright**: **Copyright © 2026 JEET / jDroid-X Studio. All rights reserved.**
 - **Trademarks**: `jDroid-X Studio™`, `jDroid-X-Desk™`, `Dynamic OOPS MVC Architecture™`.
 - **Operator Circuit**: **Operator:** JEET | **Assistant:** jDroid-X

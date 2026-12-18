@@ -1,9 +1,9 @@
 ﻿{
-    "version":  "2.5.5.5",
+    "version":  "2.5.5.6",
     "releaseDate":  "2026-12-18",
-    "exeSize":  820216,
-    "sha256":  "f5749c9d264045f9f9e2b326817cc9ff18ac2af20322a20abc6263afb0c90ff7",
+    "exeSize":  829944,
+    "sha256":  "a44d9ebb1b1ff141511244196c80e0991e67fd5f9dc28ad4965703729f0e7dbc",
     "minDeskSupported":  true,
     "exeUrl":  "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main/jDroid-X-Desk.exe",
-    "description":  "jDroid-X-Desk v2.5.5.5: Mini Mode DispatchToUi Timeout Fix, Cloud Relay Input Timeout/Cooldown Fix, PollInputLoop Cloud Fallback & GDI+ Splash Polish"
+    "description":  "jDroid-X-Desk v2.5.5.6: Default Silent Tray Auto-Start (--tray), %LocalAppData%\\jDroid-X-Desk User Data Provisioning, and License Agreement & Disclaimer"
 }

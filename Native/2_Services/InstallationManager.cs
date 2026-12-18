@@ -366,5 +366,111 @@ namespace JDroidXDesk.Native
             }
             catch { }
         }
+
+        private const string AutoStartRegKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        private const string AutoStartValueName = "jDroid-X Desk";
+        private static bool _userDataInitialized = false;
+
+        /// <summary>
+        /// Returns the user-writable application data directory (%LocalAppData%\jDroid-X-Desk on end-user systems,
+        /// or BaseDirectory in dev workspaces) and provisions logs, transfers, and essential config files.
+        /// </summary>
+        public static string GetUserDataDirectory()
+        {
+            string dir = IsDevWorkspaceDirectory()
+                ? AppDomain.CurrentDomain.BaseDirectory
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "jDroid-X-Desk");
+
+            if (!_userDataInitialized)
+            {
+                _userDataInitialized = true;
+                try
+                {
+                    if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
+                    string logsDir = Path.Combine(dir, "logs");
+                    string transfersDir = Path.Combine(dir, "transfers");
+                    if (!Directory.Exists(logsDir)) Directory.CreateDirectory(logsDir);
+                    if (!Directory.Exists(transfersDir)) Directory.CreateDirectory(transfersDir);
+                    if (!IsDevWorkspaceDirectory())
+                    {
+                        EnsureEssentialFiles(dir);
+                    }
+                }
+                catch { }
+            }
+            return dir;
+        }
+
+        public static bool IsAutoStartEnabled()
+        {
+            try
+            {
+                using (RegistryKey rk = Registry.CurrentUser.OpenSubKey(AutoStartRegKey, false))
+                {
+                    return rk != null && rk.GetValue(AutoStartValueName) != null;
+                }
+            }
+            catch { return false; }
+        }
+
+        public static bool SetAutoStartEnabled(bool enabled)
+        {
+            try
+            {
+                string stateFile = Path.Combine(GetUserDataDirectory(), "autostart.state");
+                File.WriteAllText(stateFile, enabled ? "enabled" : "disabled");
+
+                using (RegistryKey rk = Registry.CurrentUser.OpenSubKey(AutoStartRegKey, true) ?? Registry.CurrentUser.CreateSubKey(AutoStartRegKey))
+                {
+                    if (rk == null) return false;
+                    if (enabled)
+                    {
+                        string exePath = Assembly.GetExecutingAssembly().Location;
+                        rk.SetValue(AutoStartValueName, "\"" + exePath + "\" --tray");
+                    }
+                    else
+                    {
+                        rk.DeleteValue(AutoStartValueName, false);
+                    }
+                }
+                return true;
+            }
+            catch { return false; }
+        }
+
+        /// <summary>
+        /// Ensures Windows boot auto-start (--tray silent service) is enabled by default on first run,
+        /// while respecting explicit user opt-out via the tray menu checkmark.
+        /// </summary>
+        public static void EnsureDefaultAutoStart()
+        {
+            try
+            {
+                string stateFile = Path.Combine(GetUserDataDirectory(), "autostart.state");
+                if (File.Exists(stateFile))
+                {
+                    string state = File.ReadAllText(stateFile).Trim().ToLowerInvariant();
+                    if (state == "disabled") return;
+                }
+                SetAutoStartEnabled(true);
+            }
+            catch { }
+        }
+
+        public static string GetLicenseAndDisclaimerText()
+        {
+            return "jDroid-X-Desk Enterprise Remote Desktop (v" + AutoUpdateManager.GetCurrentVersionString() + ")\r\n" +
+                   "============================================================\r\n\r\n" +
+                   "LICENSE AGREEMENT (MIT LICENSE)\r\n" +
+                   "Copyright (c) 2026 JEET / jDroid-X Studio\r\n\r\n" +
+                   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\r\n\r\n" +
+                   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\r\n\r\n" +
+                   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.\r\n\r\n" +
+                   "DISCLAIMER & ACCEPTABLE USE\r\n" +
+                   "------------------------------------------------------------\r\n" +
+                   "1. Authorized Access Only: This remote desktop software must only be used on workstations and networks where you have explicit authorization from the device owner or administrator.\r\n" +
+                   "2. No Warranty: Provided \"AS IS\" without warranty of any kind. The authors are not liable for data loss, service interruption, network latency, or unauthorized access resulting from misconfiguration or shared passcodes.\r\n" +
+                   "3. Telemetry & Local Storage: Session logs, device directory entries, and settings are stored locally in your user application folder (%LocalAppData%\\jDroid-X-Desk) for diagnostics and smooth operation.";
+        }
     }
 }

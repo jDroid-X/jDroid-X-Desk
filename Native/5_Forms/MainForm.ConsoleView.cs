@@ -1583,6 +1583,38 @@ namespace JDroidXDesk.Native
             }
         }
 
+        public DiscoveredDeskInfo FindNearMatchOnlineDesk(string targetId)
+        {
+            if (string.IsNullOrEmpty(targetId)) return null;
+            string cleanTarget = targetId.Replace("-", "").Replace(" ", "").Trim();
+            if (cleanTarget.Length != 9) return null;
+
+            List<DiscoveredDeskInfo> desks = LanDiscoveryEngine.Instance.GetDiscoveredDesks();
+            if (desks == null || desks.Count == 0) return null;
+
+            DiscoveredDeskInfo best = null;
+            int bestDist = 3; // threshold: <= 2 differing digits
+            foreach (DiscoveredDeskInfo d in desks)
+            {
+                if (d == null || !d.isOnline) continue;
+                string cand = (d.deskId ?? d.formattedDeskId ?? "").Replace("-", "").Replace(" ", "").Trim();
+                if (cand.Length != 9) continue;
+                if (cand == cleanTarget) return null; // exact match exists
+
+                int diff = 0;
+                for (int i = 0; i < 9; i++)
+                {
+                    if (cand[i] != cleanTarget[i]) diff++;
+                }
+                if (diff > 0 && diff < bestDist)
+                {
+                    bestDist = diff;
+                    best = d;
+                }
+            }
+            return best;
+        }
+
         private void AbortSessionConnection(string reason = null)
         {
             bool wasConnected = (currentConnectionState == SessionConnectionState.Connected);

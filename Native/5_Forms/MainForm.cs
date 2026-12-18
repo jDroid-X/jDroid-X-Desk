@@ -899,15 +899,20 @@ namespace JDroidXDesk.Native
                         }
                     }
 
+                // Provision user app-data folder & ensure default Windows boot auto-start (--tray) unless user opted out
+                InstallationManager.GetUserDataDirectory();
+                InstallationManager.EnsureDefaultAutoStart();
+
                 // Stage 5 / UI Flow: Branded System Splash Screen & Preflight Service Check
                 bool isHeadless = (args != null && (Array.IndexOf(args, "--headless") >= 0 || Array.IndexOf(args, "--worker") >= 0 || Array.IndexOf(args, "--daemon") >= 0));
+                bool isTrayStart = (args != null && (Array.IndexOf(args, "--tray") >= 0 || Array.IndexOf(args, "/tray") >= 0));
                 if (isHeadless)
                 {
                     IsHeadlessMode = true;
                 }
 
-                bool skipSplash = isHeadless || (args != null && Array.IndexOf(args, "--no-splash") >= 0);
-                File.AppendAllText(traceLog, string.Format("[{0}] skipSplash={1}, isHeadless={2}\r\n", DateTime.Now, skipSplash, isHeadless));
+                bool skipSplash = isHeadless || isTrayStart || (args != null && Array.IndexOf(args, "--no-splash") >= 0);
+                File.AppendAllText(traceLog, string.Format("[{0}] skipSplash={1}, isHeadless={2}, isTray={3}\r\n", DateTime.Now, skipSplash, isHeadless, isTrayStart));
                 if (!skipSplash)
                 {
                     File.AppendAllText(traceLog, string.Format("[{0}] Before ShowSplash\r\n", DateTime.Now));
@@ -915,9 +920,9 @@ namespace JDroidXDesk.Native
                     File.AppendAllText(traceLog, string.Format("[{0}] After ShowSplash\r\n", DateTime.Now));
                 }
 
-                // Determine startup mode (Default: Mini Desk)
-                string chosenMode = isHeadless ? "headless" : "mini";
-                bool cliForced = isHeadless;
+                // Determine startup mode (Default: Mini Desk, or silent Tray on Windows boot)
+                string chosenMode = isHeadless ? "headless" : (isTrayStart ? "tray" : "mini");
+                bool cliForced = isHeadless || isTrayStart;
                 if (!isHeadless && args != null && args.Length > 0)
                 {
                     if (args[0] == "--mini" || args[0] == "/mini") { chosenMode = "mini"; cliForced = true; }
@@ -965,19 +970,19 @@ namespace JDroidXDesk.Native
                     catch { }
                 });
 
-                if (chosenMode == "headless" || IsHeadlessMode)
+                if (chosenMode == "headless" || chosenMode == "tray" || IsHeadlessMode)
                 {
-                    File.AppendAllText(traceLog, string.Format("[{0}] Starting Application.Run() headless\r\n", DateTime.Now));
+                    File.AppendAllText(traceLog, string.Format("[{0}] Starting Application.Run() ({1})\r\n", DateTime.Now, chosenMode));
                     mainApp.WindowState = FormWindowState.Minimized;
                     mainApp.ShowInTaskbar = false;
                     mainApp.Visible = false;
-                    if (mainApp.TrayIcon != null) mainApp.TrayIcon.Visible = true;
+                    if (mainApp.TrayIcon != null) mainApp.TrayIcon.Visible = !IsHeadlessMode;
                     mainApp.StartEmbeddedRelayServer();
-                    if (mainApp.TrayIcon != null) mainApp.TrayIcon.Visible = true;
+                    if (mainApp.TrayIcon != null) mainApp.TrayIcon.Visible = !IsHeadlessMode;
                     EnsureFirewallPort8088Async();
                     EnsureLocalNodeGatewayAsync();
                     Application.Run();
-                    File.AppendAllText(traceLog, string.Format("[{0}] Application.Run() headless returned!\r\n", DateTime.Now));
+                    File.AppendAllText(traceLog, string.Format("[{0}] Application.Run() ({1}) returned!\r\n", DateTime.Now, chosenMode));
                 }
                 else if (chosenMode == "mini")
                 {
@@ -1021,6 +1026,21 @@ namespace JDroidXDesk.Native
         public void RegisterMiniDeskForm(MiniDeskForm mini)
         {
             this.miniDeskForm = mini;
+        }
+
+        public void ShowLicenseAndDisclaimerDialog(IWin32Window owner = null)
+        {
+            try
+            {
+                IWin32Window win = owner;
+                if (win == null)
+                {
+                    if (miniDeskForm != null && !miniDeskForm.IsDisposed && miniDeskForm.Visible) win = miniDeskForm;
+                    else if (this.IsHandleCreated && this.Visible) win = this;
+                }
+                MessageBox.Show(win, InstallationManager.GetLicenseAndDisclaimerText(), "jDroid-X-Desk | License Agreement & Disclaimer", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            catch { }
         }
 
         public void ShowFullConsole()

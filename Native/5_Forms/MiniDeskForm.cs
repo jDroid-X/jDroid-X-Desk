@@ -634,6 +634,7 @@ namespace JDroidXDesk.Native
             menuHamburger.Items.Add("⚙️ Settings Studio", null, (s, e) => { mainForm.ShowFullConsole(); mainForm.SwitchToTab("Settings"); });
             menuHamburger.Items.Add("🔄 Check for Updates...", null, (s, e) => mainForm.CheckForUpdates(false));
             menuHamburger.Items.Add("📦 Install to User Folder...", null, (s, e) => mainForm.InstallToUserFolder());
+            menuHamburger.Items.Add("⚖️ License & Disclaimer", null, (s, e) => mainForm.ShowLicenseAndDisclaimerDialog(this));
             menuHamburger.Items.Add(new ToolStripSeparator());
             menuHamburger.Items.Add("❌ Exit Application", null, (s, e) => Application.Exit());
 
@@ -1187,10 +1188,27 @@ namespace JDroidXDesk.Native
             txtRemoteDeskCode.TextChanged += (s, e) => {
                 if (lblPartnerPresence == null || mainForm == null) return;
                 bool online = mainForm.IsPartnerOnlineOnLan(txtRemoteDeskCode.Text);
-                lblPartnerPresence.Text = online
-                    ? "🟢 Partner workstation online on LAN"
-                    : "⏳ Waiting for partner workstation online presence...";
-                lblPartnerPresence.ForeColor = online ? ThemePalette.ColorAccentEmerald : ThemePalette.ColorTextSecondary;
+                if (online)
+                {
+                    lblPartnerPresence.Text = "🟢 Partner workstation online on LAN";
+                    lblPartnerPresence.ForeColor = ThemePalette.ColorAccentEmerald;
+                }
+                else
+                {
+                    var nearMatch = mainForm.FindNearMatchOnlineDesk(txtRemoteDeskCode.Text);
+                    if (nearMatch != null)
+                    {
+                        string sugId = !string.IsNullOrEmpty(nearMatch.formattedDeskId) ? nearMatch.formattedDeskId : nearMatch.deskId;
+                        string mName = !string.IsNullOrEmpty(nearMatch.machineName) ? nearMatch.machineName : nearMatch.ip;
+                        lblPartnerPresence.Text = string.Format("⚠️ Not found — did you mean {0} ({1})?", sugId, mName);
+                        lblPartnerPresence.ForeColor = Color.FromArgb(245, 158, 11);
+                    }
+                    else
+                    {
+                        lblPartnerPresence.Text = "⏳ Waiting for partner workstation online presence...";
+                        lblPartnerPresence.ForeColor = ThemePalette.ColorTextSecondary;
+                    }
+                }
             };
 
             lblPartnerPresence = new Label
@@ -1555,6 +1573,14 @@ namespace JDroidXDesk.Native
         }
 
         // --- Connection Triggers & Actions ---
+        public void SetRemoteDeskCode(string code)
+        {
+            if (txtRemoteDeskCode != null && !txtRemoteDeskCode.IsDisposed)
+            {
+                txtRemoteDeskCode.Text = code ?? "";
+            }
+        }
+
         public void ConnectToDesk(string targetId)
         {
             if (this.InvokeRequired)

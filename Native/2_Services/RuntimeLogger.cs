@@ -50,7 +50,7 @@ namespace JDroidXDesk.Native
         {
             try
             {
-                string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+                string baseDir = InstallationManager.GetUserDataDirectory();
                 string logDir = Path.Combine(baseDir, "logs");
                 string dateTag = DateTime.Now.ToString("yyyy-MM-dd");
                 string logPath = Path.Combine(logDir, "runtime_" + dateTag + ".log");
