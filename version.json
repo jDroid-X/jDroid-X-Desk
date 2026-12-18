@@ -1,9 +1,9 @@
 ﻿{
-    "version":  "2.5.5.18",
+    "version":  "2.5.5.19",
     "releaseDate":  "2026-12-18",
-    "exeSize":  858616,
-    "sha256":  "e6a9f6130f1184207ef51d62e820bab85486e6d070e1ec2809688ff604dc8848",
+    "exeSize":  860152,
+    "sha256":  "8035f612ac0f191f980624831b51b5a960c044238f32c2b77b9455451f771401",
     "minDeskSupported":  true,
     "exeUrl":  "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main/jDroid-X-Desk.exe",
-    "description":  "jDroid-X-Desk v2.5.5.18: End-to-End Settings-to-Backend Wiring (targetFps, keyDedupMs, connectTimeoutSeconds), Clean Source Control & Updated Contract Docs"
+    "description":  "jDroid-X-Desk v2.5.5.19: Unified UserData database.json resolution & dynamic ports in DependencySupervisor and db-context.js"
 }

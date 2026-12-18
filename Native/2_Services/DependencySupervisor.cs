@@ -130,17 +130,20 @@ namespace JDroidXDesk.Native
             });
         }
 
-        public DependencyHealthReport RunHealthAudit()
+        private void ResolveConnectionPorts(out int gatewayPort, out int localRelayPort, out string customDomain)
         {
-            DependencyHealthReport r = new DependencyHealthReport();
-
-            int gatewayPort = GATEWAY_PORT;
-            int localRelayPort = LOCAL_RELAY_PORT;
-            string customDomain = CLOUDFLARE_CUSTOM_DOMAIN;
+            gatewayPort = GATEWAY_PORT;
+            localRelayPort = LOCAL_RELAY_PORT;
+            customDomain = CLOUDFLARE_CUSTOM_DOMAIN;
 
             try
             {
-                string dbPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "database.json");
+                string userDir = InstallationManager.GetUserDataDirectory();
+                string dbPath = Path.Combine(userDir, "database.json");
+                if (!File.Exists(dbPath))
+                {
+                    dbPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "database.json");
+                }
                 if (File.Exists(dbPath))
                 {
                     string txt = File.ReadAllText(dbPath);
@@ -151,6 +154,11 @@ namespace JDroidXDesk.Native
                         if (s.ContainsKey("connection") && s["connection"] is Dictionary<string, object>)
                         {
                             var c = s["connection"] as Dictionary<string, object>;
+                            if (c.ContainsKey("localPort") && c["localPort"] != null)
+                            {
+                                int gp;
+                                if (int.TryParse(c["localPort"].ToString(), out gp) && gp > 0) gatewayPort = gp;
+                            }
                             if (c.ContainsKey("relayPort") && c["relayPort"] != null)
                             {
                                 int p;
@@ -165,6 +173,16 @@ namespace JDroidXDesk.Native
                 }
             }
             catch { }
+        }
+
+        public DependencyHealthReport RunHealthAudit()
+        {
+            DependencyHealthReport r = new DependencyHealthReport();
+
+            int gatewayPort;
+            int localRelayPort;
+            string customDomain;
+            ResolveConnectionPorts(out gatewayPort, out localRelayPort, out customDomain);
 
             // 1. Audit Ingress Port 7700 (Node.js Gateway)
             r.GatewayPort7700Active = ProbeTcpPort("127.0.0.1", gatewayPort, 600);
@@ -187,7 +205,7 @@ namespace JDroidXDesk.Native
             // Compile Broken Integrations Ledger
             if (!r.GatewayPort7700Active)
             {
-                r.BrokenIntegrations.Add(string.Format("Cloud Ingress Gateway on Port {0} is inactive.", GATEWAY_PORT));
+                r.BrokenIntegrations.Add(string.Format("Cloud Ingress Gateway on Port {0} is inactive.", gatewayPort));
             }
             if (!r.CloudflareTunnelActive && !r.CloudflareEdgeResponding)
             {
@@ -195,7 +213,7 @@ namespace JDroidXDesk.Native
             }
             if (!r.LocalRelay8088Active)
             {
-                r.BrokenIntegrations.Add(string.Format("Local Embedded Relay on Port {0} is offline.", LOCAL_RELAY_PORT));
+                r.BrokenIntegrations.Add(string.Format("Local Embedded Relay on Port {0} is offline.", localRelayPort));
             }
             if (!r.NodeJsInstalled)
             {
@@ -209,6 +227,11 @@ namespace JDroidXDesk.Native
         {
             try
             {
+                int gatewayPort;
+                int localRelayPort;
+                string customDomain;
+                ResolveConnectionPorts(out gatewayPort, out localRelayPort, out customDomain);
+
                 string baseDir = AppDomain.CurrentDomain.BaseDirectory;
                 string scriptPath = Path.Combine(baseDir, "scripts", "jdroid-x-desk-tunnel.bat");
 
@@ -226,15 +249,15 @@ namespace JDroidXDesk.Native
                     Process p = Process.Start(psi);
                     if (p != null)
                     {
-                        // Wait up to 3.5 seconds for Port 7700 to bind
+                        // Wait up to 3.5 seconds for Gateway Port to bind
                         for (int i = 0; i < 7; i++)
                         {
                             Thread.Sleep(500);
-                            if (ProbeTcpPort("127.0.0.1", GATEWAY_PORT, 400))
+                            if (ProbeTcpPort("127.0.0.1", gatewayPort, 400))
                             {
                                 if (OnSelfHealed != null)
                                 {
-                                    OnSelfHealed(string.Format("🟢 Ingress Port {0} & Tunnel successfully restored via automated self-healing.", GATEWAY_PORT));
+                                    OnSelfHealed(string.Format("🟢 Ingress Port {0} & Tunnel successfully restored via automated self-healing.", gatewayPort));
                                 }
                                 return true;
                             }
@@ -260,7 +283,7 @@ namespace JDroidXDesk.Native
                             };
                             Process.Start(psi);
                             Thread.Sleep(1000);
-                            return ProbeTcpPort("127.0.0.1", GATEWAY_PORT, 600);
+                            return ProbeTcpPort("127.0.0.1", gatewayPort, 600);
                         }
                     }
                 }

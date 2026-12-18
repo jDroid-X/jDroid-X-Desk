@@ -7,7 +7,13 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
-const DB_PATH = path.join(ROOT_DIR, 'database.json');
+const IS_DEV_WORKSPACE = fs.existsSync(path.join(ROOT_DIR, 'compile_native.bat'));
+const LOCAL_APP_DATA_DB = process.env.LOCALAPPDATA
+    ? path.join(process.env.LOCALAPPDATA, 'jDroid-X-Desk', 'database.json')
+    : null;
+const DB_PATH = (!IS_DEV_WORKSPACE && LOCAL_APP_DATA_DB && fs.existsSync(LOCAL_APP_DATA_DB))
+    ? LOCAL_APP_DATA_DB
+    : path.join(ROOT_DIR, 'database.json');
 const MODELS_DB_PATH = path.join(__dirname, 'database.json');
 
 const defaultUserProfile = process.env.USERPROFILE || 'C:\\Users\\Public';
