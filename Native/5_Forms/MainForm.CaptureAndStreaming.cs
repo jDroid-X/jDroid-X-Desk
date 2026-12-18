@@ -253,7 +253,7 @@ namespace JDroidXDesk.Native
                 }
 
                 // Oscilloscope HUD Text
-                g.DrawString("💓 HEARTBEAT: PULSING", fSec, bGreen, oscX + 10, oscY + 8);
+                g.DrawString("● HEARTBEAT: PULSING", fSec, bGreen, oscX + 10, oscY + 8);
                 string rttStr = lastMeasuredRttMs > 0 ? lastMeasuredRttMs + " ms" : "Measuring...";
                 g.DrawString("RELAY RTT: " + rttStr, fSec, bCyan, oscX + oscW - 130, oscY + 8);
 
@@ -289,18 +289,20 @@ namespace JDroidXDesk.Native
                 // Dynamic Status Stage Message
                 g.DrawString("⚡ " + connectionStageMessage, fSec, bCyan, oscX, barY + 20);
 
-                // Elapsed time & timeout countdown
+                // Elapsed time & timeout countdown (synced with ConnectionTimeoutSeconds SSOT)
                 TimeSpan elapsed = DateTime.Now - connectionAttemptStartTime;
-                int remainSec = Math.Max(0, 20 - (int)elapsed.TotalSeconds);
+                int remainSec = Math.Max(0, ConnectionTimeoutSeconds - (int)elapsed.TotalSeconds);
                 string timeStr = string.Format("Elapsed: {0:0.0}s | Auto-Timeout in: {1}s", elapsed.TotalSeconds, remainSec);
                 g.DrawString(timeStr, fCode, bMuted, oscX, barY + 40);
 
                 // Protocol & Relay details
-                string relayUrl = !string.IsNullOrEmpty(CloudflareTunnelEngine.ActiveTunnelUrl) ? CloudflareTunnelEngine.ActiveTunnelUrl : (db.Settings.connection.relayServer ?? "Offline");
+                string relayUrl = !string.IsNullOrEmpty(cachedWinningRelayUrl)
+                    ? cachedWinningRelayUrl
+                    : (!string.IsNullOrEmpty(CloudflareTunnelEngine.ActiveTunnelUrl) ? CloudflareTunnelEngine.ActiveTunnelUrl : (db.Settings.connection.relayServer ?? "Offline"));
                 g.DrawString("Relay Node : " + relayUrl + " (AES-256-GCM Handshake)", fCode, bGreen, oscX, barY + 60);
 
                 // Instruction to Cancel
-                g.DrawString("👉 To cancel this connection attempt, click '✕ Cancel' in the top action bar.", fSub, bAmber, oscX, barY + 84);
+                g.DrawString("→ To cancel this connection attempt, click '✕ Cancel' in the top action bar.", fSub, bAmber, oscX, barY + 84);
             }
         }
 

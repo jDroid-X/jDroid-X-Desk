@@ -386,8 +386,31 @@ namespace JDroidXDesk.Native
 
         private System.Windows.Forms.Timer connectingAnimationTimer;
         private int connectingPulseFrame = 0;
+        public const int ConnectionTimeoutSeconds = 45;
         private string connectionStageMessage = "Initializing Connection...";
+        public string ConnectionStageMessage { get { return connectionStageMessage; } }
         private int connectingProgressPct = 0;
+
+        /// <summary>
+        /// Marshals a UI action to whichever WinForms host handle is active (MainForm or MiniDeskForm).
+        /// Prevents silent BeginInvoke skips in Mini Mode where MainForm's HWND is never created.
+        /// </summary>
+        public void DispatchToUi(Action act)
+        {
+            if (act == null) return;
+            try
+            {
+                if (this.IsHandleCreated && !this.IsDisposed)
+                {
+                    this.BeginInvoke(act);
+                }
+                else if (miniDeskForm != null && miniDeskForm.IsHandleCreated && !miniDeskForm.IsDisposed)
+                {
+                    miniDeskForm.BeginInvoke(act);
+                }
+            }
+            catch { }
+        }
         private long bytesTransferred = 0;
         private int lastMeasuredRttMs = 0;
         private int lastFramesCount = 0;
@@ -4010,8 +4033,11 @@ namespace JDroidXDesk.Native
                 candidateUrls.Add(cachedWinningRelayUrl);
             }
 
-            // 2. Active Local Cloudflare Tunnel
-            if (CloudflareTunnelEngine.IsRunning && !string.IsNullOrEmpty(CloudflareTunnelEngine.ActiveTunnelUrl))
+            bool isExplicitLoopback = !string.IsNullOrEmpty(targetId) && (targetId.Contains("127.0.0.1") || targetId.ToLower().Contains("localhost"));
+            bool isSelfRegistration = string.IsNullOrEmpty(targetId);
+
+            // 2. Active Local Cloudflare Tunnel (ONLY for self-registration or explicit loopback; never route remote targets through our own local tunnel)
+            if ((isExplicitLoopback || isSelfRegistration) && CloudflareTunnelEngine.IsRunning && !string.IsNullOrEmpty(CloudflareTunnelEngine.ActiveTunnelUrl))
             {
                 if (!candidateUrls.Contains(CloudflareTunnelEngine.ActiveTunnelUrl))
                     candidateUrls.Add(CloudflareTunnelEngine.ActiveTunnelUrl);
@@ -4080,8 +4106,6 @@ namespace JDroidXDesk.Native
             }
 
             // Local EmbeddedRelayServer loopback (8088) is ONLY permitted when targetId is explicitly localhost or self-registration
-            bool isExplicitLoopback = !string.IsNullOrEmpty(targetId) && (targetId.Contains("127.0.0.1") || targetId.ToLower().Contains("localhost"));
-            bool isSelfRegistration = string.IsNullOrEmpty(targetId);
             if (isExplicitLoopback || isSelfRegistration)
             {
                 int rPort = (db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.relayPort > 0) ? db.Settings.connection.relayPort : 8088;

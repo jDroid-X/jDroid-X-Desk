@@ -1806,11 +1806,17 @@ namespace JDroidXDesk.Native
 
                     string tid = mainForm.ActiveReceiverTargetId ?? "Remote Desk";
                     string hostId = (mainForm.CurrentHostDesktop != null && !string.IsNullOrEmpty(mainForm.CurrentHostDesktop.RemoteId)) ? mainForm.CurrentHostDesktop.RemoteId : "This Desk";
-                    if (lblToolbarStatusDot != null) lblToolbarStatusDot.Text = "🟢";
+                    bool isConnectingState = (mainForm.CurrentConnectionState == MainForm.SessionConnectionState.Connecting);
+                    if (lblToolbarStatusDot != null) lblToolbarStatusDot.Text = isConnectingState ? "🟡" : "🟢";
                     if (lblToolbarDeskId != null) lblToolbarDeskId.Text = hostId + " → " + tid;
                     if (lblTabTitle != null) lblTabTitle.Text = "Remote: " + tid;
                     double mbXfer = mainForm.BytesTransferred / 1048576.0;
-                    if (lblFooterStatus != null) lblFooterStatus.Text = string.Format("🟢 Connected {0} | ⚡ {1:F1} FPS | {2} ms RTT | {3:F1} MB | {4}", tid, mainForm.CurrentMeasuredFps, mainForm.LastMeasuredRttMs, mbXfer, GpuAccelerationService.Instance.ShortLabel);
+                    if (lblFooterStatus != null)
+                    {
+                        lblFooterStatus.Text = isConnectingState
+                            ? string.Format("🟡 Connecting to {0}... | {1} | {2}", tid, mainForm.ConnectionStageMessage ?? "Establishing P2P...", GpuAccelerationService.Instance.ShortLabel)
+                            : string.Format("🟢 Connected {0} | ⚡ {1:F1} FPS | {2} ms RTT | {3:F1} MB | {4}", tid, mainForm.CurrentMeasuredFps, mainForm.LastMeasuredRttMs, mbXfer, GpuAccelerationService.Instance.ShortLabel);
+                    }
 
                     // Dynamic State Updates for the 14 jDroid-X action buttons
                     if (btnDisplay != null)

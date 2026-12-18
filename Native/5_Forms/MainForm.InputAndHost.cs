@@ -146,7 +146,12 @@ namespace JDroidXDesk.Native
                     int p2pPort = P2PUdpEngine.Instance.LocalPort;
                     string p2pEp = P2PUdpEngine.Instance.PublicReflexiveEndPoint != null ? P2PUdpEngine.Instance.PublicReflexiveEndPoint.ToString() : "";
 
-                    string tUrl = (db != null && db.Settings != null && db.Settings.connection != null && !string.IsNullOrEmpty(db.Settings.connection.customDomain)) ? db.Settings.connection.customDomain : "https://desk.jdroid-x.com";
+                    string tUrl = (CloudflareTunnelEngine.IsRunning && !string.IsNullOrEmpty(CloudflareTunnelEngine.ActiveTunnelUrl))
+                        ? CloudflareTunnelEngine.ActiveTunnelUrl
+                        : ((db != null && db.Settings != null && db.Settings.connection != null && !string.IsNullOrEmpty(db.Settings.connection.customDomain)
+                            && !db.Settings.connection.customDomain.Contains("127.0.0.1") && !db.Settings.connection.customDomain.ToLower().Contains("localhost"))
+                            ? db.Settings.connection.customDomain
+                            : (!string.IsNullOrEmpty(lanEpStr) ? lanEpStr : "https://desk.jdroid-x.com"));
                     string hbJson = string.Format("{{\"deskId\":\"{0}\",\"name\":\"{1}\",\"os\":\"Windows\",\"version\":\"{2}\",\"tunnelUrl\":\"{3}\",\"p2pPort\":{4},\"publicEp\":\"{5}\"}}",
                         currentHostDesktop.RemoteId, currentHostDesktop.Name, RuntimeLogger.GetAppVersion(), tUrl, p2pPort, p2pEp);
                     byte[] hbBytes = System.Text.Encoding.UTF8.GetBytes(hbJson);
@@ -563,8 +568,9 @@ namespace JDroidXDesk.Native
                     {
                         int nowPollTick = Environment.TickCount;
                         bool hasLocalGateway = File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "server.js"));
+                        bool useLocalGateway = hasLocalGateway && string.IsNullOrEmpty(activeHostLanRelayUrl) && (inputPollConsecutiveErrors < 3 || inputPollConsecutiveErrors % 30 == 0);
                         int baseIdlePoll = inputPollConsecutiveErrors > 0 ? Math.Min(5000, 1000 * inputPollConsecutiveErrors) : 500;
-                        int pollIntervalMs = isServingViewer ? ((!string.IsNullOrEmpty(activeHostLanRelayUrl) || hasLocalGateway) ? 15 : 35) : baseIdlePoll;
+                        int pollIntervalMs = isServingViewer ? ((!string.IsNullOrEmpty(activeHostLanRelayUrl) || useLocalGateway) ? 15 : 35) : baseIdlePoll;
                         if (unchecked(nowPollTick - lastCloudInputPollTick) >= pollIntervalMs && !isCloudInputPolling)
                         {
                             lastCloudInputPollTick = nowPollTick;
@@ -572,14 +578,14 @@ namespace JDroidXDesk.Native
                             string myIdForPoll = currentHostDesktop.RemoteId;
                             string pollBaseUrl = !string.IsNullOrEmpty(activeHostLanRelayUrl)
                                 ? activeHostLanRelayUrl
-                                : (hasLocalGateway ? "http://127.0.0.1:7700" : "https://desk.jdroid-x.com");
+                                : (useLocalGateway ? "http://127.0.0.1:7700" : "https://desk.jdroid-x.com");
                             ThreadPool.QueueUserWorkItem(delegate {
                                 try
                                 {
                                     HttpWebRequest req = (HttpWebRequest)WebRequest.Create(pollBaseUrl + "/api/relay/pull_input/" + myIdForPoll);
                                     req.Method = "GET";
                                     req.KeepAlive = true;
-                                    req.Timeout = hasLocalGateway ? 1000 : 2500;
+                                    req.Timeout = useLocalGateway ? 800 : 4500;
                                     req.Proxy = null;
                                     using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
                                     using (StreamReader reader = new StreamReader(resp.GetResponseStream()))
@@ -609,9 +615,9 @@ namespace JDroidXDesk.Native
                                 catch (Exception exPoll)
                                 {
                                     inputPollConsecutiveErrors = Math.Min(100, inputPollConsecutiveErrors + 1);
-                                    if (inputPollConsecutiveErrors == 1 || inputPollConsecutiveErrors % 10 == 0)
+                                    if (inputPollConsecutiveErrors == 1 || inputPollConsecutiveErrors == 10 || inputPollConsecutiveErrors == 50)
                                     {
-                                        RuntimeLogger.LogWarn("INPUT_POLL", "Input poll error (" + inputPollConsecutiveErrors + "x): " + exPoll.Message);
+                                        RuntimeLogger.LogWarn("INPUT_POLL", "Input poll error (" + inputPollConsecutiveErrors + "x on " + pollBaseUrl + "): " + exPoll.Message);
                                     }
                                 }
                                 finally { isCloudInputPolling = false; }
@@ -1394,7 +1400,7 @@ namespace JDroidXDesk.Native
                             req.ServicePoint.Expect100Continue = false;
                             req.ServicePoint.UseNagleAlgorithm = false;
                             bool isLocalOrLan = rUrl.StartsWith("http://127.0.0.1") || rUrl.StartsWith("http://192.168.") || rUrl.StartsWith("http://10.") || rUrl.StartsWith("http://172.");
-                            req.Timeout = isLocalOrLan ? 450 : 2500;
+                            req.Timeout = isLocalOrLan ? 450 : 4500;
                             req.Proxy = null;
                             req.Headers["X-Source-Id"] = srcId;
                             req.Headers["X-Unattended-Access"] = "true";
@@ -1415,9 +1421,13 @@ namespace JDroidXDesk.Native
                                 }
                             }
                         }
-                        catch
+                        catch (Exception exSend)
                         {
-                            MarkRelayFailed(rUrl, 30);
+                            if (!string.Equals(rUrl, cachedWinningRelayUrl, StringComparison.OrdinalIgnoreCase))
+                            {
+                                MarkRelayFailed(rUrl, 30);
+                            }
+                            RuntimeLogger.LogWarn("INPUT_SEND", "push_input failed on " + rUrl + ": " + exSend.Message);
                         }
                     }
                 }
@@ -1721,12 +1731,9 @@ namespace JDroidXDesk.Native
                                     // If remote desk is running a larger/newer application (diff >= 1024 bytes)
                                     if (remoteExeSize > localExeSize && (remoteExeSize - localExeSize) >= 1024)
                                     {
-                                        if (this.IsHandleCreated && !this.IsDisposed)
-                                        {
-                                            this.BeginInvoke(new Action(() => {
-                                                ShowToast("Updating Application", string.Format("Remote Desk is on a newer build ({0} KB vs {1} KB). Downloading update in background...", remoteExeSizeKb, localExeSizeKb), "info");
-                                            }));
-                                        }
+                                        DispatchToUi(() => {
+                                            ShowToast("Updating Application", string.Format("Remote Desk is on a newer build ({0} KB vs {1} KB). Downloading update in background...", remoteExeSizeKb, localExeSizeKb), "info");
+                                        });
 
                                         string updateFilePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "jDroid-X-Desk.exe.update");
                                         string dlUrl = rUrl + "/api/download-exe";
@@ -1748,12 +1755,9 @@ namespace JDroidXDesk.Native
 
                                                 if (mz[0] == 0x4D && mz[1] == 0x5A) // 'MZ' PE header verification
                                                 {
-                                                    if (this.IsHandleCreated && !this.IsDisposed)
-                                                    {
-                                                        this.BeginInvoke(new Action(() => {
-                                                            PromptRestartForUpdate(updateFilePath, remoteExeSizeKb, localExeSizeKb);
-                                                        }));
-                                                    }
+                                                    DispatchToUi(() => {
+                                                        PromptRestartForUpdate(updateFilePath, remoteExeSizeKb, localExeSizeKb);
+                                                    });
                                                 }
                                             }
                                         }
@@ -2125,36 +2129,33 @@ namespace JDroidXDesk.Native
                 {
                     sessionStartTime = DateTime.Now;
                     currentConnectionState = SessionConnectionState.Connected;
-                    if (this.IsHandleCreated && !this.IsDisposed)
-                    {
-                        this.BeginInvoke(new Action(() => {
-                            if (connectingAnimationTimer != null) connectingAnimationTimer.Stop();
-                            sessionStartTime = DateTime.Now;
-                            sessionTelemetryTimer.Start();
+                    DispatchToUi(() => {
+                        if (connectingAnimationTimer != null) connectingAnimationTimer.Stop();
+                        sessionStartTime = DateTime.Now;
+                        sessionTelemetryTimer.Start();
 
-                            if (btnDisconnect != null)
-                            {
-                                btnDisconnect.Text = "✕ Disconnect";
-                                btnDisconnect.NormalColor = Color.FromArgb(239, 68, 68);
-                            }
-                            if (lblRemoteStatus != null)
-                            {
-                                lblRemoteStatus.Text = "● Connected";
-                                lblRemoteStatus.ForeColor = Color.FromArgb(16, 185, 129);
-                            }
-                            if (btnCardConnect != null)
-                            {
-                                btnCardConnect.Text = "✕ Disconnect";
-                                btnCardConnect.NormalColor = Color.FromArgb(239, 68, 68);
-                            }
+                        if (btnDisconnect != null)
+                        {
+                            btnDisconnect.Text = "✕ Disconnect";
+                            btnDisconnect.NormalColor = Color.FromArgb(239, 68, 68);
+                        }
+                        if (lblRemoteStatus != null)
+                        {
+                            lblRemoteStatus.Text = "● Connected";
+                            lblRemoteStatus.ForeColor = Color.FromArgb(16, 185, 129);
+                        }
+                        if (btnCardConnect != null)
+                        {
+                            btnCardConnect.Text = "✕ Disconnect";
+                            btnCardConnect.NormalColor = Color.FromArgb(239, 68, 68);
+                        }
 
-                            db.AddLog("SESSION_START", "P2P_CONNECT", "Live stream established with " + (connectedTargetDesktop != null ? connectedTargetDesktop.Name : activeReceiverTargetId));
-                            ShowToast("P2P Session Live: " + (connectedTargetDesktop != null ? connectedTargetDesktop.Name : activeReceiverTargetId));
-                        }));
-                    }
+                        db.AddLog("SESSION_START", "P2P_CONNECT", "Live stream established with " + (connectedTargetDesktop != null ? connectedTargetDesktop.Name : activeReceiverTargetId));
+                        ShowToast("P2P Session Live: " + (connectedTargetDesktop != null ? connectedTargetDesktop.Name : activeReceiverTargetId));
+                    });
                 }
 
-                if (viewportCanvas != null && !viewportCanvas.IsDisposed)
+                if (viewportCanvas != null && viewportCanvas.IsHandleCreated && !viewportCanvas.IsDisposed)
                 {
                     viewportCanvas.BeginInvoke(new Action(() => viewportCanvas.Invalidate()));
                 }
@@ -2179,15 +2180,12 @@ namespace JDroidXDesk.Native
                     if (currentConnectionState == SessionConnectionState.Connecting)
                     {
                         TimeSpan elapsed = DateTime.Now - workerStart;
-                        if (elapsed.TotalSeconds > 45)
+                        if (elapsed.TotalSeconds > ConnectionTimeoutSeconds)
                         {
-                            RuntimeLogger.LogError("CONN_TIMEOUT", "45s timeout awaiting frames from " + activeReceiverTargetId + " (lastRoute=" + (cachedWinningRelayUrl ?? "none") + ")");
-                            if (this.IsHandleCreated && !this.IsDisposed)
-                            {
-                                this.BeginInvoke(new Action(() => {
-                                    AbortSessionConnection("Connection Timeout: Remote Desk (" + activeReceiverTargetId + ") is not streaming frames or Colab Relay is offline.");
-                                }));
-                            }
+                            RuntimeLogger.LogError("CONN_TIMEOUT", ConnectionTimeoutSeconds + "s timeout awaiting frames from " + activeReceiverTargetId + " (lastRoute=" + (cachedWinningRelayUrl ?? "none") + ")");
+                            DispatchToUi(() => {
+                                AbortSessionConnection("Connection Timeout: Remote Desk (" + activeReceiverTargetId + ") is not streaming frames or Colab Relay is offline.");
+                            });
                             break;
                         }
                         else if (elapsed.TotalSeconds > 15)
@@ -2235,11 +2233,6 @@ namespace JDroidXDesk.Native
                                     {
                                         if (respStream.StatusCode == HttpStatusCode.OK && respStream.ContentType != null && respStream.ContentType.Contains("octet-stream"))
                                         {
-                                            if (cachedWinningRelayUrl != rUrl)
-                                            {
-                                                RuntimeLogger.LogInfo("CONN_ROUTE", "stream_bin connected via " + rUrl + " for " + activeReceiverTargetId);
-                                            }
-                                            cachedWinningRelayUrl = rUrl;
                                             using (Stream ns = respStream.GetResponseStream())
                                             {
                                                 byte[] headerBuf = new byte[8];
@@ -2251,12 +2244,12 @@ namespace JDroidXDesk.Native
                                                     int hRead = ReadExactBytes(ns, headerBuf, 0, 8);
                                                     if (hRead < 8)
                                                     {
-                                                        if (currentConnectionState == SessionConnectionState.Connected && this.IsHandleCreated && !this.IsDisposed)
+                                                        if (currentConnectionState == SessionConnectionState.Connected)
                                                         {
-                                                            this.BeginInvoke(new Action(() => {
+                                                            DispatchToUi(() => {
                                                                 AbortSessionConnection("Connection Closed by Remote Desk (Stream Terminated).");
                                                                 ShowToast("Connection Closed", "Remote Desk disconnected or closed the application.", "warning");
-                                                            }));
+                                                            });
                                                         }
                                                         break; // Stream ended or remote host closed
                                                     }
@@ -2264,10 +2257,10 @@ namespace JDroidXDesk.Native
                                                     // Keepalive heartbeat ping
                                                     if (headerBuf[0] == 'P' && headerBuf[1] == 'I' && headerBuf[2] == 'N' && headerBuf[3] == 'G')
                                                     {
-                                                        lastFrameReceivedUtc = DateTime.UtcNow;
                                                         if (!gotRealFrameOnThisStream && (DateTime.UtcNow - streamStartUtc).TotalSeconds > 2.5)
                                                         {
                                                             RuntimeLogger.LogWarn("STREAM_BIN", rUrl + " sent PING only (no keyframe within 2.5s), trying next candidate");
+                                                            MarkRelayFailed(rUrl, 10);
                                                             break;
                                                         }
                                                         continue;
@@ -2275,6 +2268,11 @@ namespace JDroidXDesk.Native
 
                                                     if (headerBuf[0] == 'J' && headerBuf[1] == 'D' && headerBuf[2] == 'X' && headerBuf[3] == 'D')
                                                     {
+                                                        if (!gotRealFrameOnThisStream && cachedWinningRelayUrl != rUrl)
+                                                        {
+                                                            RuntimeLogger.LogInfo("CONN_ROUTE", "stream_bin connected via " + rUrl + " for " + activeReceiverTargetId);
+                                                        }
+                                                        cachedWinningRelayUrl = rUrl;
                                                         gotRealFrameOnThisStream = true;
                                                         int fLen = (headerBuf[4] << 24) | (headerBuf[5] << 16) | (headerBuf[6] << 8) | headerBuf[7];
                                                         if (fLen <= 0 || fLen > 10 * 1024 * 1024) break;
@@ -2306,19 +2304,20 @@ namespace JDroidXDesk.Native
                                         if (currentConnectionState == SessionConnectionState.Connecting)
                                         {
                                             connectionStageMessage = "Waiting for Remote Desk (" + activeReceiverTargetId + ") to Accept Connection...";
-                                            if (lblRemoteStatus != null && this.IsHandleCreated && !this.IsDisposed)
+                                            if (lblRemoteStatus != null)
                                             {
-                                                this.BeginInvoke(new Action(() => {
+                                                DispatchToUi(() => {
                                                     if (lblRemoteStatus != null)
                                                     {
                                                         lblRemoteStatus.Text = "● Awaiting Acceptance...";
                                                         lblRemoteStatus.ForeColor = Color.FromArgb(245, 158, 11);
                                                     }
-                                                }));
+                                                });
                                             }
                                         }
                                     }
-                                    else if (wex.Status == WebExceptionStatus.Timeout || wex.Status == WebExceptionStatus.ConnectFailure || wex.Status == WebExceptionStatus.NameResolutionFailure)
+                                    else if ((fResp != null && (fResp.StatusCode == HttpStatusCode.NotFound || fResp.StatusCode == HttpStatusCode.BadGateway || fResp.StatusCode == HttpStatusCode.ServiceUnavailable))
+                                        || wex.Status == WebExceptionStatus.Timeout || wex.Status == WebExceptionStatus.ConnectFailure || wex.Status == WebExceptionStatus.NameResolutionFailure)
                                     {
                                         MarkRelayFailed(rUrl, 30);
                                         continue;
@@ -2371,19 +2370,20 @@ namespace JDroidXDesk.Native
                                         if (currentConnectionState == SessionConnectionState.Connecting)
                                         {
                                             connectionStageMessage = "Waiting for Remote Desk (" + activeReceiverTargetId + ") to Accept Connection...";
-                                            if (lblRemoteStatus != null && this.IsHandleCreated && !this.IsDisposed)
+                                            if (lblRemoteStatus != null)
                                             {
-                                                this.BeginInvoke(new Action(() => {
+                                                DispatchToUi(() => {
                                                     if (lblRemoteStatus != null)
                                                     {
                                                         lblRemoteStatus.Text = "● Awaiting Acceptance...";
                                                         lblRemoteStatus.ForeColor = Color.FromArgb(245, 158, 11);
                                                     }
-                                                }));
+                                                });
                                             }
                                         }
                                     }
-                                    else if (wex.Status == WebExceptionStatus.Timeout || wex.Status == WebExceptionStatus.ConnectFailure || wex.Status == WebExceptionStatus.NameResolutionFailure)
+                                    else if ((fResp != null && (fResp.StatusCode == HttpStatusCode.NotFound || fResp.StatusCode == HttpStatusCode.BadGateway || fResp.StatusCode == HttpStatusCode.ServiceUnavailable))
+                                        || wex.Status == WebExceptionStatus.Timeout || wex.Status == WebExceptionStatus.ConnectFailure || wex.Status == WebExceptionStatus.NameResolutionFailure)
                                     {
                                         MarkRelayFailed(rUrl, 30);
                                         continue;
@@ -2452,13 +2452,10 @@ namespace JDroidXDesk.Native
                     }
                     else if ((DateTime.UtcNow - lastFrameReceivedUtc).TotalSeconds > 5.0)
                     {
-                        if (this.IsHandleCreated && !this.IsDisposed)
-                        {
-                            this.BeginInvoke(new Action(() => {
-                                AbortSessionConnection("Connection Lost: Remote Desk is no longer transmitting frames or closed the application.");
-                                ShowToast("Connection Closed", "Remote Desk stopped transmitting frames or closed the application.", "warning");
-                            }));
-                        }
+                        DispatchToUi(() => {
+                            AbortSessionConnection("Connection Lost: Remote Desk is no longer transmitting frames or closed the application.");
+                            ShowToast("Connection Closed", "Remote Desk stopped transmitting frames or closed the application.", "warning");
+                        });
                         break;
                     }
                 }
