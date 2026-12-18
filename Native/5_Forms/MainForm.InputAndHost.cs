@@ -176,7 +176,6 @@ namespace JDroidXDesk.Native
                                 if ((int)hbResp.StatusCode == 200)
                                 {
                                     if (!rUrl.Contains("127.0.0.1") && !rUrl.Contains("localhost")) cloudOk = true;
-                                    if (cloudOk) break;
                                 }
                             }
                         }
@@ -565,9 +564,15 @@ namespace JDroidXDesk.Native
                             string myIdForPoll = currentHostDesktop.RemoteId;
                             int gwPort = (db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.localPort > 0) ? db.Settings.connection.localPort : 7700;
                             string cfgDomain = (db != null && db.Settings != null && db.Settings.connection != null && !string.IsNullOrEmpty(db.Settings.connection.customDomain)) ? db.Settings.connection.customDomain.TrimEnd('/') : "https://desk.jdroid-x.com";
+                            string secondaryUrl = useLocalGateway ? ("http://127.0.0.1:" + gwPort) : cfgDomain;
                             string pollBaseUrl = !string.IsNullOrEmpty(activeHostLanRelayUrl)
                                 ? activeHostLanRelayUrl
-                                : (useLocalGateway ? ("http://127.0.0.1:" + gwPort) : cfgDomain);
+                                : secondaryUrl;
+                            // Prevent split-brain input loss: when activeHostLanRelayUrl is set, alternate every other tick with cloud/gateway relay
+                            if (!string.IsNullOrEmpty(activeHostLanRelayUrl) && !string.IsNullOrEmpty(secondaryUrl) && secondaryUrl != activeHostLanRelayUrl)
+                            {
+                                if ((hostFramePushCounter & 1) == 1) pollBaseUrl = secondaryUrl;
+                            }
                             ThreadPool.QueueUserWorkItem(delegate {
                                 try
                                 {

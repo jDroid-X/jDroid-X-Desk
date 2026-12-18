@@ -161,9 +161,9 @@ namespace JDroidXDesk.Native
                 }
             }
 
-            // 1. Prioritize verified winning cache for 0ms discovery overhead
+            // 1. Prioritize verified winning cache for 0ms discovery overhead (remote targets only, never self-registration)
             string winning = _cachedWinningRelayUrl;
-            if (!string.IsNullOrEmpty(winning) && !candidateUrls.Contains(winning))
+            if (!string.IsNullOrEmpty(targetId) && !string.IsNullOrEmpty(winning) && !candidateUrls.Contains(winning))
             {
                 candidateUrls.Add(winning);
             }

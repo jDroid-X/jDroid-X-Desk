@@ -1167,6 +1167,13 @@ namespace JDroidXDesk.Native
                 ActiveMiniForm.ConnectToDesk(targetDeskId);
                 return;
             }
+            if (!this.Visible)
+            {
+                this.ShowInTaskbar = true;
+                this.Visible = true;
+                if (this.WindowState == FormWindowState.Minimized) this.WindowState = FormWindowState.Normal;
+                this.BringToFront();
+            }
             if (txtTargetId != null) txtTargetId.Text = targetDeskId;
             if (modernCardTargetBox != null) modernCardTargetBox.Text = targetDeskId;
             if (!isSessionActive) ToggleSessionConnection();
@@ -1175,6 +1182,11 @@ namespace JDroidXDesk.Native
         private void HandleSwitchSidesRequested(string viewerDeskId)
         {
             if (string.IsNullOrEmpty(viewerDeskId)) return;
+            if (this.IsHandleCreated && !this.IsDisposed && this.InvokeRequired)
+            {
+                this.BeginInvoke(new Action(() => HandleSwitchSidesRequested(viewerDeskId)));
+                return;
+            }
             if (isSessionActive)
             {
                 // Currently Viewer -> become Host for peer
