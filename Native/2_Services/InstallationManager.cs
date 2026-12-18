@@ -405,8 +405,8 @@ namespace JDroidXDesk.Native
         private const string NotifyIconSettingsRegKey = @"Control Panel\NotifyIconSettings";
 
         /// <summary>
-        /// Ensures Windows 11 promotes the jDroid-X-Desk tray icon directly onto the visible system tray
-        /// (instead of hiding it inside the '^' overflow chevron).
+        /// Ensures Windows 11 places the jDroid-X-Desk tray icon in the system hidden tray ('^' overflow)
+        /// rather than pinning it directly on the main taskbar.
         /// </summary>
         public static bool EnsureTrayIconPromoted()
         {
@@ -428,9 +428,9 @@ namespace JDroidXDesk.Native
                                     exePath.IndexOf("jDroid-X-Desk.exe", StringComparison.OrdinalIgnoreCase) >= 0)
                                 {
                                     object cur = sub.GetValue("IsPromoted");
-                                    if (cur == null || Convert.ToInt32(cur) != 1)
+                                    if (cur != null && Convert.ToInt32(cur) != 0)
                                     {
-                                        sub.SetValue("IsPromoted", 1, RegistryValueKind.DWord);
+                                        sub.SetValue("IsPromoted", 0, RegistryValueKind.DWord);
                                         changed = true;
                                     }
                                 }
