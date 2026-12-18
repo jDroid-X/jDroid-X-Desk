@@ -21,7 +21,7 @@ Log-Message "Ingress Supervisor Triggered (Silent=$Silent, Restart=$Restart)"
 # 0. Handle Restart Request
 if ($Restart) {
     Log-Message "Restart requested: terminating existing Node, Cloudflare, and Tray processes"
-    Stop-Process -Name "cloudflared" -Force -ErrorAction SilentlyContinue
+    Get-CimInstance Win32_Process -Filter "Name='cloudflared.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match $tunnelId } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     Get-NetTCPConnection -LocalPort 7700 -State Listen -ErrorAction SilentlyContinue | ForEach-Object {
         Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue
     }
@@ -87,7 +87,7 @@ if (Test-Path $dbJsonPath) {
         }
     } catch {}
 }
-$cfProc = Get-Process -Name cloudflared -ErrorAction SilentlyContinue
+$cfProc = Get-CimInstance Win32_Process -Filter "Name='cloudflared.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match $tunnelId }
 if (-not $cfProc) {
     Log-Message "Starting Cloudflare Edge Tunnel ($tunnelId -> :$tunnelPort)"
     $cfBin = "$ws\cloudflared.exe"

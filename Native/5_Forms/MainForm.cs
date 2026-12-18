@@ -1889,6 +1889,29 @@ namespace JDroidXDesk.Native
             }
             catch { }
 
+            // Purge stale ephemeral .trycloudflare.com tunnel files on cold boot before signaling starts
+            try
+            {
+                string[] staleTunnelFiles = new string[] { "colab_tunnel.txt", "colab_url.txt", "tunnel.txt" };
+                string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+                foreach (string tf in staleTunnelFiles)
+                {
+                    string[] paths = new string[] { tf, Path.Combine(baseDir, tf) };
+                    foreach (string tp in paths)
+                    {
+                        if (File.Exists(tp))
+                        {
+                            string content = File.ReadAllText(tp).Trim();
+                            if (content.IndexOf(".trycloudflare.com", StringComparison.OrdinalIgnoreCase) >= 0)
+                            {
+                                File.Delete(tp);
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
+
             StartSignalingHeartbeatLoop();
             StartHostDaemon();
             StartColabTelemetryMonitor();
@@ -1899,9 +1922,14 @@ namespace JDroidXDesk.Native
             {
                 string lastBrokenToastMsg = "";
                 DateTime lastBrokenToastUtc = DateTime.MinValue;
+                DateTime supervisorBootUtc = DateTime.UtcNow;
 
                 DependencySupervisor.Instance.OnIntegrationBroken += (msg) => {
                     try {
+                        if ((DateTime.UtcNow - supervisorBootUtc).TotalSeconds < 20)
+                        {
+                            return; // Allow 20s cold-boot grace for server.js & cloudflared startup
+                        }
                         if (string.Equals(msg, lastBrokenToastMsg, StringComparison.OrdinalIgnoreCase) &&
                             (DateTime.UtcNow - lastBrokenToastUtc).TotalSeconds < 300)
                         {
@@ -1936,13 +1964,18 @@ namespace JDroidXDesk.Native
             catch { }
 
             // Auto-launch Cloudflare Ingress Tunnel if colabCloudRelay enabled
+            // Skip redundant quick-tunnel on Desk1 Master Server when Master named tunnel (scripts\run-services.ps1) handles desk.jdroid-x.com
             try
             {
                 if (db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.colabCloudRelay)
                 {
                     int rPort = db.Settings.connection.relayPort > 0 ? db.Settings.connection.relayPort : 8088;
                     string token = db.Settings.connection.tunnelToken;
-                    CloudflareTunnelEngine.StartTunnel(rPort, string.IsNullOrEmpty(token) ? null : token);
+                    bool isMasterServer = File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "scripts", "run-services.ps1"));
+                    if (!isMasterServer || !string.IsNullOrEmpty(token))
+                    {
+                        CloudflareTunnelEngine.StartTunnel(rPort, string.IsNullOrEmpty(token) ? null : token);
+                    }
                 }
             }
             catch { }

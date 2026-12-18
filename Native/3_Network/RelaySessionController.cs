@@ -16,6 +16,7 @@ namespace JDroidXDesk.Native
     {
         private readonly Dictionary<string, DateTime> _failedRelayCooldown = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
         private readonly object _cooldownLock = new object();
+        private readonly DateTime _bootUtc = DateTime.UtcNow;
         private volatile string _cachedWinningRelayUrl = null;
 
         public string CachedWinningRelayUrl
@@ -42,6 +43,12 @@ namespace JDroidXDesk.Native
         public void MarkRelayFailed(string url, int cooldownSec = 30)
         {
             if (string.IsNullOrEmpty(url)) return;
+            // 20s cold-boot grace for Master named tunnel (desk.jdroid-x.com) while cloudflared connects
+            if ((DateTime.UtcNow - _bootUtc).TotalSeconds < 20 &&
+                url.StartsWith("https://desk.jdroid-x.com", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
             lock (_cooldownLock)
             {
                 _failedRelayCooldown[url] = DateTime.UtcNow.AddSeconds(cooldownSec);
