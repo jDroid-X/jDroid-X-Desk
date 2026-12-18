@@ -1754,6 +1754,14 @@ namespace JDroidXDesk.Native
             }
         }
 
+        public void InvalidateRemoteCanvas()
+        {
+            if (remoteCanvas != null && !remoteCanvas.IsDisposed)
+            {
+                remoteCanvas.Invalidate();
+            }
+        }
+
         public void RestoreFromTray()
         {
             if (this.InvokeRequired)

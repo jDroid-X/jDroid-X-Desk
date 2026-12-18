@@ -572,18 +572,52 @@ namespace JDroidXDesk.Native
             ThreadPool.QueueUserWorkItem(delegate {
                 try
                 {
-                    string serverJs = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "server.js");
-                    if (!File.Exists(serverJs)) return;
-                    using (System.Net.Sockets.TcpClient tc = new System.Net.Sockets.TcpClient())
+                    string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+                    string supervisorScript = Path.Combine(baseDir, "scripts", "run-services.ps1");
+                    bool nodeListening = false;
+                    try
                     {
-                        IAsyncResult ar = tc.BeginConnect("127.0.0.1", 7700, null, null);
-                        if (ar.AsyncWaitHandle.WaitOne(250) && tc.Connected) return;
+                        using (System.Net.Sockets.TcpClient tc = new System.Net.Sockets.TcpClient())
+                        {
+                            IAsyncResult ar = tc.BeginConnect("127.0.0.1", 7700, null, null);
+                            if (ar.AsyncWaitHandle.WaitOne(250) && tc.Connected) nodeListening = true;
+                        }
                     }
+                    catch { }
+
+                    // Master Server (Desk1): if run-services.ps1 exists, ensure BOTH port 7700 gateway AND Cloudflare named tunnel are running
+                    if (File.Exists(supervisorScript))
+                    {
+                        bool cloudflaredRunning = false;
+                        try
+                        {
+                            Process[] cfProcs = Process.GetProcessesByName("cloudflared");
+                            cloudflaredRunning = (cfProcs != null && cfProcs.Length > 0);
+                        }
+                        catch { }
+
+                        if (!nodeListening || !cloudflaredRunning)
+                        {
+                            ProcessStartInfo psiSup = new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + supervisorScript + "\" -Silent")
+                            {
+                                WorkingDirectory = baseDir,
+                                WindowStyle = ProcessWindowStyle.Hidden,
+                                CreateNoWindow = true,
+                                UseShellExecute = false
+                            };
+                            Process.Start(psiSup);
+                            return;
+                        }
+                    }
+
+                    if (nodeListening) return;
+                    string serverJs = Path.Combine(baseDir, "server.js");
+                    if (!File.Exists(serverJs)) return;
                     string nodeExe = @"C:\jDroid-X-AI-Tools\NodeJS\node.exe";
                     if (!File.Exists(nodeExe)) nodeExe = "node";
                     ProcessStartInfo psi = new ProcessStartInfo(nodeExe, "\"" + serverJs + "\"")
                     {
-                        WorkingDirectory = AppDomain.CurrentDomain.BaseDirectory,
+                        WorkingDirectory = baseDir,
                         UseShellExecute = false,
                         CreateNoWindow = true
                     };
@@ -1668,6 +1702,7 @@ namespace JDroidXDesk.Native
                     lastFramesCount = framesReceivedCount;
                     UpdateLiveTelemetry();
                     if (viewportCanvas != null && !viewportCanvas.IsDisposed) viewportCanvas.Invalidate();
+                    if (miniDeskForm != null && !miniDeskForm.IsDisposed && miniDeskForm.Visible) miniDeskForm.InvalidateRemoteCanvas();
 
                     // Automatic Bi-directional Clipboard Sync (jDroid-X Feature)
                     if (isSessionActive && autoSyncClipboard)
@@ -1830,6 +1865,7 @@ namespace JDroidXDesk.Native
                         connectingProgressPct += 2;
                     }
                     if (viewportCanvas != null && !viewportCanvas.IsDisposed) viewportCanvas.Invalidate();
+                    if (miniDeskForm != null && !miniDeskForm.IsDisposed && miniDeskForm.Visible) miniDeskForm.InvalidateRemoteCanvas();
                 }
                 else
                 {
