@@ -21,6 +21,22 @@ namespace JDroidXDesk.Native
 {
     public class EmbeddedRelayServer
     {
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool SetHandleInformation(IntPtr hObject, int dwMask, int dwFlags);
+        private const int HANDLE_FLAG_INHERIT = 0x00000001;
+
+        private static void DisableHandleInheritance(TcpListener listener)
+        {
+            try
+            {
+                if (listener != null && listener.Server != null)
+                {
+                    SetHandleInformation(listener.Server.Handle, HANDLE_FLAG_INHERIT, 0);
+                }
+            }
+            catch { }
+        }
+
         private static readonly EmbeddedRelayServer _instance = new EmbeddedRelayServer();
         public static EmbeddedRelayServer Instance { get { return _instance; } }
 
@@ -215,6 +231,7 @@ namespace JDroidXDesk.Native
                 {
                     _listener = new TcpListener(IPAddress.Any, _port);
                     _listener.Start();
+                    DisableHandleInheritance(_listener);
                     _isRunning = true;
                     _listenThread = new Thread(new ThreadStart(ListenLoop))
                     {
@@ -240,6 +257,7 @@ namespace JDroidXDesk.Native
                 {
                     _adminListener = new TcpListener(IPAddress.Any, _adminPort);
                     _adminListener.Start();
+                    DisableHandleInheritance(_adminListener);
                     _adminListenThread = new Thread(new ThreadStart(AdminListenLoop))
                     {
                         IsBackground = true,

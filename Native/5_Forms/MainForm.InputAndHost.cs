@@ -2638,7 +2638,25 @@ namespace JDroidXDesk.Native
             {
                 InstallationManager.EnsureTrayIconPromoted();
                 ThreadPool.QueueUserWorkItem(delegate {
-                    try { Thread.Sleep(1500); InstallationManager.EnsureTrayIconPromoted(); } catch { }
+                    try
+                    {
+                        Thread.Sleep(1500);
+                        if (InstallationManager.EnsureTrayIconPromoted())
+                        {
+                            DispatchToUi(() => {
+                                try
+                                {
+                                    if (trayIcon != null && !MainForm.IsHeadlessMode)
+                                    {
+                                        trayIcon.Visible = false;
+                                        trayIcon.Visible = true;
+                                    }
+                                }
+                                catch { }
+                            });
+                        }
+                    }
+                    catch { }
                 });
             }
 

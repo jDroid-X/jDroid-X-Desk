@@ -408,13 +408,14 @@ namespace JDroidXDesk.Native
         /// Ensures Windows 11 promotes the jDroid-X-Desk tray icon directly onto the visible system tray
         /// (instead of hiding it inside the '^' overflow chevron).
         /// </summary>
-        public static void EnsureTrayIconPromoted()
+        public static bool EnsureTrayIconPromoted()
         {
+            bool changed = false;
             try
             {
                 using (RegistryKey baseKey = Registry.CurrentUser.OpenSubKey(NotifyIconSettingsRegKey, false))
                 {
-                    if (baseKey == null) return;
+                    if (baseKey == null) return false;
                     foreach (string subName in baseKey.GetSubKeyNames())
                     {
                         try
@@ -430,6 +431,7 @@ namespace JDroidXDesk.Native
                                     if (cur == null || Convert.ToInt32(cur) != 1)
                                     {
                                         sub.SetValue("IsPromoted", 1, RegistryValueKind.DWord);
+                                        changed = true;
                                     }
                                 }
                             }
@@ -439,6 +441,7 @@ namespace JDroidXDesk.Native
                 }
             }
             catch { }
+            return changed;
         }
 
         public static bool IsAutoStartEnabled()
