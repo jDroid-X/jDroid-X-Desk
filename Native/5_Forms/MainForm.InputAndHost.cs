@@ -2313,6 +2313,8 @@ namespace JDroidXDesk.Native
                                                     }
                                                 });
                                             }
+                                            Thread.Sleep(500);
+                                            break;
                                         }
                                     }
                                     else if ((fResp != null && (fResp.StatusCode == HttpStatusCode.NotFound || fResp.StatusCode == HttpStatusCode.BadGateway || fResp.StatusCode == HttpStatusCode.ServiceUnavailable))
@@ -2345,6 +2347,10 @@ namespace JDroidXDesk.Native
                                     if (currentHostDesktop != null && !string.IsNullOrEmpty(currentHostDesktop.RemoteId))
                                     {
                                         reqBin.Headers["X-Source-Id"] = currentHostDesktop.RemoteId;
+                                    }
+                                    if (connectedTargetDesktop != null && !string.IsNullOrEmpty(connectedTargetDesktop.Passcode))
+                                    {
+                                        reqBin.Headers["X-Passcode"] = connectedTargetDesktop.Passcode;
                                     }
                                     using (HttpWebResponse respBin = (HttpWebResponse)reqBin.GetResponse())
                                     {
@@ -2379,6 +2385,8 @@ namespace JDroidXDesk.Native
                                                     }
                                                 });
                                             }
+                                            Thread.Sleep(500);
+                                            break;
                                         }
                                     }
                                     else if ((fResp != null && (fResp.StatusCode == HttpStatusCode.NotFound || fResp.StatusCode == HttpStatusCode.BadGateway || fResp.StatusCode == HttpStatusCode.ServiceUnavailable))
@@ -2408,6 +2416,10 @@ namespace JDroidXDesk.Native
                                         if (currentHostDesktop != null && !string.IsNullOrEmpty(currentHostDesktop.RemoteId))
                                         {
                                             req.Headers["X-Source-Id"] = currentHostDesktop.RemoteId;
+                                        }
+                                        if (connectedTargetDesktop != null && !string.IsNullOrEmpty(connectedTargetDesktop.Passcode))
+                                        {
+                                            req.Headers["X-Passcode"] = connectedTargetDesktop.Passcode;
                                         }
                                         using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
                                         using (StreamReader reader = new StreamReader(resp.GetResponseStream()))
@@ -2442,14 +2454,14 @@ namespace JDroidXDesk.Native
                     }
                 } catch { }
 
-                // Anti-Freeze Radar: Detect sudden disconnection or termination of remote host
-                if (isSessionActive || currentConnectionState == SessionConnectionState.Connected)
+                // Anti-Freeze Radar: Detect sudden disconnection or termination of remote host ONLY AFTER Connected
+                if (currentConnectionState == SessionConnectionState.Connected)
                 {
                     if (successFrame)
                     {
                         lastFrameReceivedUtc = DateTime.UtcNow;
                     }
-                    else if ((DateTime.UtcNow - lastFrameReceivedUtc).TotalSeconds > 5.0)
+                    else if ((DateTime.UtcNow - lastFrameReceivedUtc).TotalSeconds > 8.0)
                     {
                         DispatchToUi(() => {
                             AbortSessionConnection("Connection Lost: Remote Desk is no longer transmitting frames or closed the application.");
@@ -2457,6 +2469,10 @@ namespace JDroidXDesk.Native
                         });
                         break;
                     }
+                }
+                else if (successFrame)
+                {
+                    lastFrameReceivedUtc = DateTime.UtcNow;
                 }
 
                 Thread.Sleep(successFrame ? 4 : 200);

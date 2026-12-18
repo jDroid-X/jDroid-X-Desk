@@ -1797,6 +1797,7 @@ namespace JDroidXDesk.Native
                                         pnlHostViewerAlert.Visible = false;
                                         ShowToast("🛑 Incoming jDroid-X session rejected for " + clientIp);
                                     });
+                                activeIncomingDialog.TopMost = true;
                                 activeIncomingDialog.Show();
                             }
                         }
