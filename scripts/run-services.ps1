@@ -52,13 +52,12 @@ try {
 } catch {}
 
 if (-not $nodeListening) {
-    Log-Message "Starting Node.js Gateway on Port 7700 via WMI"
+    Log-Message "Starting Node.js Gateway on Port 7700 (Hidden)"
     $nodeBin = "node.exe"
     if (Test-Path "C:\jDroid-X-AI-Tools\NodeJS\node.exe") {
         $nodeBin = "C:\jDroid-X-AI-Tools\NodeJS\node.exe"
     }
-    $nodeCmd = "cmd.exe /c cd /d `"$ws`" && `"$nodeBin`" server.js"
-    Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $nodeCmd } | Out-Null
+    Start-Process -FilePath $nodeBin -ArgumentList "server.js" -WorkingDirectory $ws -WindowStyle Hidden
     
     # Wait up to 3 seconds for port ready
     for ($w = 0; $w -lt 6; $w++) {
