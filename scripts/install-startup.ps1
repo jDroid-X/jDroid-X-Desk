@@ -1,7 +1,7 @@
 # jDroid-X Startup Installer
 $startup = [System.Environment]::GetFolderPath('Startup')
 $vbsPath = Join-Path $startup 'jdroid-x-tunnel-startup.vbs'
-$batPath = "c:\Users\jiten\jAnitGravity\jDroid-X-Desk\scripts\jdroid-x-desk-tunnel.bat"
+$batPath = Join-Path $PSScriptRoot "jdroid-x-desk-tunnel.bat"
 
 $vbsContent = "Set WshShell = CreateObject(`"WScript.Shell`")`r`nWshShell.Run `"cmd.exe /c `" & Chr(34) & `"$batPath`" & Chr(34), 0, False`r`n"
 [System.IO.File]::WriteAllText($vbsPath, $vbsContent)
