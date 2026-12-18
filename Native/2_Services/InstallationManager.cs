@@ -402,6 +402,44 @@ namespace JDroidXDesk.Native
         }
 
         private const string StartupApprovedRegKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+        private const string NotifyIconSettingsRegKey = @"Control Panel\NotifyIconSettings";
+
+        /// <summary>
+        /// Ensures Windows 11 promotes the jDroid-X-Desk tray icon directly onto the visible system tray
+        /// (instead of hiding it inside the '^' overflow chevron).
+        /// </summary>
+        public static void EnsureTrayIconPromoted()
+        {
+            try
+            {
+                using (RegistryKey baseKey = Registry.CurrentUser.OpenSubKey(NotifyIconSettingsRegKey, false))
+                {
+                    if (baseKey == null) return;
+                    foreach (string subName in baseKey.GetSubKeyNames())
+                    {
+                        try
+                        {
+                            using (RegistryKey sub = Registry.CurrentUser.OpenSubKey(NotifyIconSettingsRegKey + "\\" + subName, true))
+                            {
+                                if (sub == null) continue;
+                                string exePath = sub.GetValue("ExecutablePath") as string;
+                                if (!string.IsNullOrEmpty(exePath) &&
+                                    exePath.IndexOf("jDroid-X-Desk.exe", StringComparison.OrdinalIgnoreCase) >= 0)
+                                {
+                                    object cur = sub.GetValue("IsPromoted");
+                                    if (cur == null || Convert.ToInt32(cur) != 1)
+                                    {
+                                        sub.SetValue("IsPromoted", 1, RegistryValueKind.DWord);
+                                    }
+                                }
+                            }
+                        }
+                        catch { }
+                    }
+                }
+            }
+            catch { }
+        }
 
         public static bool IsAutoStartEnabled()
         {

@@ -2634,6 +2634,13 @@ namespace JDroidXDesk.Native
                 ContextMenu = trayMenu,
                 Visible = !MainForm.IsHeadlessMode
             };
+            if (!MainForm.IsHeadlessMode)
+            {
+                InstallationManager.EnsureTrayIconPromoted();
+                ThreadPool.QueueUserWorkItem(delegate {
+                    try { Thread.Sleep(1500); InstallationManager.EnsureTrayIconPromoted(); } catch { }
+                });
+            }
 
             Action restoreAction = () => {
                 if (miniDeskForm != null && !miniDeskForm.IsDisposed)
