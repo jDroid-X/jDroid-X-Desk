@@ -1318,6 +1318,20 @@ namespace JDroidXDesk.Native
             catch { }
         }
 
+        private int GetConfiguredRelayPort()
+        {
+            return (db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.relayPort > 0)
+                ? db.Settings.connection.relayPort
+                : 8088;
+        }
+
+        private bool IsLocalRelayUrl(string url)
+        {
+            if (string.IsNullOrEmpty(url)) return false;
+            int p = GetConfiguredRelayPort();
+            return url.StartsWith("http://127.0.0.1:" + p) || url.StartsWith("http://localhost:" + p);
+        }
+
         private void ProcessInputSendQueue()
         {
             while (true)
@@ -1376,7 +1390,7 @@ namespace JDroidXDesk.Native
                     bool targetIsLoopback = !string.IsNullOrEmpty(activeReceiverTargetId) && (activeReceiverTargetId.Contains("127.0.0.1") || activeReceiverTargetId.ToLower().Contains("localhost"));
                     foreach (string rUrl in candidateUrls)
                     {
-                        if (!targetIsLoopback && (rUrl.StartsWith("http://127.0.0.1:8088") || rUrl.StartsWith("http://localhost:8088"))) continue;
+                        if (!targetIsLoopback && IsLocalRelayUrl(rUrl)) continue;
                         if (candidateUrls.Count > 1 && IsRelayInCooldown(rUrl)) continue;
                         try
                         {
@@ -1859,7 +1873,7 @@ namespace JDroidXDesk.Native
                     string myLanIp = LanDiscoveryEngine.GetPrimaryLocalIp();
                     if (!string.IsNullOrEmpty(myLanIp) && myLanIp != "127.0.0.1")
                     {
-                        ev["viewerLanUrl"] = "http://" + myLanIp + ":8088";
+                        ev["viewerLanUrl"] = "http://" + myLanIp + ":" + GetConfiguredRelayPort();
                     }
                     payload["event"] = ev;
 
@@ -1870,7 +1884,7 @@ namespace JDroidXDesk.Native
                     bool targetIsLoopback = !string.IsNullOrEmpty(targetId) && (targetId.Contains("127.0.0.1") || targetId.ToLower().Contains("localhost"));
                     foreach (string rUrl in candidateUrls)
                     {
-                        if (!targetIsLoopback && (rUrl.StartsWith("http://127.0.0.1:8088") || rUrl.StartsWith("http://localhost:8088"))) continue;
+                        if (!targetIsLoopback && IsLocalRelayUrl(rUrl)) continue;
                         try
                         {
                             HttpWebRequest req = (HttpWebRequest)WebRequest.Create(rUrl + "/api/relay/push_input");
@@ -1974,7 +1988,7 @@ namespace JDroidXDesk.Native
                     }));
                     foreach (string rUrl in urls)
                     {
-                        if (rUrl.StartsWith("http://127.0.0.1:8088") || rUrl.StartsWith("http://localhost:8088")) continue;
+                        if (IsLocalRelayUrl(rUrl)) continue;
                         try
                         {
                             HttpWebRequest req = (HttpWebRequest)WebRequest.Create(rUrl + "/api/sessions");

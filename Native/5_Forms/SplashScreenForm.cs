@@ -224,9 +224,9 @@ namespace JDroidXDesk.Native
                     else
                     {
                         // SCENARIO 1: Remote Client Desk (Standalone .exe without service files)
-                        UpdateCheck(lblStatusTunnel, "⚠️  desk.jdroid-x.com is not active (Error 1033)", ThemePalette.ColorWarning);
+                        UpdateCheck(lblStatusTunnel, string.Format("⚠️  {0} is not active (Error 1033)", customDomain), ThemePalette.ColorWarning);
                         UpdateCheck(lblStatusGateway, "ℹ️  Relevant service files not found on this system (Client Mode)", ThemePalette.ColorTextSecondary);
-                        UpdateFooter("⏳  Waiting for Central Host (desk.jdroid-x.com) to come online...");
+                        UpdateFooter(string.Format("⏳  Waiting for Central Host ({0}) to come online...", customDomain));
 
                         // Polling wait loop: Keep waiting until the primary host brings the site online
                         int pollCount = 0;

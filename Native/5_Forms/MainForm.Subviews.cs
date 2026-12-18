@@ -572,6 +572,15 @@ namespace JDroidXDesk.Native
                 };
                 btnSaveConn.Click += (s, e) => {
                     CloudflareTunnelEngine.SetConfiguredDomain(db.Settings.connection.customDomain);
+                    if (relayController != null)
+                    {
+                        if (!string.IsNullOrEmpty(db.Settings.connection.customDomain))
+                            relayController.ConfiguredDomain = db.Settings.connection.customDomain;
+                        if (db.Settings.connection.bootGraceSeconds >= 0)
+                            relayController.BootGraceSeconds = db.Settings.connection.bootGraceSeconds;
+                        if (db.Settings.connection.relayCooldownSeconds > 0)
+                            relayController.DefaultCooldownSeconds = db.Settings.connection.relayCooldownSeconds;
+                    }
                     if (signalingHeartbeatTimer != null && db.Settings.connection.heartbeatIntervalMs >= 1000)
                         signalingHeartbeatTimer.Interval = db.Settings.connection.heartbeatIntervalMs;
                     db.Save();
