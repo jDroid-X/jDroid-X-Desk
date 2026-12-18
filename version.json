@@ -1,9 +1,9 @@
 ﻿{
-    "version":  "2.5.5.13",
+    "version":  "2.5.5.14",
     "releaseDate":  "2026-12-18",
-    "exeSize":  839672,
-    "sha256":  "50e01a1c2c96694b546eb68ee4d85c9baa9c63477af344f480ed87209c769557",
+    "exeSize":  838136,
+    "sha256":  "d2d37d66f39dba2c8497d215cfe45fc5dfb1436f2d47a8bec8f8686a8d5888ae",
     "minDeskSupported":  true,
     "exeUrl":  "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main/jDroid-X-Desk.exe",
-    "description":  "jDroid-X-Desk v2.5.5.13: Fix Premature 5s Connection-Closed Radar During Connecting, 403 Acceptance Wait, and X-Passcode on Pull Endpoints"
+    "description":  "jDroid-X-Desk v2.5.5.14: Remove Target Device Typo Detected Modal Popup"
 }

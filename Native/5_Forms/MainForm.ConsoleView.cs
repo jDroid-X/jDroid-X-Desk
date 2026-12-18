@@ -1475,27 +1475,6 @@ namespace JDroidXDesk.Native
                             if (txtCardTargetId != null) txtCardTargetId.Text = targetId;
                             if (modernCardTargetBox != null) modernCardTargetBox.Text = targetId;
                         }
-
-                        // Intelligent Fuzzy Typo & Candidate Detection
-                        string fuzzyCandidate = FindFuzzyMatch(DeskIdentityService.Instance.NormalizeId(targetId));
-                        if (!string.IsNullOrEmpty(fuzzyCandidate) && fuzzyCandidate != targetId)
-                        {
-                            int opt = ModernMultiOptionDialog.Show(this, "Target Device Typo Detected",
-                                string.Format("Target device '{0}' appears to be a typo.\n\nActive registered workstation '{1}' was found.\nWould you like to auto-correct?", targetId, fuzzyCandidate),
-                                new string[] { "⚡ Auto-Correct & Connect", "Connect As-Is", "Cancel" });
-
-                            if (opt == 0)
-                            {
-                                targetId = fuzzyCandidate;
-                                txtTargetId.Text = targetId;
-                                if (txtCardTargetId != null) txtCardTargetId.Text = targetId;
-                                if (modernCardTargetBox != null) modernCardTargetBox.Text = targetId;
-                            }
-                            else if (opt == 2 || opt == -1)
-                            {
-                                return; // User canceled
-                            }
-                        }
                     }
 
                     // Anti-Mirror Recursion: Prohibit self-connections to local host Desk ID
