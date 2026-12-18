@@ -176,9 +176,28 @@ namespace JDroidXDesk.Native
                 }
             };
 
+            Button btnDelFleet = new Button { Text = "🗑 Delete", Size = new Size(84, 26), FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(185, 28, 28), ForeColor = Color.White, Font = new Font("Segoe UI", 8f, FontStyle.Bold), Cursor = Cursors.Hand, Margin = new Padding(6, 0, 0, 0) };
+            btnDelFleet.FlatAppearance.BorderSize = 0;
+            btnDelFleet.Click += (s, e) => {
+                if (dgvFleet.CurrentRow != null) {
+                    DeviceItem d = dgvFleet.CurrentRow.DataBoundItem as DeviceItem;
+                    if (d != null) {
+                        SimulatorDesktop matched = dynamicDesktops.Find(desk => desk.Key == d.id || desk.Name == d.name || desk.Ip == d.ip);
+                        if (matched == null)
+                        {
+                            matched = new SimulatorDesktop { Key = d.id, Name = d.name, RemoteId = d.id, Ip = d.ip };
+                        }
+                        DeleteSavedWorkstation(matched);
+                    }
+                } else {
+                    ShowToast("Select a workstation row first to delete.");
+                }
+            };
+
             actions.Controls.Add(txtFleetSearch);
             actions.Controls.Add(cboFleetGroupFilter);
             actions.Controls.Add(btnConn);
+            actions.Controls.Add(btnDelFleet);
 
             topRow.Controls.Add(lblTitle);
             topRow.Controls.Add(actions);

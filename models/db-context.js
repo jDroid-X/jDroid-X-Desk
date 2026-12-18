@@ -450,8 +450,11 @@ function readDB() {
 
     try {
         let dirty = false;
+        const nonEmptyDefaultCollections = new Set(['groups', 'permission_profiles']);
         for (const key of Object.keys(DEFAULT_SCHEMA)) {
-            if (!parsed[key] || (Array.isArray(parsed[key]) && parsed[key].length === 0 && Array.isArray(DEFAULT_SCHEMA[key]) && DEFAULT_SCHEMA[key].length > 0)) {
+            const isMissing = parsed[key] === undefined || parsed[key] === null;
+            const shouldReseedEmpty = nonEmptyDefaultCollections.has(key) && Array.isArray(parsed[key]) && parsed[key].length === 0 && Array.isArray(DEFAULT_SCHEMA[key]) && DEFAULT_SCHEMA[key].length > 0;
+            if (isMissing || shouldReseedEmpty) {
                 parsed[key] = Array.isArray(DEFAULT_SCHEMA[key]) ? [...DEFAULT_SCHEMA[key]] : { ...DEFAULT_SCHEMA[key] };
                 dirty = true;
             }

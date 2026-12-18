@@ -633,3 +633,14 @@ ROOT: APPLICATION MASTER PLAN
 - Tier 3: Desk1 (Desk + Mini + URL) <-> Desk2 (Desk + Mini + URL)
   * Connects to all Desk2 ID types (Desk, Mini, URL).
   * Rights: All Tier 2 Mini features PLUS full Administrative privileges (UAC/SYSTEM elevation, TaskMgr, Power/Lock/Restart, Privacy Curtain, Services).
+
+================================================================================
+SAVED WORKSTATION DELETE PROTOCOLS (v2.5.5.24)
+================================================================================
+- Affordance: Every Saved Remote Workstation tile (Left Side Panel in Remote Workstation Console & Recent Workstations cards) + Fleet toolbar exposes a crisp Trash Icon delete button (CreateStationDeleteButton).
+- Safety & Delete Protocols enforced by shared MainForm.DeleteSavedWorkstation(target):
+  1. Self-Host Shield: Local host workstation cannot be deleted.
+  2. Active-Session Guard: Explicitly prompts before disconnecting & removing if an active session targets that workstation.
+  3. Explicit Confirmation Gate: MessageBoxButtons.YesNo (Warning, DefaultButton2 = No) naming exact workstation & ID/IP.
+  4. Cascading Persistence & Relational Integrity: DatabaseContext.DeleteWorkstationRecord clears matching DeviceItem & ContactItem entries, recalculates GroupItem.members counts, records deleted token under settings.general.deletedWorkstations (preventing windows_rdp.yaml resurrection until manually re-added), logs WORKSTATION_DELETE audit entry, and persists atomically via db.Save().
+  5. Multi-View Sync: Refreshes dynamicDesktops, Left Drawer, Recent Workstations, Saved Fleet dropdown, and Fleet grid immediately; Models/db-context.js preserves empty user-cleared arrays instead of re-seeding mock defaults.

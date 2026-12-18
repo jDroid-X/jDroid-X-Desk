@@ -91,6 +91,7 @@ namespace JDroidXDesk.Native
 
                     if (Settings == null) Settings = new AppSettings();
                     if (Settings.general == null) Settings.general = new GeneralSettings();
+                    if (Settings.general.deletedWorkstations == null) Settings.general.deletedWorkstations = new List<string>();
                     if (Settings.connection == null) Settings.connection = new ConnectionSettings();
                     if (Settings.connection.localPort <= 0 || Settings.connection.localPort == 7070) Settings.connection.localPort = 7700;
                     if (Settings.connection.tunnelPort <= 0) Settings.connection.tunnelPort = Settings.connection.localPort;
@@ -373,6 +374,105 @@ namespace JDroidXDesk.Native
                 if (Logs.Count > 200) Logs.RemoveAt(Logs.Count - 1);
             }
             ScheduleSave();
+        }
+
+        private static List<string> CollectWorkstationTokens(string key, string remoteId, string ip)
+        {
+            List<string> tokens = new List<string>();
+            Action<string> addTok = (v) => {
+                if (string.IsNullOrEmpty(v)) return;
+                string tr = v.Trim();
+                if (!string.IsNullOrEmpty(tr) && !tokens.Exists(x => string.Equals(x, tr, StringComparison.OrdinalIgnoreCase)))
+                    tokens.Add(tr);
+                string digits = DeskIdentityService.Instance.NormalizeId(tr);
+                if (!string.IsNullOrEmpty(digits) && !tokens.Exists(x => string.Equals(x, digits, StringComparison.OrdinalIgnoreCase)))
+                    tokens.Add(digits);
+            };
+            addTok(key);
+            addTok(remoteId);
+            addTok(ip);
+            return tokens;
+        }
+
+        public bool IsWorkstationDeleted(string key, string remoteId, string ip)
+        {
+            if (Settings == null || Settings.general == null || Settings.general.deletedWorkstations == null || Settings.general.deletedWorkstations.Count == 0)
+                return false;
+            List<string> tokens = CollectWorkstationTokens(key, remoteId, ip);
+            foreach (string tok in tokens)
+            {
+                if (Settings.general.deletedWorkstations.Exists(x => string.Equals(x, tok, StringComparison.OrdinalIgnoreCase)))
+                    return true;
+            }
+            return false;
+        }
+
+        public void RestoreDeletedWorkstationId(string remoteIdOrKey)
+        {
+            if (string.IsNullOrEmpty(remoteIdOrKey) || Settings == null || Settings.general == null || Settings.general.deletedWorkstations == null)
+                return;
+            List<string> tokens = CollectWorkstationTokens(remoteIdOrKey, remoteIdOrKey, null);
+            Settings.general.deletedWorkstations.RemoveAll(x => tokens.Exists(t => string.Equals(x, t, StringComparison.OrdinalIgnoreCase)));
+        }
+
+        public bool DeleteWorkstationRecord(string key, string remoteId, string name, string ip)
+        {
+            bool modified = false;
+            List<string> tokens = CollectWorkstationTokens(key, remoteId, ip);
+
+            Func<string, string, bool> matchAny = (valA, valB) => {
+                foreach (string tok in tokens)
+                {
+                    if (!string.IsNullOrEmpty(valA) && string.Equals(valA.Trim(), tok, StringComparison.OrdinalIgnoreCase)) return true;
+                    if (!string.IsNullOrEmpty(valB) && string.Equals(valB.Trim(), tok, StringComparison.OrdinalIgnoreCase)) return true;
+                    string dA = !string.IsNullOrEmpty(valA) ? DeskIdentityService.Instance.NormalizeId(valA) : "";
+                    string dB = !string.IsNullOrEmpty(valB) ? DeskIdentityService.Instance.NormalizeId(valB) : "";
+                    if (!string.IsNullOrEmpty(dA) && string.Equals(dA, tok, StringComparison.OrdinalIgnoreCase)) return true;
+                    if (!string.IsNullOrEmpty(dB) && string.Equals(dB, tok, StringComparison.OrdinalIgnoreCase)) return true;
+                }
+                return false;
+            };
+
+            if (Devices != null)
+            {
+                int removed = Devices.RemoveAll(d =>
+                    (d != null) && (matchAny(d.id, d.ip) || (!string.IsNullOrEmpty(name) && string.Equals(d.name, name, StringComparison.OrdinalIgnoreCase) && (string.IsNullOrEmpty(ip) || d.ip == ip))));
+                if (removed > 0) modified = true;
+            }
+
+            if (Contacts != null)
+            {
+                int removedC = Contacts.RemoveAll(c =>
+                    (c != null) && (matchAny(c.id, c.remoteId) || (!string.IsNullOrEmpty(name) && string.Equals(c.name, name, StringComparison.OrdinalIgnoreCase) && (string.IsNullOrEmpty(remoteId) || c.remoteId == remoteId))));
+                if (removedC > 0) modified = true;
+            }
+
+            // Cascade Group member count recalculation (Master Group <-> SubMaster Device parity)
+            if (Groups != null && Devices != null)
+            {
+                foreach (GroupItem g in Groups)
+                {
+                    if (g == null) continue;
+                    g.members = Devices.FindAll(d => d != null && string.Equals(d.groupId, g.id, StringComparison.OrdinalIgnoreCase)).Count;
+                }
+            }
+
+            // Track explicitly deleted IDs so default pipeline manifests (windows_rdp.yaml) do not resurrect them
+            if (Settings != null && Settings.general != null)
+            {
+                if (Settings.general.deletedWorkstations == null) Settings.general.deletedWorkstations = new List<string>();
+                foreach (string tok in tokens)
+                {
+                    if (tok == "Remote Node" || tok == "Cloudflare Tunnel / Relay" || tok == "127.0.0.1") continue;
+                    if (!Settings.general.deletedWorkstations.Exists(x => string.Equals(x, tok, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        Settings.general.deletedWorkstations.Add(tok);
+                        modified = true;
+                    }
+                }
+            }
+
+            return modified;
         }
     }
 

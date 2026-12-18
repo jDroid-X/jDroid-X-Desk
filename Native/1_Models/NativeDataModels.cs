@@ -452,6 +452,7 @@ namespace JDroidXDesk.Native
         public string updateChannel { get; set; }
         public string startupMode { get; set; }
         public string githubDownloadUrl { get; set; }
+        public List<string> deletedWorkstations { get; set; }
         public GeneralSettings()
         {
             hideLocalTaskbar = false;
@@ -461,6 +462,7 @@ namespace JDroidXDesk.Native
             updateChannel = "stable";
             startupMode = "ask";
             githubDownloadUrl = "https://github.com/jDroid-X/jDroid-X-Desk/raw/main/jDroid-X-Desk.exe";
+            deletedWorkstations = new List<string>();
         }
     }
 

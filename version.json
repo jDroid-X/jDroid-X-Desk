@@ -1,9 +1,9 @@
 {
-    "version":  "2.5.5.23",
-    "releaseDate":  "2026-12-18",
-    "exeSize":  877560,
-    "sha256":  "a62b9143189678f49445ccce58cee19cba6fc04dcb33ca29bf5afd5d77ad4f4c",
-    "minDeskSupported":  true,
-    "exeUrl":  "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main/jDroid-X-Desk.exe",
-    "description":  "jDroid-X-Desk v2.5.5.23: HTTP/1.1 Keep-Alive eliminating 8088 TIME_WAIT exhaustion, DB/autostart split-brain fixes, zero-hardcode purge, and 100% Web-Native Settings Studio relational parity"
+    "version": "2.5.5.24",
+    "releaseDate": "2026-12-18",
+    "exeSize": 919032,
+    "sha256": "c018a63bf1f6a0831e8a8fb1dae617c4063e59a87622fb08a4483d63c3beead6",
+    "minDeskSupported": true,
+    "exeUrl": "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main/jDroid-X-Desk.exe",
+    "description": "jDroid-X-Desk v2.5.5.24: Add delete icon on every Saved Remote Workstation tile (Left Panel, Recent Cards, Fleet) following delete confirmation, active-session, relational Group recount, and persistence protocols"
 }

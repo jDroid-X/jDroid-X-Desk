@@ -25,6 +25,76 @@ namespace JDroidXDesk.Native
         // SLIM ACTIVITY BAR (48px RIBBON ON FAR LEFT)
         // ======================================================================
 
+        private ToolTip stationTileToolTip;
+
+        internal Button CreateStationDeleteButton(SimulatorDesktop target, int x, int y, int w, int h)
+        {
+            if (stationTileToolTip == null)
+            {
+                stationTileToolTip = new ToolTip {
+                    AutoPopDelay = 4000,
+                    InitialDelay = 300,
+                    ReshowDelay = 120,
+                    ShowAlways = true
+                };
+            }
+
+            SimulatorDesktop deleteTarget = target;
+            bool isHovered = false;
+            Button btn = new Button {
+                Text = "",
+                Size = new Size(w, h),
+                Location = new Point(x, y),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = ThemePalette.ColorBgCard,
+                TabStop = false,
+                Cursor = Cursors.Hand
+            };
+            btn.FlatAppearance.BorderSize = 0;
+            btn.FlatAppearance.MouseOverBackColor = ThemePalette.ColorBgCard;
+            btn.FlatAppearance.MouseDownBackColor = ThemePalette.ColorBgCard;
+
+            string stationLabel = (deleteTarget != null && !string.IsNullOrEmpty(deleteTarget.Name))
+                ? deleteTarget.Name
+                : ((deleteTarget != null && !string.IsNullOrEmpty(deleteTarget.RemoteId)) ? deleteTarget.RemoteId : "workstation");
+            stationTileToolTip.SetToolTip(btn, string.Format("Delete saved workstation ({0})", stationLabel));
+
+            btn.MouseEnter += (s, e) => { isHovered = true; btn.Invalidate(); };
+            btn.MouseLeave += (s, e) => { isHovered = false; btn.Invalidate(); };
+            btn.Paint += (s, e) => {
+                e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                e.Graphics.Clear(ThemePalette.ColorBgCard);
+                if (isHovered)
+                {
+                    using (SolidBrush hoverBg = new SolidBrush(Color.FromArgb(254, 226, 226)))
+                    using (Pen hoverBorder = new Pen(Color.FromArgb(248, 113, 113), 1f))
+                    {
+                        e.Graphics.FillRectangle(hoverBg, 1, 1, btn.Width - 3, btn.Height - 3);
+                        e.Graphics.DrawRectangle(hoverBorder, 1, 1, btn.Width - 3, btn.Height - 3);
+                    }
+                }
+                Color stroke = isHovered ? Color.FromArgb(220, 38, 38) : Color.FromArgb(148, 163, 184);
+                float cx = btn.Width / 2f;
+                float cy = btn.Height / 2f;
+                using (Pen p = new Pen(stroke, 1.4f))
+                {
+                    p.StartCap = System.Drawing.Drawing2D.LineCap.Round;
+                    p.EndCap = System.Drawing.Drawing2D.LineCap.Round;
+                    e.Graphics.DrawLine(p, cx - 2.2f, cy - 5.2f, cx + 2.2f, cy - 5.2f);
+                    e.Graphics.DrawLine(p, cx - 5.0f, cy - 3.2f, cx + 5.0f, cy - 3.2f);
+                    e.Graphics.DrawLine(p, cx - 3.8f, cy - 3.0f, cx - 3.1f, cy + 5.0f);
+                    e.Graphics.DrawLine(p, cx + 3.8f, cy - 3.0f, cx + 3.1f, cy + 5.0f);
+                    e.Graphics.DrawLine(p, cx - 3.1f, cy + 5.0f, cx + 3.1f, cy + 5.0f);
+                    e.Graphics.DrawLine(p, cx - 1.2f, cy - 1.2f, cx - 1.0f, cy + 3.2f);
+                    e.Graphics.DrawLine(p, cx + 1.2f, cy - 1.2f, cx + 1.0f, cy + 3.2f);
+                }
+            };
+            btn.Click += (s, e) => {
+                if (deleteTarget != null) DeleteSavedWorkstation(deleteTarget);
+            };
+            return btn;
+        }
+
         private void BuildActivityBarContent()
         {
             activityBar.Controls.Clear();
@@ -190,14 +260,15 @@ namespace JDroidXDesk.Native
                     FlowLayoutPanel listFlow = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true };
                     foreach (SimulatorDesktop target in dynamicDesktops)
                     {
-                        Panel card = new Panel { Size = new Size(236, 68), BackColor = Color.Transparent, Margin = new Padding(0, 0, 0, 8), Padding = new Padding(8) };
+                        Panel card = new Panel { Size = new Size(236, 70), BackColor = Color.Transparent, Margin = new Padding(0, 0, 0, 8), Padding = new Padding(8) };
                         card.Paint += (s, e) => {
                             ThemePalette.DrawFloatingCard(e.Graphics, new Rectangle(0, 0, card.Width - 1, card.Height - 3), ThemePalette.ColorBgCard, ThemePalette.ColorBorderCard, ThemePalette.ColorShadow, 8);
                         };
-                        Label lName = new Label { Text = "💻 " + target.Name, Font = new Font("Segoe UI", 9f, FontStyle.Bold), ForeColor = ThemePalette.ColorTextPrimary, Location = new Point(6, 6), AutoSize = true, BackColor = Color.Transparent };
-                        Label lSub = new Label { Text = target.RemoteId + " • " + target.Ip, Font = new Font("Consolas", 8f), ForeColor = target.AccentColor, Location = new Point(8, 26), AutoSize = true, BackColor = Color.Transparent };
+                        Label lName = new Label { Text = "💻 " + target.Name, Font = new Font("Segoe UI", 9f, FontStyle.Bold), ForeColor = ThemePalette.ColorTextPrimary, Location = new Point(6, 6), Size = new Size(192, 18), AutoSize = false, AutoEllipsis = true, BackColor = Color.Transparent };
+                        Label lSub = new Label { Text = target.RemoteId + " • " + target.Ip, Font = new Font("Consolas", 8f), ForeColor = target.AccentColor, Location = new Point(8, 25), Size = new Size(192, 15), AutoSize = false, AutoEllipsis = true, BackColor = Color.Transparent };
                         
-                        ModernButton btnCall = new ModernButton { Text = "📞 Connect", NormalColor = target.AccentColor, HoverColor = Color.FromArgb(2, 132, 199), Size = new Size(86, 24), Location = new Point(140, 36) };
+                        Button btnDelete = CreateStationDeleteButton(target, 204, 5, 24, 22);
+                        ModernButton btnCall = new ModernButton { Text = "📞 Connect", NormalColor = target.AccentColor, HoverColor = Color.FromArgb(2, 132, 199), Size = new Size(88, 23), Location = new Point(140, 39) };
                         SimulatorDesktop callTarget = target;
                         btnCall.Click += (s, e) => {
                             SwitchWorkspaceView("Console");
@@ -207,6 +278,7 @@ namespace JDroidXDesk.Native
 
                         card.Controls.Add(lName);
                         card.Controls.Add(lSub);
+                        card.Controls.Add(btnDelete);
                         card.Controls.Add(btnCall);
                         listFlow.Controls.Add(card);
                     }

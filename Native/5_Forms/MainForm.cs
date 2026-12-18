@@ -1343,6 +1343,7 @@ namespace JDroidXDesk.Native
             }
             if (db != null && db.Contacts != null)
             {
+                db.RestoreDeletedWorkstationId(tid);
                 ContactItem existing = db.Contacts.Find(delegate(ContactItem x) { return x.remoteId == tid; });
                 if (existing == null)
                 {
@@ -1550,6 +1551,7 @@ namespace JDroidXDesk.Native
         {
             if (string.IsNullOrEmpty(targetId) || db == null) return;
             targetId = targetId.Trim();
+            db.RestoreDeletedWorkstationId(targetId);
             if (db.Contacts == null) db.Contacts = new List<ContactItem>();
             ContactItem existing = db.Contacts.Find(delegate(ContactItem x) { return x.remoteId == targetId; });
             if (existing == null)
@@ -2105,6 +2107,7 @@ namespace JDroidXDesk.Native
             int i = 0;
             foreach (DeviceItem d in db.Devices)
             {
+                if (d == null) continue;
                 if (d.name.ToUpper() == Environment.MachineName.ToUpper()) continue;
                 Color c = colors[i % colors.Length];
                 string id = "";
@@ -2117,6 +2120,7 @@ namespace JDroidXDesk.Native
                 {
                     id = d.ip;
                 }
+                if (db.IsWorkstationDeleted(d.id, id, d.ip)) continue;
 
                 dynamicDesktops.Add(new SimulatorDesktop
                 {
@@ -2135,6 +2139,8 @@ namespace JDroidXDesk.Native
 
             foreach (ContactItem c in db.Contacts)
             {
+                if (c == null) continue;
+                if (db.IsWorkstationDeleted(c.id, c.remoteId, null)) continue;
                 if (dynamicDesktops.Exists(d => d.Name == c.name || d.RemoteId == c.remoteId)) continue;
                 if (currentHostDesktop != null && c.remoteId == currentHostDesktop.RemoteId) continue;
                 dynamicDesktops.Add(new SimulatorDesktop
@@ -2152,7 +2158,7 @@ namespace JDroidXDesk.Native
                 i++;
             }
 
-            // Register Desk 1 and Desk 2 from windows_rdp.yaml pipeline
+            // Register Desk 1 and Desk 2 from windows_rdp.yaml pipeline (unless explicitly deleted)
             try
             {
                 string yamlPath = "windows_rdp.yaml";
@@ -2171,7 +2177,7 @@ namespace JDroidXDesk.Native
                     {
                         string id1 = mDesk1.Groups[1].Value.Trim();
                         string pass1 = mDesk1.Groups[2].Value.Trim();
-                        if (!dynamicDesktops.Exists(d => d.RemoteId == id1) && (currentHostDesktop == null || id1 != currentHostDesktop.RemoteId))
+                        if (!db.IsWorkstationDeleted("DESK1", id1, null) && !dynamicDesktops.Exists(d => d.RemoteId == id1) && (currentHostDesktop == null || id1 != currentHostDesktop.RemoteId))
                         {
                             dynamicDesktops.Add(new SimulatorDesktop {
                                 Key = "DESK1",
@@ -2191,7 +2197,7 @@ namespace JDroidXDesk.Native
                     {
                         string id2 = mDesk2.Groups[1].Value.Trim();
                         string pass2 = mDesk2.Groups[2].Value.Trim();
-                        if (!dynamicDesktops.Exists(d => d.RemoteId == id2) && (currentHostDesktop == null || id2 != currentHostDesktop.RemoteId))
+                        if (!db.IsWorkstationDeleted("DESK2", id2, null) && !dynamicDesktops.Exists(d => d.RemoteId == id2) && (currentHostDesktop == null || id2 != currentHostDesktop.RemoteId))
                         {
                             dynamicDesktops.Add(new SimulatorDesktop {
                                 Key = "DESK2",

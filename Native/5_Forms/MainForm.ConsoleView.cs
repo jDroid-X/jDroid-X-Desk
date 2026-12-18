@@ -802,12 +802,14 @@ namespace JDroidXDesk.Native
                     p.Paint += (ps, pe) => {
                         ThemePalette.DrawFloatingCard(pe.Graphics, new Rectangle(0, 0, p.Width - 1, p.Height - 1), ThemePalette.ColorBgCardHeader, t.AccentColor, ThemePalette.ColorShadow, 6);
                     };
-                    Label ln = new Label { Text = "💻 " + target.Name, Font = new Font("Segoe UI", 8f, FontStyle.Bold), ForeColor = ThemePalette.ColorTextPrimary, Location = new Point(6, 6), AutoSize = true, BackColor = Color.Transparent };
-                    Label lid = new Label { Text = target.RemoteId, Font = new Font("Consolas", 7.5f), ForeColor = target.AccentColor, Location = new Point(6, 26), AutoSize = true, BackColor = Color.Transparent };
-                    ModernButton bc = new ModernButton { Text = "Connect", Size = new Size(62, 22), Location = new Point(140, 28), NormalColor = target.AccentColor, HoverColor = Color.FromArgb(2, 132, 199) };
+                    Label ln = new Label { Text = "💻 " + target.Name, Font = new Font("Segoe UI", 8f, FontStyle.Bold), ForeColor = ThemePalette.ColorTextPrimary, Location = new Point(6, 6), Size = new Size(172, 16), AutoSize = false, AutoEllipsis = true, BackColor = Color.Transparent };
+                    Label lid = new Label { Text = target.RemoteId, Font = new Font("Consolas", 7.5f), ForeColor = target.AccentColor, Location = new Point(6, 26), Size = new Size(130, 15), AutoSize = false, AutoEllipsis = true, BackColor = Color.Transparent };
+                    Button bDel = CreateStationDeleteButton(t, 182, 4, 22, 20);
+                    ModernButton bc = new ModernButton { Text = "Connect", Size = new Size(62, 22), Location = new Point(140, 29), NormalColor = target.AccentColor, HoverColor = Color.FromArgb(2, 132, 199) };
                     bc.Click += (s, e) => ToggleSessionConnection(t);
                     p.Controls.Add(ln);
                     p.Controls.Add(lid);
+                    p.Controls.Add(bDel);
                     p.Controls.Add(bc);
                     flowRecents.Controls.Add(p);
                 }
@@ -1717,6 +1719,56 @@ namespace JDroidXDesk.Native
             {
                 ShowToast(string.Format("Session closed. Duration: {0}s", (int)duration.TotalSeconds));
             }
+        }
+
+        public bool DeleteSavedWorkstation(SimulatorDesktop target)
+        {
+            if (target == null) return false;
+            if (currentHostDesktop != null && !string.IsNullOrEmpty(target.RemoteId) &&
+                DeskIdentityService.Instance.IsSelfId(target.RemoteId, currentHostDesktop.RemoteId))
+            {
+                ShowToast("Local host workstation cannot be deleted.");
+                return false;
+            }
+
+            bool isTargetActive = isSessionActive && (
+                (connectedTargetDesktop != null && ReferenceEquals(connectedTargetDesktop, target)) ||
+                (connectedTargetDesktop != null && !string.IsNullOrEmpty(target.RemoteId) && DeskIdentityService.Instance.IsSelfId(connectedTargetDesktop.RemoteId, target.RemoteId)) ||
+                (!string.IsNullOrEmpty(activeReceiverTargetId) && !string.IsNullOrEmpty(target.RemoteId) && DeskIdentityService.Instance.IsSelfId(activeReceiverTargetId, target.RemoteId))
+            );
+
+            string idDisplay = !string.IsNullOrEmpty(target.RemoteId) ? target.RemoteId : (target.Ip ?? target.Key ?? "Unknown");
+            string promptMsg = isTargetActive
+                ? string.Format("Workstation \"{0}\" ({1}) currently has an active remote session.\n\nDo you want to disconnect the active session and remove this workstation from Saved Remote Workstations?", target.Name, idDisplay)
+                : string.Format("Remove \"{0}\" ({1}) from Saved Remote Workstations?\n\nThis deletes its saved device/contact entry cleanly while keeping the remote workstation unaffected.", target.Name, idDisplay);
+
+            DialogResult dr = MessageBox.Show(
+                this,
+                promptMsg,
+                "Confirm Delete Saved Workstation",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning,
+                MessageBoxDefaultButton.Button2);
+            if (dr != DialogResult.Yes) return false;
+
+            if (isTargetActive)
+            {
+                AbortSessionConnection("Session closed during workstation deletion.");
+            }
+
+            if (db != null)
+            {
+                db.DeleteWorkstationRecord(target.Key, target.RemoteId, target.Name, target.Ip);
+                db.AddLog("WORKSTATION_DELETE", "DELETE_PROTOCOL", string.Format("Removed saved workstation '{0}' (ID={1}, IP={2})", target.Name, target.RemoteId, target.Ip));
+                db.Save();
+            }
+
+            SyncDynamicDesktopsFromDatabase();
+            UpdateDrawerForCurrentView(string.IsNullOrEmpty(activeViewKey) ? "Console" : activeViewKey);
+            BuildWelcomeCardsContent();
+            FilterFleetGrid();
+            ShowToast("Removed '" + target.Name + "' from Saved Remote Workstations.");
+            return true;
         }
 
     }
