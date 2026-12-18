@@ -36,40 +36,19 @@ namespace JDroidXDesk.Native
         private volatile bool isCloudInputPolling = false;
         private int inputPollConsecutiveErrors = 0;
         private Bitmap _reusableScaledBmp = null;
-        private readonly Dictionary<string, DateTime> _failedRelayCooldown = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
-        private readonly object _cooldownLock = new object();
-
         private bool IsRelayInCooldown(string url)
         {
-            if (string.IsNullOrEmpty(url)) return false;
-            lock (_cooldownLock)
-            {
-                DateTime until;
-                if (_failedRelayCooldown.TryGetValue(url, out until))
-                {
-                    if (DateTime.UtcNow < until) return true;
-                    _failedRelayCooldown.Remove(url);
-                }
-                return false;
-            }
+            return relayController.IsRelayInCooldown(url);
         }
 
         private void MarkRelayFailed(string url, int cooldownSec = 30)
         {
-            if (string.IsNullOrEmpty(url)) return;
-            lock (_cooldownLock)
-            {
-                _failedRelayCooldown[url] = DateTime.UtcNow.AddSeconds(cooldownSec);
-            }
+            relayController.MarkRelayFailed(url, cooldownSec);
         }
 
         private void ClearRelayCooldown(string url)
         {
-            if (string.IsNullOrEmpty(url)) return;
-            lock (_cooldownLock)
-            {
-                _failedRelayCooldown.Remove(url);
-            }
+            relayController.ClearRelayCooldown(url);
         }
         private volatile bool isCloudFramePushing = false;
         private volatile string activeHostLanRelayUrl = null;
@@ -1727,12 +1706,32 @@ namespace JDroidXDesk.Native
                                 {
                                     long remoteExeSize = Convert.ToInt64(dict["exeSize"]);
                                     long remoteExeSizeKb = remoteExeSize / 1024;
+                                    string remoteVerStr = (dict.ContainsKey("version") && dict["version"] != null) ? dict["version"].ToString().Trim() : "";
+                                    string localVerStr = AutoUpdateManager.GetCurrentVersionString();
 
-                                    // If remote desk is running a larger/newer application (diff >= 1024 bytes)
-                                    if (remoteExeSize > localExeSize && (remoteExeSize - localExeSize) >= 1024)
+                                    bool shouldUpdate = false;
+                                    Version remVer = null;
+                                    Version locVer = null;
+                                    try { if (!string.IsNullOrEmpty(remoteVerStr)) remVer = new Version(remoteVerStr); } catch { }
+                                    try { if (!string.IsNullOrEmpty(localVerStr)) locVer = new Version(localVerStr); } catch { }
+
+                                    if (remVer != null && locVer != null)
                                     {
+                                        if (remVer > locVer)
+                                            shouldUpdate = true;
+                                        else if (remVer == locVer && remoteExeSize > 50000 && Math.Abs(remoteExeSize - localExeSize) >= 1024)
+                                            shouldUpdate = true;
+                                    }
+                                    else if (remoteExeSize > 50000 && Math.Abs(remoteExeSize - localExeSize) >= 1024)
+                                    {
+                                        shouldUpdate = true;
+                                    }
+
+                                    if (shouldUpdate)
+                                    {
+                                        string verLabel = !string.IsNullOrEmpty(remoteVerStr) ? ("v" + remoteVerStr + " ") : "";
                                         DispatchToUi(() => {
-                                            ShowToast("Updating Application", string.Format("Remote Desk is on a newer build ({0} KB vs {1} KB). Downloading update in background...", remoteExeSizeKb, localExeSizeKb), "info");
+                                            ShowToast("Updating Application", string.Format("Remote Desk is on a newer build {0}({1} KB vs {2} KB). Downloading update in background...", verLabel, remoteExeSizeKb, localExeSizeKb), "info");
                                         });
 
                                         string updateFilePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "jDroid-X-Desk.exe.update");
@@ -2712,6 +2711,7 @@ namespace JDroidXDesk.Native
                 EmbeddedRelayServer.Instance.Stop();
                 LanDiscoveryEngine.Instance.Stop();
                 try { CloudflareTunnelEngine.StopTunnel(); } catch { }
+                try { if (db != null) db.FlushIfDirty(); } catch { }
                 base.OnFormClosing(e);
             }
         }

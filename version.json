@@ -1,9 +1,9 @@
 ﻿{
-    "version":  "2.5.5.6",
+    "version":  "2.5.5.7",
     "releaseDate":  "2026-12-18",
-    "exeSize":  829944,
-    "sha256":  "a44d9ebb1b1ff141511244196c80e0991e67fd5f9dc28ad4965703729f0e7dbc",
+    "exeSize":  831992,
+    "sha256":  "be9d1959c593520324a513409505929c2a972a20d0113071bc378d158e152692",
     "minDeskSupported":  true,
     "exeUrl":  "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main/jDroid-X-Desk.exe",
-    "description":  "jDroid-X-Desk v2.5.5.6: Default Silent Tray Auto-Start (--tray), %LocalAppData%\\jDroid-X-Desk User Data Provisioning, and License Agreement & Disclaimer"
+    "description":  "jDroid-X-Desk v2.5.5.7: Semantic Version Peer Sync, OOPS MVC RelaySessionController Extraction, and Debounced DatabaseContext Save"
 }

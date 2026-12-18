@@ -34,6 +34,10 @@ namespace JDroidXDesk.Native
         public List<LogItem> Logs { get; set; }
 
         private JavaScriptSerializer serializer;
+        private readonly object _saveLock = new object();
+        private volatile bool _dirty = false;
+        private System.Threading.Timer _debounceTimer = null;
+        private const int SaveDebounceMs = 2500;
         private Dictionary<string, object> _preservedExtraKeys = new Dictionary<string, object>();
         private static readonly HashSet<string> _knownKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
             "settings", "serverConfig", "devices", "groups", "sessions",
@@ -210,66 +214,92 @@ namespace JDroidXDesk.Native
         public void Save()
         {
             string tmpPath = DbPath + ".cs_tmp_" + Process.GetCurrentProcess().Id;
-            try
+            lock (_saveLock)
             {
-                Dictionary<string, object> root = new Dictionary<string, object>();
-                root["settings"] = Settings;
-                root["serverConfig"] = ServerConfig;
-                root["devices"] = Devices;
-                root["groups"] = Groups;
-                root["sessions"] = Sessions;
-                root["guardians"] = Guardians;
-                root["safeZones"] = SafeZones;
-                root["contacts"] = Contacts;
-                root["notifications"] = Notifications ?? new List<NotificationItem>();
-                root["logs"] = Logs;
-
-                if (_preservedExtraKeys != null)
+                _dirty = false;
+                try
                 {
-                    foreach (KeyValuePair<string, object> kvp in _preservedExtraKeys)
-                    {
-                        if (!root.ContainsKey(kvp.Key))
-                        {
-                            root[kvp.Key] = kvp.Value;
-                        }
-                    }
-                }
+                    Dictionary<string, object> root = new Dictionary<string, object>();
+                    root["settings"] = Settings;
+                    root["serverConfig"] = ServerConfig;
+                    root["devices"] = Devices;
+                    root["groups"] = Groups;
+                    root["sessions"] = Sessions;
+                    root["guardians"] = Guardians;
+                    root["safeZones"] = SafeZones;
+                    root["contacts"] = Contacts;
+                    root["notifications"] = Notifications ?? new List<NotificationItem>();
+                    root["logs"] = Logs != null ? new List<LogItem>(Logs) : new List<LogItem>();
 
-                string json = serializer.Serialize(root);
-                File.WriteAllText(tmpPath, json);
-                for (int attempt = 0; attempt < 3; attempt++)
-                {
-                    try
+                    if (_preservedExtraKeys != null)
                     {
-                        if (File.Exists(DbPath))
+                        foreach (KeyValuePair<string, object> kvp in _preservedExtraKeys)
                         {
-                            File.Replace(tmpPath, DbPath, null, true);
+                            if (!root.ContainsKey(kvp.Key))
+                            {
+                                root[kvp.Key] = kvp.Value;
+                            }
                         }
-                        else
+                    }
+
+                    string json = serializer.Serialize(root);
+                    File.WriteAllText(tmpPath, json);
+                    for (int attempt = 0; attempt < 3; attempt++)
+                    {
+                        try
                         {
-                            File.Move(tmpPath, DbPath);
+                            if (File.Exists(DbPath))
+                            {
+                                File.Replace(tmpPath, DbPath, null, true);
+                            }
+                            else
+                            {
+                                File.Move(tmpPath, DbPath);
+                            }
+                            break;
                         }
-                        break;
+                        catch (IOException)
+                        {
+                            if (attempt == 2) throw;
+                            System.Threading.Thread.Sleep(30);
+                        }
+                        catch (UnauthorizedAccessException)
+                        {
+                            if (attempt == 2) throw;
+                            System.Threading.Thread.Sleep(30);
+                        }
                     }
-                    catch (IOException)
-                    {
-                        if (attempt == 2) throw;
-                        System.Threading.Thread.Sleep(30);
-                    }
-                    catch (UnauthorizedAccessException)
-                    {
-                        if (attempt == 2) throw;
-                        System.Threading.Thread.Sleep(30);
-                    }
+                    try { if (File.Exists(tmpPath)) File.Delete(tmpPath); } catch { }
+                    SyncYaml();
                 }
-                try { if (File.Exists(tmpPath)) File.Delete(tmpPath); } catch { }
-                SyncYaml();
+                catch (Exception ex)
+                {
+                    try { if (File.Exists(tmpPath)) File.Delete(tmpPath); } catch { }
+                    Debug.WriteLine("Database Save Exception: " + ex.Message);
+                }
             }
-            catch (Exception ex)
+        }
+
+        public void ScheduleSave()
+        {
+            lock (_saveLock)
             {
-                try { if (File.Exists(tmpPath)) File.Delete(tmpPath); } catch { }
-                Debug.WriteLine("Database Save Exception: " + ex.Message);
+                _dirty = true;
+                if (_debounceTimer == null)
+                {
+                    _debounceTimer = new System.Threading.Timer(delegate { FlushIfDirty(); }, null, SaveDebounceMs, Timeout.Infinite);
+                }
+                else
+                {
+                    try { _debounceTimer.Change(SaveDebounceMs, Timeout.Infinite); } catch { }
+                }
             }
+        }
+
+        public void FlushIfDirty()
+        {
+            if (!_dirty) return;
+            Save();
         }
 
         public void SyncYaml()
@@ -311,14 +341,18 @@ namespace JDroidXDesk.Native
 
         public void AddLog(string type, string action, string details)
         {
-            Logs.Insert(0, new LogItem {
-                timestamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
-                type = type,
-                action = action,
-                details = details
-            });
-            if (Logs.Count > 200) Logs.RemoveAt(Logs.Count - 1);
-            Save();
+            lock (_saveLock)
+            {
+                if (Logs == null) Logs = new List<LogItem>();
+                Logs.Insert(0, new LogItem {
+                    timestamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
+                    type = type,
+                    action = action,
+                    details = details
+                });
+                if (Logs.Count > 200) Logs.RemoveAt(Logs.Count - 1);
+            }
+            ScheduleSave();
         }
     }
 

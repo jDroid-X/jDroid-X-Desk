@@ -489,7 +489,12 @@ namespace JDroidXDesk.Native
         private Thread hostDaemonThread;
         private volatile bool isHostDaemonRunning = false;
         private AutoResetEvent hostWakeEvent = new AutoResetEvent(false);
-        private string cachedWinningRelayUrl = null;
+        private readonly RelaySessionController relayController = new RelaySessionController();
+        private string cachedWinningRelayUrl
+        {
+            get { return relayController.CachedWinningRelayUrl; }
+            set { relayController.CachedWinningRelayUrl = value; }
+        }
         private DateTime lastWinningCheckTime = DateTime.MinValue;
 
         // Active State
@@ -1562,6 +1567,7 @@ namespace JDroidXDesk.Native
                     SendRemoteDisconnectSignal(currentHostDesktop.RemoteId, "Host application closed.");
                 }
                 StopHostDaemon();
+                try { if (db != null) db.FlushIfDirty(); } catch { }
             }
             catch { }
             try
@@ -3961,229 +3967,12 @@ namespace JDroidXDesk.Native
 
         public List<string> GetRelayCandidateUrls(string targetId = null)
         {
-            List<string> candidateUrls = new List<string>();
-
             if (string.IsNullOrEmpty(targetId) && !string.IsNullOrEmpty(activeReceiverTargetId))
             {
                 targetId = activeReceiverTargetId;
             }
-
-            // 0a. Direct IP or Endpoint entered by user (e.g. 192.168.1.15 or 192.168.1.15:8088)
-            if (!string.IsNullOrEmpty(targetId))
-            {
-                string raw = targetId.Trim();
-                if (raw.Contains(".") && !raw.Contains(" "))
-                {
-                    string ep = raw;
-                    if (!ep.StartsWith("http://") && !ep.StartsWith("https://")) ep = "http://" + ep;
-                    int colonIdx = ep.LastIndexOf(':');
-                    if (colonIdx <= 5) ep += ":8088";
-                    ep = ep.TrimEnd('/');
-                    if (!candidateUrls.Contains(ep)) candidateUrls.Add(ep);
-                }
-            }
-
-            // 0b. Zero-Config LAN P2P Auto-Discovery resolution (jDroid-X style via UDP beacon)
-            if (!string.IsNullOrEmpty(targetId))
-            {
-                string lanEp;
-                if (LanDiscoveryEngine.Instance.TryGetDeskEndpoint(targetId, out lanEp))
-                {
-                    if (!candidateUrls.Contains(lanEp)) candidateUrls.Add(lanEp);
-                }
-                else
-                {
-                    LanDiscoveryEngine.Instance.BroadcastQuery(targetId);
-                    Thread.Sleep(50);
-                    if (LanDiscoveryEngine.Instance.TryGetDeskEndpoint(targetId, out lanEp))
-                    {
-                        if (!candidateUrls.Contains(lanEp)) candidateUrls.Add(lanEp);
-                    }
-                    else
-                    {
-                        // 0c. Relay-Assisted LAN Endpoint Lookup (resilient when UDP 8089 broadcast is blocked by router/firewall)
-                        try
-                        {
-                            int gPort = (db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.localPort > 0) ? db.Settings.connection.localPort : 7700;
-                            HttpWebRequest dReq = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + gPort + "/api/relay/devices");
-                            dReq.Method = "GET";
-                            dReq.Timeout = 600;
-                            dReq.Proxy = null;
-                            using (HttpWebResponse dResp = (HttpWebResponse)dReq.GetResponse())
-                            using (StreamReader sr = new StreamReader(dResp.GetResponseStream()))
-                            {
-                                string dJson = sr.ReadToEnd();
-                                JavaScriptSerializer ser = new JavaScriptSerializer();
-                                Dictionary<string, object> dRoot = ser.Deserialize<Dictionary<string, object>>(dJson);
-                                if (dRoot != null && dRoot.ContainsKey("data") && dRoot["data"] is System.Collections.IEnumerable)
-                                {
-                                    string cleanTarget = targetId.Replace("-", "").Replace(" ", "");
-                                    foreach (object item in (System.Collections.IEnumerable)dRoot["data"])
-                                    {
-                                        Dictionary<string, object> dev = item as Dictionary<string, object>;
-                                        if (dev == null) continue;
-                                        string dId = dev.ContainsKey("id") ? Convert.ToString(dev["id"]).Replace("-", "").Replace(" ", "") : "";
-                                        string dLan = dev.ContainsKey("lanEndpoint") ? Convert.ToString(dev["lanEndpoint"]) : "";
-                                        if (dId == cleanTarget && !string.IsNullOrEmpty(dLan) && dLan.StartsWith("http"))
-                                        {
-                                            if (!candidateUrls.Contains(dLan)) candidateUrls.Add(dLan);
-                                            break;
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        catch (Exception ex)
-                        {
-                            RuntimeLogger.LogWarn("DISCOVERY", "Relay-assisted LAN lookup failed on port " + ((db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.localPort > 0) ? db.Settings.connection.localPort : 7700) + ": " + ex.Message);
-                        }
-                    }
-                }
-
-                string tunEp;
-                if (LanDiscoveryEngine.Instance.TryGetDeskEndpoint(targetId + "_tunnel", out tunEp))
-                {
-                    if (!candidateUrls.Contains(tunEp)) candidateUrls.Add(tunEp);
-                }
-            }
-
-            // 1. Prioritize verified winning cache for 0ms discovery overhead
-            if (!string.IsNullOrEmpty(cachedWinningRelayUrl))
-            {
-                candidateUrls.Add(cachedWinningRelayUrl);
-            }
-
-            bool isExplicitLoopback = !string.IsNullOrEmpty(targetId) && (targetId.Contains("127.0.0.1") || targetId.ToLower().Contains("localhost"));
-            bool isSelfRegistration = string.IsNullOrEmpty(targetId);
-
-            // 2. Active Local Cloudflare Tunnel (ONLY for self-registration or explicit loopback; never route remote targets through our own local tunnel)
-            if ((isExplicitLoopback || isSelfRegistration) && CloudflareTunnelEngine.IsRunning && !string.IsNullOrEmpty(CloudflareTunnelEngine.ActiveTunnelUrl))
-            {
-                if (!candidateUrls.Contains(CloudflareTunnelEngine.ActiveTunnelUrl))
-                    candidateUrls.Add(CloudflareTunnelEngine.ActiveTunnelUrl);
-            }
-
-            // 3. Local tunnel text files (written by Colab or launch scripts)
-            try
-            {
-                string[] tunnelFiles = new string[] { "colab_tunnel.txt", "colab_url.txt", "tunnel.txt" };
-                foreach (string tf in tunnelFiles)
-                {
-                    string p = tf;
-                    if (!File.Exists(p)) p = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, tf);
-                    if (File.Exists(p))
-                    {
-                        string line = File.ReadAllText(p).Trim();
-                        if (!string.IsNullOrEmpty(line) && line.Contains(".trycloudflare.com"))
-                        {
-                            if (!line.StartsWith("http")) line = "https://" + line;
-                            line = line.TrimEnd('/');
-                            if (!candidateUrls.Contains(line)) candidateUrls.Add(line);
-                            break;
-                        }
-                    }
-                }
-            }
-            catch { }
-
-            // 4. Configured relay server & custom domain from settings (any valid HTTP/HTTPS endpoint)
-            if (db != null && db.Settings != null && db.Settings.connection != null)
-            {
-                string configuredRelay = db.Settings.connection.relayServer;
-                if (!string.IsNullOrEmpty(configuredRelay) && configuredRelay.Contains("freemodels.club"))
-                {
-                    configuredRelay = "https://desk.jdroid-x.com";
-                    db.Settings.connection.relayServer = configuredRelay;
-                }
-                if (!string.IsNullOrEmpty(configuredRelay) && configuredRelay.StartsWith("http") && !configuredRelay.Contains("freemodels.club"))
-                {
-                    configuredRelay = configuredRelay.TrimEnd('/');
-                    if (!candidateUrls.Contains(configuredRelay)) candidateUrls.Add(configuredRelay);
-                }
-                string cd = db.Settings.connection.customDomain;
-                if (!string.IsNullOrEmpty(cd) && cd.StartsWith("http") && !cd.Contains("freemodels.club"))
-                {
-                    cd = cd.TrimEnd('/');
-                    if (!candidateUrls.Contains(cd)) candidateUrls.Add(cd);
-                }
-            }
-
-            // 5. Local Central Relay Gateway (port 7700) — only prioritize first for self-registration/loopback;
-            // for remote desks, keep after LAN/Tunnel/Cloud so an empty local 7700 stream_bin never traps the viewer.
-            int localGatewayPort = (db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.localPort > 0) ? db.Settings.connection.localPort : 7700;
-            string localGatewayUrl = "http://127.0.0.1:" + localGatewayPort;
-            bool isSelfOrLoopbackTarget = string.IsNullOrEmpty(targetId) || targetId.Contains("127.0.0.1") || targetId.ToLower().Contains("localhost");
-            if (isSelfOrLoopbackTarget && !candidateUrls.Contains(localGatewayUrl))
-            {
-                candidateUrls.Insert(0, localGatewayUrl);
-            }
-
-            // 6. Online Cloud Middle Bridge & Cloudflare Ingress (Always-On Outbound Rendezvous)
-            string cloudBridge = "https://desk.jdroid-x.com";
-            if (!candidateUrls.Contains(cloudBridge))
-            {
-                candidateUrls.Add(cloudBridge);
-            }
-
-            // Local EmbeddedRelayServer loopback (8088) is ONLY permitted when targetId is explicitly localhost or self-registration
-            if (isExplicitLoopback || isSelfRegistration)
-            {
-                int rPort = (db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.relayPort > 0) ? db.Settings.connection.relayPort : 8088;
-                string rUrl = "http://127.0.0.1:" + rPort;
-                if (!candidateUrls.Contains(rUrl)) candidateUrls.Add(rUrl);
-            }
-            else
-            {
-                // Keep local Node gateway (7700) and local relay (8088) as fallbacks for 0ms host rendezvous & reverse-pushed LAN frames
-                int rPort = (db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.relayPort > 0) ? db.Settings.connection.relayPort : 8088;
-                int gPort = (db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.localPort > 0) ? db.Settings.connection.localPort : 7700;
-                string gUrl = "http://127.0.0.1:" + gPort;
-                string rUrl = "http://127.0.0.1:" + rPort;
-                if (!candidateUrls.Contains(gUrl)) candidateUrls.Add(gUrl);
-                if (!candidateUrls.Contains(rUrl)) candidateUrls.Add(rUrl);
-            }
-
-            // 6. YAML fallbacks
-            try
-            {
-                string yamlPath = "windows_rdp.yaml";
-                if (!File.Exists(yamlPath))
-                {
-                    string alt = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "windows_rdp.yaml");
-                    if (File.Exists(alt)) yamlPath = alt;
-                }
-                if (File.Exists(yamlPath))
-                {
-                    string[] lines = File.ReadAllLines(yamlPath);
-                    foreach (string line in lines)
-                    {
-                        if (line.Contains("custom_domain:"))
-                        {
-                            int idx = line.IndexOf(':');
-                            if (idx >= 0)
-                            {
-                                string cd = line.Substring(idx + 1).Trim().Trim('"', '\'');
-                                if (!string.IsNullOrEmpty(cd) && !candidateUrls.Contains(cd)) candidateUrls.Add(cd);
-                            }
-                        }
-                    }
-                }
-            }
-            catch { }
-
-            // 7. General configured relay fallback (e.g. https://www.jdroid-x.com)
-            if (db != null && db.Settings != null && db.Settings.connection != null)
-            {
-                string configuredRelay = db.Settings.connection.relayServer;
-                if (!string.IsNullOrEmpty(configuredRelay))
-                {
-                    configuredRelay = configuredRelay.TrimEnd('/');
-                    if (!configuredRelay.StartsWith("http://") && !configuredRelay.StartsWith("https://")) configuredRelay = "http://" + configuredRelay;
-                    if (!candidateUrls.Contains(configuredRelay)) candidateUrls.Add(configuredRelay);
-                }
-            }
-
-            return candidateUrls;
+            ConnectionSettings conn = (db != null && db.Settings != null) ? db.Settings.connection : null;
+            return relayController.GetRelayCandidateUrls(targetId, conn);
         }
 
         private void StartColabTelemetryMonitor()
