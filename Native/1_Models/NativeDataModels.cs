@@ -472,6 +472,11 @@ namespace JDroidXDesk.Native
         public int discoveryPort { get; set; }
         public bool lanDiscovery { get; set; }
         public string tunnelToken { get; set; }
+        public string tunnelId { get; set; }
+        public int bootGraceSeconds { get; set; }
+        public int relayCooldownSeconds { get; set; }
+        public int heartbeatIntervalMs { get; set; }
+        public int supervisorIntervalMs { get; set; }
         public bool directConnections { get; set; }
         public bool colabCloudRelay { get; set; }
         public string proxyServer { get; set; }
@@ -491,6 +496,11 @@ namespace JDroidXDesk.Native
             discoveryPort = 8089;
             lanDiscovery = true;
             tunnelToken = "";
+            tunnelId = "ad79a58a-f017-49a0-a560-7f654565a482";
+            bootGraceSeconds = 20;
+            relayCooldownSeconds = 30;
+            heartbeatIntervalMs = 15000;
+            supervisorIntervalMs = 8000;
             directConnections = true;
             colabCloudRelay = true;
             proxyServer = "";
@@ -523,6 +533,8 @@ namespace JDroidXDesk.Native
         public string passwordHash { get; set; }
         public bool enable2FA { get; set; }
         public int accessTimeout { get; set; }
+        public int keyDedupMs { get; set; }
+        public int connectTimeoutSeconds { get; set; }
         public bool hostSupremacyEnabled { get; set; }
         public bool autoClipboardSync { get; set; }
         public bool p2pAutoReconnect { get; set; }
@@ -533,6 +545,8 @@ namespace JDroidXDesk.Native
             passwordHash = "argon2id$v=19$m=65536,t=3,p=4$jdroid$hash";
             enable2FA = false;
             accessTimeout = 30;
+            keyDedupMs = 25;
+            connectTimeoutSeconds = 45;
             hostSupremacyEnabled = true;
             autoClipboardSync = true;
             p2pAutoReconnect = true;
@@ -576,6 +590,9 @@ namespace JDroidXDesk.Native
         public string quality { get; set; }
         public string viewMode { get; set; }
         public bool hardwareAcceleration { get; set; }
+        public int targetFps { get; set; }
+        public int cloudMaxWidthPx { get; set; }
+        public int cloudJpegQuality { get; set; }
         public int mobileBreakpointPx { get; set; }
         public int tabletBreakpointPx { get; set; }
         public DisplaySettings()
@@ -583,6 +600,9 @@ namespace JDroidXDesk.Native
             quality = "balanced";
             viewMode = "smartfit";
             hardwareAcceleration = true;
+            targetFps = 60;
+            cloudMaxWidthPx = 1280;
+            cloudJpegQuality = 45;
             mobileBreakpointPx = 520;
             tabletBreakpointPx = 768;
         }

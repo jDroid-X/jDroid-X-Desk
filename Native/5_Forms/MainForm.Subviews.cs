@@ -440,6 +440,27 @@ namespace JDroidXDesk.Native
                 y += 170;
             };
 
+            Action<string, Action> addSaveBtn = (label, onAfterSave) => {
+                Button btnSaveSub = new Button {
+                    Text = label,
+                    Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                    BackColor = Color.FromArgb(16, 185, 129),
+                    ForeColor = Color.White,
+                    FlatStyle = FlatStyle.Flat,
+                    Location = new Point(14, y),
+                    Size = new Size(340, 32),
+                    Cursor = Cursors.Hand
+                };
+                btnSaveSub.FlatAppearance.BorderSize = 0;
+                btnSaveSub.Click += (s, e) => {
+                    db.Save();
+                    if (onAfterSave != null) onAfterSave();
+                    ShowToast("Settings saved & applied to database.json.");
+                };
+                settingsSubContentPanel.Controls.Add(btnSaveSub);
+                y += 42;
+            };
+
             if (category == "General")
             {
                 addH("General Preferences");
@@ -447,6 +468,15 @@ namespace JDroidXDesk.Native
                 swStart.CheckedChanged += (s, e) => db.Settings.general.openAddressBookOnStartup = swStart.Checked;
                 ModernSwitch swUpd = addSw("Automatically download stable updates", db.Settings.general.autoUpdate);
                 swUpd.CheckedChanged += (s, e) => db.Settings.general.autoUpdate = swUpd.Checked;
+                ModernSwitch swHideTb = addSw("Hide local taskbar during remote session", db.Settings.general.hideLocalTaskbar);
+                swHideTb.CheckedChanged += (s, e) => db.Settings.general.hideLocalTaskbar = swHideTb.Checked;
+                ModernSwitch swReqComment = addSw("Require session comment on disconnect", db.Settings.general.requestComment);
+                swReqComment.CheckedChanged += (s, e) => db.Settings.general.requestComment = swReqComment.Checked;
+                TextBox tbChannel = addTb("Update Channel (stable / beta)", db.Settings.general.updateChannel ?? "stable");
+                tbChannel.TextChanged += (s, e) => db.Settings.general.updateChannel = tbChannel.Text.Trim();
+                TextBox tbGhUrl = addTb("GitHub Release Download URL", db.Settings.general.githubDownloadUrl ?? "");
+                tbGhUrl.TextChanged += (s, e) => db.Settings.general.githubDownloadUrl = tbGhUrl.Text.Trim();
+                addSaveBtn("💾 Save & Apply General Settings", null);
             }
             else if (category == "Connection")
             {
@@ -497,6 +527,39 @@ namespace JDroidXDesk.Native
                     if (int.TryParse(tbDiscPort.Text.Trim(), out dp) && dp > 0) db.Settings.connection.discoveryPort = dp;
                 };
 
+                addH("Gateway, Tunnel & Timing Resilience (Zero-Hardcode)");
+                TextBox tbLocalGwPort = addTb("Local Central Gateway Port (Node.js Default: 7700)", db.Settings.connection.localPort > 0 ? db.Settings.connection.localPort.ToString() : "7700");
+                tbLocalGwPort.TextChanged += (s, e) => {
+                    int lp;
+                    if (int.TryParse(tbLocalGwPort.Text.Trim(), out lp) && lp > 0)
+                    {
+                        db.Settings.connection.localPort = lp;
+                        db.Settings.connection.tunnelPort = lp;
+                    }
+                };
+                TextBox tbTunnelId = addTb("Cloudflare Named Tunnel ID (Master Server)", db.Settings.connection.tunnelId ?? "");
+                tbTunnelId.TextChanged += (s, e) => db.Settings.connection.tunnelId = tbTunnelId.Text.Trim();
+                TextBox tbBootGrace = addTb("Cold-Boot Grace Period (seconds, Default: 20)", db.Settings.connection.bootGraceSeconds > 0 ? db.Settings.connection.bootGraceSeconds.ToString() : "20");
+                tbBootGrace.TextChanged += (s, e) => {
+                    int bg;
+                    if (int.TryParse(tbBootGrace.Text.Trim(), out bg) && bg >= 0) db.Settings.connection.bootGraceSeconds = bg;
+                };
+                TextBox tbCooldown = addTb("Relay Failure Cooldown (seconds, Default: 30)", db.Settings.connection.relayCooldownSeconds > 0 ? db.Settings.connection.relayCooldownSeconds.ToString() : "30");
+                tbCooldown.TextChanged += (s, e) => {
+                    int cd;
+                    if (int.TryParse(tbCooldown.Text.Trim(), out cd) && cd > 0) db.Settings.connection.relayCooldownSeconds = cd;
+                };
+                TextBox tbHbMs = addTb("Signaling Heartbeat Interval (ms, Default: 15000)", db.Settings.connection.heartbeatIntervalMs > 0 ? db.Settings.connection.heartbeatIntervalMs.ToString() : "15000");
+                tbHbMs.TextChanged += (s, e) => {
+                    int hb;
+                    if (int.TryParse(tbHbMs.Text.Trim(), out hb) && hb >= 1000) db.Settings.connection.heartbeatIntervalMs = hb;
+                };
+                TextBox tbSupMs = addTb("Dependency Supervisor Interval (ms, Default: 8000)", db.Settings.connection.supervisorIntervalMs > 0 ? db.Settings.connection.supervisorIntervalMs.ToString() : "8000");
+                tbSupMs.TextChanged += (s, e) => {
+                    int sm;
+                    if (int.TryParse(tbSupMs.Text.Trim(), out sm) && sm >= 1000) db.Settings.connection.supervisorIntervalMs = sm;
+                };
+
                 Button btnSaveConn = new Button {
                     Text = "💾 Save & Persist Network Settings",
                     Font = new Font("Segoe UI", 9f, FontStyle.Bold),
@@ -508,6 +571,9 @@ namespace JDroidXDesk.Native
                     Cursor = Cursors.Hand
                 };
                 btnSaveConn.Click += (s, e) => {
+                    CloudflareTunnelEngine.SetConfiguredDomain(db.Settings.connection.customDomain);
+                    if (signalingHeartbeatTimer != null && db.Settings.connection.heartbeatIntervalMs >= 1000)
+                        signalingHeartbeatTimer.Interval = db.Settings.connection.heartbeatIntervalMs;
                     db.Save();
                     ShowToast("Network settings successfully saved to database.json");
                     RegisterWithColabRelay();
@@ -527,7 +593,28 @@ namespace JDroidXDesk.Native
                 swPasscode.CheckedChanged += (s, e) => db.Settings.access.requirePasscode = swPasscode.Checked;
                 ModernSwitch swUnat = addSw("Enable Unattended 24/7 Access", db.Settings.access.unattendedAccess);
                 swUnat.CheckedChanged += (s, e) => db.Settings.access.unattendedAccess = swUnat.Checked;
-                addTb("Session Inactivity Timeout (minutes)", db.Settings.access.accessTimeout.ToString());
+                ModernSwitch swSupremacy = addSw("Enable Host Supremacy (Local Input Priority)", db.Settings.access.hostSupremacyEnabled);
+                swSupremacy.CheckedChanged += (s, e) => db.Settings.access.hostSupremacyEnabled = swSupremacy.Checked;
+                ModernSwitch swClipSync = addSw("Enable Auto Clipboard Sync", db.Settings.access.autoClipboardSync);
+                swClipSync.CheckedChanged += (s, e) => db.Settings.access.autoClipboardSync = swClipSync.Checked;
+                ModernSwitch swReconnect = addSw("Enable P2P Auto-Reconnect", db.Settings.access.p2pAutoReconnect);
+                swReconnect.CheckedChanged += (s, e) => db.Settings.access.p2pAutoReconnect = swReconnect.Checked;
+                TextBox tbTimeout = addTb("Session Inactivity Timeout (minutes)", db.Settings.access.accessTimeout.ToString());
+                tbTimeout.TextChanged += (s, e) => {
+                    int to;
+                    if (int.TryParse(tbTimeout.Text.Trim(), out to) && to > 0) db.Settings.access.accessTimeout = to;
+                };
+                TextBox tbDedup = addTb("Key Repeat Dedup Guard (ms, Default: 25)", db.Settings.access.keyDedupMs > 0 ? db.Settings.access.keyDedupMs.ToString() : "25");
+                tbDedup.TextChanged += (s, e) => {
+                    int kd;
+                    if (int.TryParse(tbDedup.Text.Trim(), out kd) && kd >= 0) db.Settings.access.keyDedupMs = kd;
+                };
+                TextBox tbConnTo = addTb("Connection Handshake Timeout (seconds, Default: 45)", db.Settings.access.connectTimeoutSeconds > 0 ? db.Settings.access.connectTimeoutSeconds.ToString() : "45");
+                tbConnTo.TextChanged += (s, e) => {
+                    int ct;
+                    if (int.TryParse(tbConnTo.Text.Trim(), out ct) && ct >= 5) db.Settings.access.connectTimeoutSeconds = ct;
+                };
+                addSaveBtn("💾 Save & Apply Security Settings", null);
             }
             else if (category == "Display")
             {
@@ -561,18 +648,101 @@ namespace JDroidXDesk.Native
                 cboFps.Items.Add("60 FPS (Ultra Smooth - Low Latency Stream)");
                 cboFps.Items.Add("30 FPS (Standard Balanced Streaming)");
                 cboFps.Items.Add("15 FPS (Bandwidth Saver / Mobile Tether)");
-                cboFps.SelectedIndex = 0;
+                if (db.Settings.display.targetFps == 15) cboFps.SelectedIndex = 2;
+                else if (db.Settings.display.targetFps == 30) cboFps.SelectedIndex = 1;
+                else cboFps.SelectedIndex = 0;
+                cboFps.SelectedIndexChanged += (s, e) => {
+                    if (cboFps.SelectedIndex == 2) db.Settings.display.targetFps = 15;
+                    else if (cboFps.SelectedIndex == 1) db.Settings.display.targetFps = 30;
+                    else db.Settings.display.targetFps = 60;
+                };
                 settingsSubContentPanel.Controls.Add(cboFps);
                 y += 34;
 
+                TextBox tbMaxW = addTb("Cloud Stream Max Width (px, Default: 1280)", db.Settings.display.cloudMaxWidthPx > 0 ? db.Settings.display.cloudMaxWidthPx.ToString() : "1280");
+                tbMaxW.TextChanged += (s, e) => {
+                    int mw;
+                    if (int.TryParse(tbMaxW.Text.Trim(), out mw) && mw >= 640) db.Settings.display.cloudMaxWidthPx = mw;
+                };
+                TextBox tbJpgQ = addTb("Cloud Stream JPEG Quality (10-95, Default: 45)", db.Settings.display.cloudJpegQuality > 0 ? db.Settings.display.cloudJpegQuality.ToString() : "45");
+                tbJpgQ.TextChanged += (s, e) => {
+                    int jq;
+                    if (int.TryParse(tbJpgQ.Text.Trim(), out jq) && jq >= 10 && jq <= 95) db.Settings.display.cloudJpegQuality = jq;
+                };
+
                 ModernSwitch swHw = addSw("Enable Hardware Acceleration (DirectX/GPU)", db.Settings.display.hardwareAcceleration);
                 swHw.CheckedChanged += (s, e) => db.Settings.display.hardwareAcceleration = swHw.Checked;
+                addSaveBtn("💾 Save & Apply Display Settings", () => { if (viewportCanvas != null) viewportCanvas.Invalidate(); });
             }
             else if (category == "Account")
             {
                 addH("Cluster & Operator Credentials");
-                addTb("Licensed Operator", db.Settings.account.username);
-                addTb("Cluster Tenant", db.Settings.account.enterpriseTenant);
+                TextBox tbUser = addTb("Licensed Operator", db.Settings.account.username ?? "");
+                tbUser.TextChanged += (s, e) => db.Settings.account.username = tbUser.Text.Trim();
+                TextBox tbTenant = addTb("Cluster Tenant", db.Settings.account.enterpriseTenant ?? "");
+                tbTenant.TextChanged += (s, e) => db.Settings.account.enterpriseTenant = tbTenant.Text.Trim();
+                TextBox tbLicense = addTb("License Type", db.Settings.account.licenseType ?? "");
+                tbLicense.TextChanged += (s, e) => db.Settings.account.licenseType = tbLicense.Text.Trim();
+
+                addH("Workstation & Relational Group Assignment (Device Group-By)");
+                string hostId = currentHostDesktop != null ? currentHostDesktop.RemoteId : "";
+                DeviceItem hostDev = null;
+                if (db.Devices != null && !string.IsNullOrEmpty(hostId))
+                {
+                    hostDev = db.Devices.Find(d => string.Equals(d.id, hostId, StringComparison.OrdinalIgnoreCase));
+                }
+                if (hostDev == null && !string.IsNullOrEmpty(hostId))
+                {
+                    hostDev = new DeviceItem {
+                        id = hostId,
+                        name = currentHostDesktop != null ? currentHostDesktop.Name : Environment.MachineName,
+                        ip = currentHostDesktop != null ? currentHostDesktop.Ip : "127.0.0.1",
+                        groupId = (db.Groups != null && db.Groups.Count > 0) ? db.Groups[0].id : "default",
+                        group = (db.Groups != null && db.Groups.Count > 0) ? db.Groups[0].name : "Default",
+                        status = "online",
+                        accessLevel = "full"
+                    };
+                    if (db.Devices == null) db.Devices = new List<DeviceItem>();
+                    db.Devices.Add(hostDev);
+                }
+
+                TextBox tbDevName = addTb("Current Workstation Name", hostDev != null ? (hostDev.name ?? Environment.MachineName) : Environment.MachineName);
+                tbDevName.TextChanged += (s, e) => {
+                    string val = tbDevName.Text.Trim();
+                    if (hostDev != null && !string.IsNullOrEmpty(val)) hostDev.name = val;
+                    if (currentHostDesktop != null && !string.IsNullOrEmpty(val)) currentHostDesktop.Name = val;
+                };
+
+                Label lblGrp = new Label { Text = "Assigned Device Group (Relational -> groups)", Font = new Font("Segoe UI", 8f, FontStyle.Bold), ForeColor = ThemePalette.ColorTextSecondary, Location = new Point(14, y), AutoSize = true, BackColor = Color.Transparent };
+                settingsSubContentPanel.Controls.Add(lblGrp);
+                y += 18;
+                ComboBox cboGrp = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Segoe UI", 9f), BackColor = ThemePalette.ColorBgInput, ForeColor = ThemePalette.ColorTextPrimary, Location = new Point(14, y), Size = new Size(340, 26) };
+                List<GroupItem> groupsList = db.Groups ?? new List<GroupItem>();
+                int selGrpIdx = -1;
+                for (int gi = 0; gi < groupsList.Count; gi++)
+                {
+                    cboGrp.Items.Add(groupsList[gi].name + " (" + groupsList[gi].id + ")");
+                    if (hostDev != null && (string.Equals(hostDev.groupId, groupsList[gi].id, StringComparison.OrdinalIgnoreCase) || string.Equals(hostDev.group, groupsList[gi].name, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        selGrpIdx = gi;
+                    }
+                }
+                if (selGrpIdx >= 0) cboGrp.SelectedIndex = selGrpIdx;
+                else if (cboGrp.Items.Count > 0) cboGrp.SelectedIndex = 0;
+                cboGrp.SelectedIndexChanged += (s, e) => {
+                    if (hostDev != null && cboGrp.SelectedIndex >= 0 && cboGrp.SelectedIndex < groupsList.Count)
+                    {
+                        hostDev.groupId = groupsList[cboGrp.SelectedIndex].id;
+                        hostDev.group = groupsList[cboGrp.SelectedIndex].name;
+                    }
+                };
+                settingsSubContentPanel.Controls.Add(cboGrp);
+                y += 34;
+
+                TextBox tbAccessLvl = addTb("Device Access Level (full / view-only / restricted)", hostDev != null ? (hostDev.accessLevel ?? "full") : "full");
+                tbAccessLvl.TextChanged += (s, e) => { if (hostDev != null) hostDev.accessLevel = tbAccessLvl.Text.Trim(); };
+
+                addSaveBtn("💾 Save & Apply Account & Device Group", () => { RegisterWithColabRelay(); });
             }
             else if (category == "Readme")
             {

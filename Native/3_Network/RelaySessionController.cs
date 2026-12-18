@@ -18,6 +18,16 @@ namespace JDroidXDesk.Native
         private readonly object _cooldownLock = new object();
         private readonly DateTime _bootUtc = DateTime.UtcNow;
         private volatile string _cachedWinningRelayUrl = null;
+        public int BootGraceSeconds { get; set; }
+        public int DefaultCooldownSeconds { get; set; }
+        public string ConfiguredDomain { get; set; }
+
+        public RelaySessionController()
+        {
+            BootGraceSeconds = 20;
+            DefaultCooldownSeconds = 30;
+            ConfiguredDomain = "https://desk.jdroid-x.com";
+        }
 
         public string CachedWinningRelayUrl
         {
@@ -40,18 +50,20 @@ namespace JDroidXDesk.Native
             }
         }
 
-        public void MarkRelayFailed(string url, int cooldownSec = 30)
+        public void MarkRelayFailed(string url, int cooldownSec = -1)
         {
             if (string.IsNullOrEmpty(url)) return;
-            // 20s cold-boot grace for Master named tunnel (desk.jdroid-x.com) while cloudflared connects
-            if ((DateTime.UtcNow - _bootUtc).TotalSeconds < 20 &&
-                url.StartsWith("https://desk.jdroid-x.com", StringComparison.OrdinalIgnoreCase))
+            int effectiveCooldown = cooldownSec > 0 ? cooldownSec : (DefaultCooldownSeconds > 0 ? DefaultCooldownSeconds : 30);
+            string domain = !string.IsNullOrEmpty(ConfiguredDomain) ? ConfiguredDomain.TrimEnd('/') : "https://desk.jdroid-x.com";
+            // Cold-boot grace for Master named tunnel while cloudflared connects
+            if ((DateTime.UtcNow - _bootUtc).TotalSeconds < BootGraceSeconds &&
+                url.StartsWith(domain, StringComparison.OrdinalIgnoreCase))
             {
                 return;
             }
             lock (_cooldownLock)
             {
-                _failedRelayCooldown[url] = DateTime.UtcNow.AddSeconds(cooldownSec);
+                _failedRelayCooldown[url] = DateTime.UtcNow.AddSeconds(effectiveCooldown);
             }
         }
 
@@ -220,7 +232,9 @@ namespace JDroidXDesk.Native
             }
 
             // 6. Online Cloud Middle Bridge & Cloudflare Ingress (Always-On Outbound Rendezvous)
-            string cloudBridge = "https://desk.jdroid-x.com";
+            string cloudBridge = (connSettings != null && !string.IsNullOrEmpty(connSettings.customDomain) && connSettings.customDomain.StartsWith("http"))
+                ? connSettings.customDomain.TrimEnd('/')
+                : (!string.IsNullOrEmpty(ConfiguredDomain) ? ConfiguredDomain.TrimEnd('/') : "https://desk.jdroid-x.com");
             if (!candidateUrls.Contains(cloudBridge))
             {
                 candidateUrls.Add(cloudBridge);

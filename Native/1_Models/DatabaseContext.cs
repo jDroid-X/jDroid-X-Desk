@@ -90,11 +90,26 @@ namespace JDroidXDesk.Native
                     else Settings = new AppSettings();
 
                     if (Settings == null) Settings = new AppSettings();
+                    if (Settings.general == null) Settings.general = new GeneralSettings();
                     if (Settings.connection == null) Settings.connection = new ConnectionSettings();
-                    if (Settings.connection.localPort <= 0 || Settings.connection.localPort == 7070)
-                    {
-                        Settings.connection.localPort = 7700;
-                    }
+                    if (Settings.connection.localPort <= 0 || Settings.connection.localPort == 7070) Settings.connection.localPort = 7700;
+                    if (Settings.connection.tunnelPort <= 0) Settings.connection.tunnelPort = Settings.connection.localPort;
+                    if (Settings.connection.relayPort <= 0) Settings.connection.relayPort = 8088;
+                    if (Settings.connection.discoveryPort <= 0) Settings.connection.discoveryPort = 8089;
+                    if (string.IsNullOrEmpty(Settings.connection.tunnelId)) Settings.connection.tunnelId = "ad79a58a-f017-49a0-a560-7f654565a482";
+                    if (Settings.connection.bootGraceSeconds <= 0) Settings.connection.bootGraceSeconds = 20;
+                    if (Settings.connection.relayCooldownSeconds <= 0) Settings.connection.relayCooldownSeconds = 30;
+                    if (Settings.connection.heartbeatIntervalMs <= 0) Settings.connection.heartbeatIntervalMs = 15000;
+                    if (Settings.connection.supervisorIntervalMs <= 0) Settings.connection.supervisorIntervalMs = 8000;
+                    if (Settings.access == null) Settings.access = new AccessSettings();
+                    if (Settings.access.accessTimeout <= 0) Settings.access.accessTimeout = 30;
+                    if (Settings.access.keyDedupMs <= 0) Settings.access.keyDedupMs = 25;
+                    if (Settings.access.connectTimeoutSeconds <= 0) Settings.access.connectTimeoutSeconds = 45;
+                    if (Settings.display == null) Settings.display = new DisplaySettings();
+                    if (Settings.display.targetFps <= 0) Settings.display.targetFps = 60;
+                    if (Settings.display.cloudMaxWidthPx <= 0) Settings.display.cloudMaxWidthPx = 1280;
+                    if (Settings.display.cloudJpegQuality <= 0) Settings.display.cloudJpegQuality = 45;
+                    if (Settings.account == null) Settings.account = new AccountSettings();
                     string curBase = AppDomain.CurrentDomain.BaseDirectory;
                     if (Settings.connection.localInstalledFolder != curBase)
                     {

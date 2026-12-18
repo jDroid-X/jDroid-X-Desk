@@ -7,9 +7,26 @@ param(
     [switch]$Restart
 )
 
-$ws = "c:\Users\jiten\jAnitGravity\jDroid-X-Desk"
+$ws = Split-Path -Parent $PSScriptRoot
 $log = "$ws\scripts\startup.log"
 Set-Location $ws
+
+# Load dynamic configuration from UserData database.json first, fallback to workspace database.json
+$tunnelId = "ad79a58a-f017-49a0-a560-7f654565a482"
+$tunnelPort = 7700
+$localDbPath = Join-Path $env:LOCALAPPDATA "jDroid-X-Desk\database.json"
+$wsDbPath = "$ws\database.json"
+$dbJsonPath = if (Test-Path $localDbPath) { $localDbPath } elseif (Test-Path $wsDbPath) { $wsDbPath } else { $null }
+if ($dbJsonPath) {
+    try {
+        $dbCfg = Get-Content $dbJsonPath -Raw | ConvertFrom-Json
+        if ($dbCfg.settings -and $dbCfg.settings.connection) {
+            if ($dbCfg.settings.connection.tunnelId) { $tunnelId = $dbCfg.settings.connection.tunnelId }
+            if ($dbCfg.settings.connection.localPort -gt 0) { $tunnelPort = [int]$dbCfg.settings.connection.localPort }
+            elseif ($dbCfg.settings.connection.tunnelPort -gt 0) { $tunnelPort = [int]$dbCfg.settings.connection.tunnelPort }
+        }
+    } catch {}
+}
 
 function Log-Message([string]$msg) {
     $timestamp = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
@@ -22,7 +39,7 @@ Log-Message "Ingress Supervisor Triggered (Silent=$Silent, Restart=$Restart)"
 if ($Restart) {
     Log-Message "Restart requested: terminating existing Node, Cloudflare, and Tray processes"
     Get-CimInstance Win32_Process -Filter "Name='cloudflared.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match $tunnelId } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-    Get-NetTCPConnection -LocalPort 7700 -State Listen -ErrorAction SilentlyContinue | ForEach-Object {
+    Get-NetTCPConnection -LocalPort $tunnelPort -State Listen -ErrorAction SilentlyContinue | ForEach-Object {
         Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue
     }
     Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'tray_icon\.ps1' } | ForEach-Object {
@@ -64,29 +81,17 @@ if (-not $nodeListening) {
         Start-Sleep -Milliseconds 500
         try {
             $checkTcp = New-Object System.Net.Sockets.TcpClient
-            $checkTcp.Connect("127.0.0.1", 7700)
+            $checkTcp.Connect("127.0.0.1", $tunnelPort)
             $checkTcp.Close()
-            Log-Message "Node.js Gateway is active on Port 7700"
+            Log-Message "Node.js Gateway is active on Port $tunnelPort"
             break
         } catch {}
     }
 } else {
-    Log-Message "Node.js Gateway already active on Port 7700"
+    Log-Message "Node.js Gateway already active on Port $tunnelPort"
 }
 
-# 3. Ensure Cloudflare Edge Tunnel is running (Dynamic config from database.json)
-$tunnelId = "ad79a58a-f017-49a0-a560-7f654565a482"
-$tunnelPort = 7700
-$dbJsonPath = "$ws\database.json"
-if (Test-Path $dbJsonPath) {
-    try {
-        $dbCfg = Get-Content $dbJsonPath -Raw | ConvertFrom-Json
-        if ($dbCfg.settings -and $dbCfg.settings.connection) {
-            if ($dbCfg.settings.connection.tunnelId) { $tunnelId = $dbCfg.settings.connection.tunnelId }
-            if ($dbCfg.settings.connection.tunnelPort) { $tunnelPort = [int]$dbCfg.settings.connection.tunnelPort }
-        }
-    } catch {}
-}
+# 3. Ensure Cloudflare Edge Tunnel is running (using dynamic $tunnelId and $tunnelPort loaded above)
 $cfProc = Get-CimInstance Win32_Process -Filter "Name='cloudflared.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match $tunnelId }
 if (-not $cfProc) {
     Log-Message "Starting Cloudflare Edge Tunnel ($tunnelId -> :$tunnelPort)"

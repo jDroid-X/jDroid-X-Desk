@@ -1,9 +1,9 @@
 ﻿{
-    "version":  "2.5.5.16",
+    "version":  "2.5.5.17",
     "releaseDate":  "2026-12-18",
-    "exeSize":  841208,
-    "sha256":  "ba389e18e88b59e8f0fb42a6c5505dcee5e9b1fe90db49f82e74b6eefa7beda1",
+    "exeSize":  858104,
+    "sha256":  "d8321e455a34f7119cffe1b328e9452afeb38c8e54affb2b77e2fbb15d308567",
     "minDeskSupported":  true,
     "exeUrl":  "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main/jDroid-X-Desk.exe",
-    "description":  "jDroid-X-Desk v2.5.5.16: Eliminated Cloudflared Tunnel Conflict, Added 20s Cold-Boot Grace & Stale Tunnel Purge"
+    "description":  "jDroid-X-Desk v2.5.5.17: Zero-Hardcode Grouped Settings Studio (21 Editable & Relational Items), Fixed run-services.ps1 Restart Bug & Compiler Warnings"
 }

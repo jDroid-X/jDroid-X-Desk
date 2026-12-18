@@ -41,9 +41,10 @@ namespace JDroidXDesk.Native
             return relayController.IsRelayInCooldown(url);
         }
 
-        private void MarkRelayFailed(string url, int cooldownSec = 30)
+        private void MarkRelayFailed(string url, int cooldownSec = -1)
         {
-            relayController.MarkRelayFailed(url, cooldownSec);
+            int effectiveCooldown = cooldownSec > 0 ? cooldownSec : ((db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.relayCooldownSeconds > 0) ? db.Settings.connection.relayCooldownSeconds : 30);
+            relayController.MarkRelayFailed(url, effectiveCooldown);
         }
 
         private void ClearRelayCooldown(string url)
@@ -68,7 +69,8 @@ namespace JDroidXDesk.Native
         {
             if (signalingHeartbeatTimer != null) return;
             try {
-                signalingHeartbeatTimer = new System.Windows.Forms.Timer { Interval = 15000 };
+                int hbMs = (db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.heartbeatIntervalMs >= 1000) ? db.Settings.connection.heartbeatIntervalMs : 15000;
+                signalingHeartbeatTimer = new System.Windows.Forms.Timer { Interval = hbMs };
                 signalingHeartbeatTimer.Tick += (s, e) => {
                     RegisterWithColabRelay();
                     // LAN Discovery Watchdog: Ensure beacon is permanently running
@@ -125,12 +127,15 @@ namespace JDroidXDesk.Native
                     int p2pPort = P2PUdpEngine.Instance.LocalPort;
                     string p2pEp = P2PUdpEngine.Instance.PublicReflexiveEndPoint != null ? P2PUdpEngine.Instance.PublicReflexiveEndPoint.ToString() : "";
 
+                    string fallbackDom = (db != null && db.Settings != null && db.Settings.connection != null && !string.IsNullOrEmpty(db.Settings.connection.customDomain))
+                        ? db.Settings.connection.customDomain.TrimEnd('/')
+                        : "https://desk.jdroid-x.com";
                     string tUrl = (CloudflareTunnelEngine.IsRunning && !string.IsNullOrEmpty(CloudflareTunnelEngine.ActiveTunnelUrl))
                         ? CloudflareTunnelEngine.ActiveTunnelUrl
                         : ((db != null && db.Settings != null && db.Settings.connection != null && !string.IsNullOrEmpty(db.Settings.connection.customDomain)
                             && !db.Settings.connection.customDomain.Contains("127.0.0.1") && !db.Settings.connection.customDomain.ToLower().Contains("localhost"))
                             ? db.Settings.connection.customDomain
-                            : (!string.IsNullOrEmpty(lanEpStr) ? lanEpStr : "https://desk.jdroid-x.com"));
+                            : (!string.IsNullOrEmpty(lanEpStr) ? lanEpStr : fallbackDom));
                     string hbJson = string.Format("{{\"deskId\":\"{0}\",\"name\":\"{1}\",\"os\":\"Windows\",\"version\":\"{2}\",\"tunnelUrl\":\"{3}\",\"p2pPort\":{4},\"publicEp\":\"{5}\"}}",
                         currentHostDesktop.RemoteId, currentHostDesktop.Name, RuntimeLogger.GetAppVersion(), tUrl, p2pPort, p2pEp);
                     byte[] hbBytes = System.Text.Encoding.UTF8.GetBytes(hbJson);
@@ -257,9 +262,10 @@ namespace JDroidXDesk.Native
                         Rectangle screenRect = targetScreen.Bounds;
                         int sw = screenRect.Width;
                         int sh = screenRect.Height;
-                        // Bandwidth-Adaptive Downscale Clamp: 1280p over cloud/WAN for 3.5x lower latency, 1920p only on direct LAN >= 50 Mbps
+                        // Bandwidth-Adaptive Downscale Clamp: configurable cloudMaxWidthPx over cloud/WAN, 1920p only on direct LAN >= 50 Mbps
+                        int cfgCloudMaxW = (db != null && db.Settings != null && db.Settings.display != null && db.Settings.display.cloudMaxWidthPx >= 640) ? db.Settings.display.cloudMaxWidthPx : 1280;
                         bool isCloudPath = !string.IsNullOrEmpty(cachedWinningRelayUrl) && cachedWinningRelayUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
-                        int maxW = (!isCloudPath && db != null && db.ServerConfig != null && db.ServerConfig.processingLimits != null && db.ServerConfig.processingLimits.bandwidthLimitMbps >= 50) ? 1920 : 1280;
+                        int maxW = (!isCloudPath && db != null && db.ServerConfig != null && db.ServerConfig.processingLimits != null && db.ServerConfig.processingLimits.bandwidthLimitMbps >= 50) ? 1920 : cfgCloudMaxW;
                         int tw = Math.Min(maxW, sw);
                         int th = (int)(sh * ((float)tw / sw));
                         lastStreamedFrameWidth = tw;
@@ -327,7 +333,7 @@ namespace JDroidXDesk.Native
 
                                 using (MemoryStream ms = new MemoryStream())
                                 {
-                                    long jpgQuality = 45L;
+                                    long jpgQuality = (db != null && db.Settings != null && db.Settings.display != null && db.Settings.display.cloudJpegQuality >= 10 && db.Settings.display.cloudJpegQuality <= 95) ? (long)db.Settings.display.cloudJpegQuality : 45L;
                                     if (!isCloudPath && db != null && db.ServerConfig != null && db.ServerConfig.processingLimits != null)
                                     {
                                         int bw = db.ServerConfig.processingLimits.bandwidthLimitMbps;
@@ -555,9 +561,11 @@ namespace JDroidXDesk.Native
                             lastCloudInputPollTick = nowPollTick;
                             isCloudInputPolling = true;
                             string myIdForPoll = currentHostDesktop.RemoteId;
+                            int gwPort = (db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.localPort > 0) ? db.Settings.connection.localPort : 7700;
+                            string cfgDomain = (db != null && db.Settings != null && db.Settings.connection != null && !string.IsNullOrEmpty(db.Settings.connection.customDomain)) ? db.Settings.connection.customDomain.TrimEnd('/') : "https://desk.jdroid-x.com";
                             string pollBaseUrl = !string.IsNullOrEmpty(activeHostLanRelayUrl)
                                 ? activeHostLanRelayUrl
-                                : (useLocalGateway ? "http://127.0.0.1:7700" : "https://desk.jdroid-x.com");
+                                : (useLocalGateway ? ("http://127.0.0.1:" + gwPort) : cfgDomain);
                             ThreadPool.QueueUserWorkItem(delegate {
                                 try
                                 {
@@ -630,7 +638,8 @@ namespace JDroidXDesk.Native
                 Rectangle screenRect = targetScreen.Bounds;
                 int sw = screenRect.Width;
                 int sh = screenRect.Height;
-                int tw = Math.Min(1280, sw);
+                int cfgCloudW = (db != null && db.Settings != null && db.Settings.display != null && db.Settings.display.cloudMaxWidthPx >= 640) ? db.Settings.display.cloudMaxWidthPx : 1280;
+                int tw = Math.Min(cfgCloudW, sw);
                 int th = (int)(sh * ((float)tw / sw));
 
                 // Audio chunk update
@@ -642,7 +651,6 @@ namespace JDroidXDesk.Native
                     }
                 } catch { }
 
-                string b64 = null;
                 byte[] rawBytes = null;
                 using (Bitmap fullBmp = DxgiCaptureService.Instance.CaptureScreen(screenRect))
                 {
@@ -700,7 +708,7 @@ namespace JDroidXDesk.Native
                         {
                             ImageCodecInfo jpgEncoder = GetCachedJpegEncoder();
                             using (EncoderParameters ep = new EncoderParameters(1))
-                            using (EncoderParameter epParam = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 45L))
+                            using (EncoderParameter epParam = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, (db != null && db.Settings != null && db.Settings.display != null && db.Settings.display.cloudJpegQuality >= 10 && db.Settings.display.cloudJpegQuality <= 95) ? (long)db.Settings.display.cloudJpegQuality : 45L))
                             {
                                 ep.Param[0] = epParam;
                                 if (jpgEncoder != null) scaledBmp.Save(ms, jpgEncoder, ep);
@@ -754,9 +762,7 @@ namespace JDroidXDesk.Native
                                 }
                                 catch (Exception exStream)
                                 {
-                                    RuntimeLogger.LogWarn("STREAM_BIN", rUrl + " error: " + exStream.Message);
-                                    MarkRelayFailed(rUrl, 30);
-                                    continue;
+                                    RuntimeLogger.LogWarn("STREAM_BIN", rUrl + " error: " + exStream.Message + " -> falling back to push_frame");
                                 }
 
                                 // 2. Fallback to json base64 push
@@ -2556,14 +2562,16 @@ namespace JDroidXDesk.Native
 
             // Unified Server Activity Submenu (replaces separate tray_icon.ps1 icon)
             MenuItem serverActivityMenu = new MenuItem("🛠️ Server Activity");
-            serverActivityMenu.MenuItems.Add("🌐 Open Web Portal (Port 7700)", (s, e) => {
-                try { Process.Start("http://localhost:7700/jdroid-x-desk/index.html"); } catch { }
+            int trayGwPort = (db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.localPort > 0) ? db.Settings.connection.localPort : 7700;
+            string trayPublicUrl = (db != null && db.Settings != null && db.Settings.connection != null && !string.IsNullOrEmpty(db.Settings.connection.customDomain)) ? db.Settings.connection.customDomain.TrimEnd('/') : "https://desk.jdroid-x.com";
+            serverActivityMenu.MenuItems.Add("🌐 Open Web Portal (Port " + trayGwPort + ")", (s, e) => {
+                try { Process.Start("http://localhost:" + trayGwPort + "/jdroid-x-desk/index.html"); } catch { }
             });
-            serverActivityMenu.MenuItems.Add("🔗 Copy Public URL (desk.jdroid-x.com)", (s, e) => {
+            serverActivityMenu.MenuItems.Add("🔗 Copy Public URL (" + trayPublicUrl.Replace("https://", "").Replace("http://", "") + ")", (s, e) => {
                 try
                 {
-                    Clipboard.SetText("https://desk.jdroid-x.com");
-                    ShowToast("Public URL Copied", "https://desk.jdroid-x.com copied to clipboard.", "info");
+                    Clipboard.SetText(trayPublicUrl);
+                    ShowToast("Public URL Copied", trayPublicUrl + " copied to clipboard.", "info");
                 }
                 catch { }
             });

@@ -1923,12 +1923,21 @@ namespace JDroidXDesk.Native
                 string lastBrokenToastMsg = "";
                 DateTime lastBrokenToastUtc = DateTime.MinValue;
                 DateTime supervisorBootUtc = DateTime.UtcNow;
+                int bootGraceSec = (db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.bootGraceSeconds >= 0) ? db.Settings.connection.bootGraceSeconds : 20;
+                int supIntervalMs = (db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.supervisorIntervalMs >= 1000) ? db.Settings.connection.supervisorIntervalMs : 8000;
+                if (db != null && db.Settings != null && db.Settings.connection != null)
+                {
+                    CloudflareTunnelEngine.SetConfiguredDomain(db.Settings.connection.customDomain);
+                    relayController.BootGraceSeconds = bootGraceSec;
+                    relayController.DefaultCooldownSeconds = db.Settings.connection.relayCooldownSeconds > 0 ? db.Settings.connection.relayCooldownSeconds : 30;
+                    if (!string.IsNullOrEmpty(db.Settings.connection.customDomain)) relayController.ConfiguredDomain = db.Settings.connection.customDomain;
+                }
 
                 DependencySupervisor.Instance.OnIntegrationBroken += (msg) => {
                     try {
-                        if ((DateTime.UtcNow - supervisorBootUtc).TotalSeconds < 20)
+                        if ((DateTime.UtcNow - supervisorBootUtc).TotalSeconds < bootGraceSec)
                         {
-                            return; // Allow 20s cold-boot grace for server.js & cloudflared startup
+                            return; // Allow configurable cold-boot grace for server.js & cloudflared startup
                         }
                         if (string.Equals(msg, lastBrokenToastMsg, StringComparison.OrdinalIgnoreCase) &&
                             (DateTime.UtcNow - lastBrokenToastUtc).TotalSeconds < 300)
@@ -1959,7 +1968,7 @@ namespace JDroidXDesk.Native
                     } catch { }
                 };
 
-                DependencySupervisor.Instance.Start(8000);
+                DependencySupervisor.Instance.Start(supIntervalMs);
             }
             catch { }
 
