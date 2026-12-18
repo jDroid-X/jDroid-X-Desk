@@ -50,3 +50,14 @@ Sub-Panel Action Buttons:
 - InstallationManager.EnsureDefaultAutoStart() / SetAutoStartEnabled(): Enables HKCU\...\Run ("jDroid-X Desk" = "<exe> --tray") by default on first run and persists manual tray checkmark opt-out/opt-in in autostart.state.
 - MainForm.Main(): Added --tray / /tray silent tray startup mode (skipSplash=true, trayIcon.Visible=true, relay & discovery active).
 - Added License Agreement & Disclaimer dialog (MainForm.ShowLicenseAndDisclaimerDialog) wired into Tray Menu, MiniDeskForm hamburger menu, and Settings Studio License view.
+
+[2026-12-18] v2.5.5.16–v2.5.5.18 — Zero-Hardcode Grouped Settings Studio & End-to-End Backend Wiring:
+- Eliminated Cloudflared Master vs Quick-Tunnel conflict in scripts/run-services.ps1 (dynamic $PSScriptRoot, %LocalAppData%\jDroid-X-Desk\database.json lookup, and $tunnelId loaded before -Restart) and MainForm.cs.
+- Added 21 grouped, editable, database-persisted Settings items across General (4), Connection (6), Security (5), Display (3), and Account + Relational Device/Group Assignment (3), each with unified Save & Apply persistence:
+  * General: hideLocalTaskbar, requestComment, updateChannel, githubDownloadUrl
+  * Connection: localPort/tunnelPort, tunnelId, bootGraceSeconds, relayCooldownSeconds, heartbeatIntervalMs, supervisorIntervalMs
+  * Security: hostSupremacyEnabled, autoClipboardSync, p2pAutoReconnect, accessTimeout (wired), keyDedupMs, connectTimeoutSeconds
+  * Display: targetFps (wired), cloudMaxWidthPx, cloudJpegQuality
+  * Account (Relational): username, enterpriseTenant, licenseType, plus current DeviceItem name/accessLevel/groupId bound dynamically to db.Groups
+- End-to-End Runtime Wiring: targetFps drives CaptureAndPushLoop frame delay, keyDedupMs drives DispatchRemoteKey dedup guard, connectTimeoutSeconds drives ConnectionTimeoutSeconds property, bootGraceSeconds/relayCooldownSeconds drive RelaySessionController & DependencySupervisor, and DatabaseContext.Load() backfills defaults for legacy database.json files.
+- Source Control Hygiene: Removed stale autostart.state and added autostart.state to .gitignore.

@@ -390,7 +390,15 @@ namespace JDroidXDesk.Native
 
         private System.Windows.Forms.Timer connectingAnimationTimer;
         private int connectingPulseFrame = 0;
-        public const int ConnectionTimeoutSeconds = 45;
+        public int ConnectionTimeoutSeconds
+        {
+            get
+            {
+                return (db != null && db.Settings != null && db.Settings.access != null && db.Settings.access.connectTimeoutSeconds >= 5)
+                    ? db.Settings.access.connectTimeoutSeconds
+                    : 45;
+            }
+        }
         private string connectionStageMessage = "Initializing Connection...";
         public string ConnectionStageMessage { get { return connectionStageMessage; } }
         private int connectingProgressPct = 0;

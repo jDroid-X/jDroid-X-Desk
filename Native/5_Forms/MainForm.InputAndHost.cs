@@ -441,8 +441,10 @@ namespace JDroidXDesk.Native
                         }
                     }
                 } catch { }
-                int targetFps = (db != null && db.ServerConfig != null && db.ServerConfig.processingLimits != null && db.ServerConfig.processingLimits.maxFps > 0) ? db.ServerConfig.processingLimits.maxFps : 60;
-                int frameDelayMs = Math.Max(8, 1000 / targetFps);
+                int cfgDisplayFps = (db != null && db.Settings != null && db.Settings.display != null && db.Settings.display.targetFps > 0) ? db.Settings.display.targetFps : 60;
+                int maxCfgFps = (db != null && db.ServerConfig != null && db.ServerConfig.processingLimits != null && db.ServerConfig.processingLimits.maxFps > 0) ? db.ServerConfig.processingLimits.maxFps : 60;
+                int targetFps = Math.Min(cfgDisplayFps, maxCfgFps);
+                int frameDelayMs = Math.Max(8, 1000 / Math.Max(1, targetFps));
                 Thread.Sleep(pushSuccess ? frameDelayMs : 400);
             }
         }
@@ -1554,7 +1556,8 @@ namespace JDroidXDesk.Native
                 }
 
                 int nowTk = Environment.TickCount;
-                if (kc == lastDispatchedKeyCode && unchecked(nowTk - lastDispatchedKeyTick) < 15)
+                int dedupMs = (db != null && db.Settings != null && db.Settings.access != null && db.Settings.access.keyDedupMs >= 0) ? db.Settings.access.keyDedupMs : 25;
+                if (kc == lastDispatchedKeyCode && unchecked(nowTk - lastDispatchedKeyTick) < dedupMs)
                 {
                     return true;
                 }

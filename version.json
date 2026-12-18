@@ -1,9 +1,9 @@
 ﻿{
-    "version":  "2.5.5.17",
+    "version":  "2.5.5.18",
     "releaseDate":  "2026-12-18",
-    "exeSize":  858104,
-    "sha256":  "d8321e455a34f7119cffe1b328e9452afeb38c8e54affb2b77e2fbb15d308567",
+    "exeSize":  858616,
+    "sha256":  "e6a9f6130f1184207ef51d62e820bab85486e6d070e1ec2809688ff604dc8848",
     "minDeskSupported":  true,
     "exeUrl":  "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main/jDroid-X-Desk.exe",
-    "description":  "jDroid-X-Desk v2.5.5.17: Zero-Hardcode Grouped Settings Studio (21 Editable & Relational Items), Fixed run-services.ps1 Restart Bug & Compiler Warnings"
+    "description":  "jDroid-X-Desk v2.5.5.18: End-to-End Settings-to-Backend Wiring (targetFps, keyDedupMs, connectTimeoutSeconds), Clean Source Control & Updated Contract Docs"
 }

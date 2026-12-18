@@ -29,6 +29,7 @@ NativeTest.exe
 *.mindmap*
 jdroid-x-desk-mindmap*
 local_desk_identity.json
+autostart.state
 
 # Ephemeral runtime file transfers and backups
 transfers/
