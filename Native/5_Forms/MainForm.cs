@@ -29,9 +29,13 @@ namespace JDroidXDesk.Native
         {
             try
             {
-                string logFile = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "window_wake.log");
-                File.AppendAllText(logFile, string.Format("[{0}] WakeUp requested. MainUiContext={1}, MainInstance={2}, ActiveMiniForm={3}\r\n",
-                    DateTime.Now, MainUiContext != null, MainInstance != null, ActiveMiniForm != null));
+                string logFile = Path.Combine(InstallationManager.GetUserDataDirectory(), "logs", "window_wake.log");
+                try
+                {
+                    File.AppendAllText(logFile, string.Format("[{0}] WakeUp requested. MainUiContext={1}, MainInstance={2}, ActiveMiniForm={3}\r\n",
+                        DateTime.Now, MainUiContext != null, MainInstance != null, ActiveMiniForm != null));
+                }
+                catch { }
 
                 if (MainUiContext != null)
                 {
@@ -407,6 +411,10 @@ namespace JDroidXDesk.Native
                 else if (miniDeskForm != null && miniDeskForm.IsHandleCreated && !miniDeskForm.IsDisposed)
                 {
                     miniDeskForm.BeginInvoke(act);
+                }
+                else if (MainUiContext != null)
+                {
+                    MainUiContext.Post(_ => { try { act(); } catch { } }, null);
                 }
             }
             catch { }
@@ -871,9 +879,12 @@ namespace JDroidXDesk.Native
                         return;
                     }
 
-                    // If running outside the installed directory and not in dev workspace, prompt to install
+                    bool isHeadless = (args != null && (Array.IndexOf(args, "--headless") >= 0 || Array.IndexOf(args, "--worker") >= 0 || Array.IndexOf(args, "--daemon") >= 0));
+                    bool isTrayStart = (args != null && (Array.IndexOf(args, "--tray") >= 0 || Array.IndexOf(args, "/tray") >= 0));
+
+                    // If running outside the installed directory and not in dev workspace, prompt to install (skip on silent --tray / --headless boot)
                     bool isPortable = (args != null && args.Length > 0 && (args[0] == "--portable" || args[0] == "/portable"));
-                    if (!isPortable && !InstallationManager.IsRunningFromStandardDirectory() && !InstallationManager.IsDevWorkspaceDirectory())
+                    if (!isPortable && !isTrayStart && !isHeadless && !InstallationManager.IsRunningFromStandardDirectory() && !InstallationManager.IsDevWorkspaceDirectory())
                     {
                         DialogResult setupResult = MessageBox.Show(
                             "Welcome to jDroid-X-Desk!\n\n" +
@@ -909,8 +920,6 @@ namespace JDroidXDesk.Native
                 InstallationManager.EnsureDefaultAutoStart();
 
                 // Stage 5 / UI Flow: Branded System Splash Screen & Preflight Service Check
-                bool isHeadless = (args != null && (Array.IndexOf(args, "--headless") >= 0 || Array.IndexOf(args, "--worker") >= 0 || Array.IndexOf(args, "--daemon") >= 0));
-                bool isTrayStart = (args != null && (Array.IndexOf(args, "--tray") >= 0 || Array.IndexOf(args, "/tray") >= 0));
                 if (isHeadless)
                 {
                     IsHeadlessMode = true;
@@ -981,6 +990,7 @@ namespace JDroidXDesk.Native
                     mainApp.WindowState = FormWindowState.Minimized;
                     mainApp.ShowInTaskbar = false;
                     mainApp.Visible = false;
+                    if (!mainApp.IsHandleCreated) { IntPtr _ensureHwnd = mainApp.Handle; }
                     if (mainApp.TrayIcon != null) mainApp.TrayIcon.Visible = !IsHeadlessMode;
                     mainApp.StartEmbeddedRelayServer();
                     if (mainApp.TrayIcon != null) mainApp.TrayIcon.Visible = !IsHeadlessMode;
@@ -995,6 +1005,7 @@ namespace JDroidXDesk.Native
                     mainApp.WindowState = FormWindowState.Minimized;
                     mainApp.ShowInTaskbar = false;
                     mainApp.Visible = false;
+                    if (!mainApp.IsHandleCreated) { IntPtr _ensureHwnd = mainApp.Handle; }
 
                     mainApp.StartEmbeddedRelayServer();
                     if (mainApp.TrayIcon != null) mainApp.TrayIcon.Visible = true;

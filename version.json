@@ -1,9 +1,9 @@
 ﻿{
-    "version":  "2.5.5.7",
+    "version":  "2.5.5.8",
     "releaseDate":  "2026-12-18",
-    "exeSize":  831992,
-    "sha256":  "be9d1959c593520324a513409505929c2a972a20d0113071bc378d158e152692",
+    "exeSize":  832504,
+    "sha256":  "65224feee466cc0f77e4c228e189c11d79936f09135ad99b0fba5196d21b4445",
     "minDeskSupported":  true,
     "exeUrl":  "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main/jDroid-X-Desk.exe",
-    "description":  "jDroid-X-Desk v2.5.5.7: Semantic Version Peer Sync, OOPS MVC RelaySessionController Extraction, and Debounced DatabaseContext Save"
+    "description":  "jDroid-X-Desk v2.5.5.8: Silent --tray HWND & DispatchToUi Fallback, Non-Blocking Boot Guard, and User-Data Wake Log"
 }
