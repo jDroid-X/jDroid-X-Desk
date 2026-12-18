@@ -1,9 +1,9 @@
 ﻿{
-    "version":  "2.5.5.8",
+    "version":  "2.5.5.9",
     "releaseDate":  "2026-12-18",
-    "exeSize":  832504,
-    "sha256":  "65224feee466cc0f77e4c228e189c11d79936f09135ad99b0fba5196d21b4445",
+    "exeSize":  834552,
+    "sha256":  "cb418acdc6ffb1332635879db9480d8210aea7bcdde04c54f5648bb7a8e3de9e",
     "minDeskSupported":  true,
     "exeUrl":  "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main/jDroid-X-Desk.exe",
-    "description":  "jDroid-X-Desk v2.5.5.8: Silent --tray HWND & DispatchToUi Fallback, Non-Blocking Boot Guard, and User-Data Wake Log"
+    "description":  "jDroid-X-Desk v2.5.5.9: Fix Windows StartupApproved\\Run Override Blocking Boot Auto-Start"
 }

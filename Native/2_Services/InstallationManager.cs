@@ -401,14 +401,28 @@ namespace JDroidXDesk.Native
             return dir;
         }
 
+        private const string StartupApprovedRegKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+
         public static bool IsAutoStartEnabled()
         {
             try
             {
                 using (RegistryKey rk = Registry.CurrentUser.OpenSubKey(AutoStartRegKey, false))
                 {
-                    return rk != null && rk.GetValue(AutoStartValueName) != null;
+                    if (rk == null || rk.GetValue(AutoStartValueName) == null) return false;
                 }
+                using (RegistryKey sk = Registry.CurrentUser.OpenSubKey(StartupApprovedRegKey, false))
+                {
+                    if (sk != null)
+                    {
+                        byte[] data = sk.GetValue(AutoStartValueName) as byte[];
+                        if (data != null && data.Length > 0 && (data[0] & 0x01) != 0)
+                        {
+                            return false;
+                        }
+                    }
+                }
+                return true;
             }
             catch { return false; }
         }
@@ -433,6 +447,26 @@ namespace JDroidXDesk.Native
                         rk.DeleteValue(AutoStartValueName, false);
                     }
                 }
+
+                try
+                {
+                    using (RegistryKey sk = Registry.CurrentUser.OpenSubKey(StartupApprovedRegKey, true) ?? Registry.CurrentUser.CreateSubKey(StartupApprovedRegKey))
+                    {
+                        if (sk != null)
+                        {
+                            if (enabled)
+                            {
+                                byte[] approvedBytes = new byte[] { 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+                                sk.SetValue(AutoStartValueName, approvedBytes, RegistryValueKind.Binary);
+                            }
+                            else
+                            {
+                                sk.DeleteValue(AutoStartValueName, false);
+                            }
+                        }
+                    }
+                }
+                catch { }
                 return true;
             }
             catch { return false; }
