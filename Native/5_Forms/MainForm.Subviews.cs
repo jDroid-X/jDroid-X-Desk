@@ -526,6 +526,11 @@ namespace JDroidXDesk.Native
                     int dp;
                     if (int.TryParse(tbDiscPort.Text.Trim(), out dp) && dp > 0) db.Settings.connection.discoveryPort = dp;
                 };
+                TextBox tbP2pUdpPort = addTb("P2P UDP Hole-Punch Port (Default: 8090)", db.Settings.connection.p2pUdpPort > 0 ? db.Settings.connection.p2pUdpPort.ToString() : "8090");
+                tbP2pUdpPort.TextChanged += (s, e) => {
+                    int pp;
+                    if (int.TryParse(tbP2pUdpPort.Text.Trim(), out pp) && pp > 0) db.Settings.connection.p2pUdpPort = pp;
+                };
 
                 addH("Gateway, Tunnel & Timing Resilience (Zero-Hardcode)");
                 TextBox tbLocalGwPort = addTb("Local Central Gateway Port (Node.js Default: 7700)", db.Settings.connection.localPort > 0 ? db.Settings.connection.localPort.ToString() : "7700");
@@ -755,12 +760,16 @@ namespace JDroidXDesk.Native
             }
             else if (category == "Readme")
             {
+                long exeKb = 0;
+                try { if (File.Exists(Application.ExecutablePath)) exeKb = new FileInfo(Application.ExecutablePath).Length / 1024; } catch { }
+                int dynGwPort = GetConfiguredLocalGatewayPort();
+                int dynRelayPort = GetConfiguredRelayPort();
                 addH("📖 Readme: Architecture & Presentation Showcase");
-                addCard("jDroid-X-Desk Enterprise Remote Desktop", "Enterprise-grade remote desktop and machine administration workspace built with Senior Dynamic OOPS-based MVC standards. Single 117 KB universal Windows executable, zero external runtimes.");
+                addCard("jDroid-X-Desk Enterprise Remote Desktop", "Enterprise-grade remote desktop and machine administration workspace (v" + AutoUpdateManager.GetCurrentVersionString() + ") built with Senior Dynamic OOPS-based MVC standards. Portable " + exeKb + " KB Windows executable.");
                 addCard("1. Dynamic SHA-256 System Hardware Key", "Hardware-grounded 9-digit Desk ID (XXX-XXX-XXX) combining Windows MachineGuid, physical NIC MAC address, machine name, and CPU count. Permanent and unique across reboots.");
                 addCard("2. Google Remote Desktop 3-Card Interface", "1. Share this screen (Get Support), 2. Connect to another computer (Give Support), and 3. Recent Connections for 1-click reconnect.");
-                addCard("3. Dual Architecture & Distribution", "Standalone Native Portable Client (jDroid-X-Desk.exe pure C# .NET WinForms) alongside Full-Stack Web Gateway (Express.js + WebRTC on port 12345/7070).");
-                addCard("4. Universal Installation Artifacts", "jDroid-X-Desk.exe (117 KB), jDroid-X-Desk-Universal.zip (125 KB), Install-Or-Run.bat (SmartScreen unblocker), jDroid-X-Client.bat (technician runner).");
+                addCard("3. Dual Architecture & Distribution", "Standalone Native Portable Client (jDroid-X-Desk.exe pure C# .NET WinForms, Relay Port " + dynRelayPort + ") alongside Full-Stack Web Gateway (Express.js + WebRTC on Port " + dynGwPort + ").");
+                addCard("4. Universal Installation Artifacts", "jDroid-X-Desk.exe (" + exeKb + " KB), jDroid-X-Desk-Universal.zip, Install-Or-Run.bat (SmartScreen unblocker), jDroid-X-Client.bat (technician runner).");
 
                 addBtn("📂 Open README.md in System Viewer", () => {
                     try {
@@ -769,8 +778,8 @@ namespace JDroidXDesk.Native
                         else ShowToast("README.md not found in " + AppDomain.CurrentDomain.BaseDirectory);
                     } catch (Exception ex) { ShowToast("Could not open file: " + ex.Message); }
                 });
-                addBtn("🌐 Open Web Presentation (localhost:12345)", () => {
-                    try { Process.Start("http://localhost:12345/#system-settings"); } catch {}
+                addBtn("🌐 Open Web Console (localhost:" + dynGwPort + ")", () => {
+                    try { Process.Start("http://localhost:" + dynGwPort + "/jdroid-x-desk/index.html#system-settings"); } catch {}
                 });
                 addBtn("📁 Open App Installation Folder", () => {
                     try { Process.Start("explorer.exe", AppDomain.CurrentDomain.BaseDirectory); } catch {}
@@ -778,18 +787,24 @@ namespace JDroidXDesk.Native
             }
             else if (category == "Help")
             {
+                int dynGwPort = GetConfiguredLocalGatewayPort();
+                int dynRelayPort = GetConfiguredRelayPort();
+                int dynDiscPort = GetConfiguredDiscoveryPort();
+                int dynP2pPort = GetConfiguredP2PUdpPort();
                 addH("❓ Help & Multi-OS Operations Guide");
-                addCard("Cross-Platform Operational Procedures", "Windows 7/8/10/11: Native jDroid-X-Desk.exe or Install-Or-Run.bat.\nmacOS & Linux: npm install && node server.js -> http://localhost:12345.\nMobile (iOS/Android): Open Safari/Chrome to http://<HOST-IP>:12345.");
-                addCard("Network Ports & Firewall Matrix", "TCP 12345/7070: Local Web Interface & Express REST API\nUDP 21116: STUN/TURN Encrypted P2P UDP Handshake (hbbs)\nTCP 8088: Cloud Relay Server (Google Colab / Cloudflare)\nTCP 21117: Relay Data Stream (hbbr)");
-                addCard("Root Cause Analysis (RCA) Troubleshooting", "Scenario 1: STUN Handshake error -> Whitelist UDP 21116 in firewall.\nScenario 2: RTT > 120ms input lag -> Switch to Turbo 480p mode.\nScenario 3: SmartScreen block -> Run Install-Or-Run.bat.");
+                addCard("Cross-Platform Operational Procedures", "Windows 7/8/10/11: Native jDroid-X-Desk.exe or Install-Or-Run.bat.\nmacOS & Linux: npm install && node server.js -> http://localhost:" + dynGwPort + "/jdroid-x-desk/.\nMobile (iOS/Android): Open Safari/Chrome to http://<HOST-IP>:" + dynGwPort + "/jdroid-x-desk/.");
+                addCard("Network Ports & Firewall Matrix", "TCP " + dynGwPort + ": Central Web Gateway & REST API\nTCP " + dynRelayPort + ": Native Embedded Relay Engine\nUDP " + dynDiscPort + " / " + dynP2pPort + ": LAN Discovery & P2P UDP Hole-Punch\nUDP 21116 / TCP 21117: STUN/TURN & Backup Relay");
+                addCard("Root Cause Analysis (RCA) Troubleshooting", "Scenario 1: STUN Handshake error -> Whitelist UDP " + dynP2pPort + " & 21116 in firewall.\nScenario 2: RTT > 120ms input lag -> Adjust Cloud Max Width / Quality in Display Settings.\nScenario 3: SmartScreen block -> Run Install-Or-Run.bat.");
 
                 addBtn("📋 Copy Diagnostic System Telemetry to Clipboard", () => {
                     try {
-                        string telem = string.Format("jDroid-X-Desk v2.0.0 Diagnostic Report\nHost: {0}\nDesk ID: {1}\nOS: {2}\nIP: {3}\nColab Relay: {4}\nTimestamp: {5}",
+                        string telem = string.Format("jDroid-X-Desk v{0} Diagnostic Report\nHost: {1}\nDesk ID: {2}\nOS: {3}\nIP: {4}\nPorts: GW={5}, Relay={6}, Disc={7}, P2P={8}\nColab/Cloud Relay: {9}\nTimestamp: {10}",
+                            AutoUpdateManager.GetCurrentVersionString(),
                             currentHostDesktop != null ? currentHostDesktop.Name : Environment.MachineName,
                             currentHostDesktop != null ? currentHostDesktop.RemoteId : "Unknown",
                             Environment.OSVersion.ToString(),
                             currentHostDesktop != null ? currentHostDesktop.Ip : "127.0.0.1",
+                            dynGwPort, dynRelayPort, dynDiscPort, dynP2pPort,
                             db.Settings.connection.relayServer,
                             DateTime.UtcNow.ToString("o"));
                         Clipboard.SetText(telem);
@@ -798,10 +813,7 @@ namespace JDroidXDesk.Native
                 });
                 addBtn("🌐 Open Online Help & RCA Guide", () => {
                     try {
-                        int aPort = (EmbeddedRelayServer.Instance != null && EmbeddedRelayServer.Instance.AdminPort > 0)
-                            ? EmbeddedRelayServer.Instance.AdminPort
-                            : ((db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.localPort > 0) ? db.Settings.connection.localPort : 12345);
-                        Process.Start("http://localhost:" + aPort + "/#system-settings");
+                        Process.Start("http://localhost:" + dynGwPort + "/jdroid-x-desk/index.html#system-settings");
                     } catch {}
                 });
             }
@@ -873,9 +885,7 @@ namespace JDroidXDesk.Native
             btnWebBackup.FlatAppearance.BorderSize = 0;
             btnWebBackup.Click += (s, e) => {
                 try {
-                    int aPort = (EmbeddedRelayServer.Instance != null && EmbeddedRelayServer.Instance.AdminPort > 0)
-                        ? EmbeddedRelayServer.Instance.AdminPort
-                        : ((db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.localPort > 0) ? db.Settings.connection.localPort : 12345);
+                    int aPort = GetConfiguredLocalGatewayPort();
                     Process.Start("http://localhost:" + aPort + "/admin.html");
                     ShowToast("Launched Web Admin Backup in Browser (Port " + aPort + ")");
                 } catch (Exception ex) {
@@ -1743,9 +1753,7 @@ namespace JDroidXDesk.Native
             ThreadPool.QueueUserWorkItem(delegate {
                 bool synced = false;
                 try {
-                    int aPort = (EmbeddedRelayServer.Instance != null && EmbeddedRelayServer.Instance.AdminPort > 0)
-                        ? EmbeddedRelayServer.Instance.AdminPort
-                        : ((db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.localPort > 0) ? db.Settings.connection.localPort : 12345);
+                    int aPort = GetConfiguredLocalGatewayPort();
                     string endpoint = "http://127.0.0.1:" + aPort + "/api/admin/engine/switch";
                     HttpWebRequest req = (HttpWebRequest)WebRequest.Create(endpoint);
                     req.Method = "POST";

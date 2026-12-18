@@ -8,13 +8,36 @@ const path = require('path');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
 const IS_DEV_WORKSPACE = fs.existsSync(path.join(ROOT_DIR, 'compile_native.bat'));
-const LOCAL_APP_DATA_DB = process.env.LOCALAPPDATA
-    ? path.join(process.env.LOCALAPPDATA, 'jDroid-X-Desk', 'database.json')
+const LOCAL_APP_DATA_DIR = process.env.LOCALAPPDATA
+    ? path.join(process.env.LOCALAPPDATA, 'jDroid-X-Desk')
     : null;
-const DB_PATH = (!IS_DEV_WORKSPACE && LOCAL_APP_DATA_DB && fs.existsSync(LOCAL_APP_DATA_DB))
+const LOCAL_APP_DATA_DB = LOCAL_APP_DATA_DIR
+    ? path.join(LOCAL_APP_DATA_DIR, 'database.json')
+    : null;
+const ROOT_DB_PATH = path.join(ROOT_DIR, 'database.json');
+// SSOT: Production installs ALWAYS share %LocalAppData%\jDroid-X-Desk\database.json with C# Native DatabaseContext;
+// dev workspace shares ROOT_DIR\database.json across both Node.js and Native.
+if (!IS_DEV_WORKSPACE && LOCAL_APP_DATA_DB && !fs.existsSync(LOCAL_APP_DATA_DB)) {
+    try {
+        if (!fs.existsSync(LOCAL_APP_DATA_DIR)) fs.mkdirSync(LOCAL_APP_DATA_DIR, { recursive: true });
+        if (fs.existsSync(ROOT_DB_PATH)) fs.copyFileSync(ROOT_DB_PATH, LOCAL_APP_DATA_DB);
+    } catch (_) {}
+}
+const DB_PATH = (!IS_DEV_WORKSPACE && LOCAL_APP_DATA_DB)
     ? LOCAL_APP_DATA_DB
-    : path.join(ROOT_DIR, 'database.json');
+    : ROOT_DB_PATH;
 const MODELS_DB_PATH = path.join(__dirname, 'database.json');
+
+function getDynamicAppVersion() {
+    try {
+        const verPath = path.join(ROOT_DIR, 'version.json');
+        if (fs.existsSync(verPath)) {
+            const vData = JSON.parse(fs.readFileSync(verPath, 'utf8'));
+            if (vData && vData.version) return String(vData.version).trim();
+        }
+    } catch (_) {}
+    return '2.5.5.22';
+}
 
 const defaultUserProfile = process.env.USERPROFILE || 'C:\\Users\\Public';
 const defaultAppData = process.env.APPDATA || path.join(defaultUserProfile, 'AppData', 'Roaming');
@@ -44,19 +67,20 @@ const DEFAULT_SETTINGS = {
         startupMode: 'mini',
         githubDownloadUrl: 'https://github.com/jDroid-X/jDroid-X-Desk/raw/main/jDroid-X-Desk.exe',
         nativeCompanionPort: 8088,
-        targetReleaseVersion: '2.5.0'
+        targetReleaseVersion: getDynamicAppVersion()
     },
     connection: {
         allowDirectConnections: true,
         directConnections: true,
-        localPort: 7070,
+        localPort: 7700,
         relayPort: 8088,
-        relayServer: 'http://127.0.0.1:8088',
+        relayServer: 'https://desk.jdroid-x.com',
         customDomain: 'https://desk.jdroid-x.com',
         portalUrl: 'https://www.jdroid-x.com',
         tunnelPort: 7700,
         tunnelId: 'ad79a58a-f017-49a0-a560-7f654565a482',
         discoveryPort: 8089,
+        p2pUdpPort: 8090,
         lanDiscovery: true,
         proxyMode: 'detect',
         proxyType: 'HTTP(S)',
@@ -377,6 +401,24 @@ function normalizeRelationalCollections(parsed) {
             }
         }
     }
+    // Relational Integrity Guard: Ensure every device belongs to a valid groupId and update member counts
+    if (Array.isArray(parsed.devices) && Array.isArray(parsed.groups) && parsed.groups.length > 0) {
+        const fallbackGrp = parsed.groups[0];
+        for (const d of parsed.devices) {
+            if (!d) continue;
+            const grpById = d.groupId ? parsed.groups.find(g => g.id === d.groupId) : null;
+            const grpByName = !grpById && d.group ? parsed.groups.find(g => g.name === d.group) : null;
+            const resolved = grpById || grpByName || fallbackGrp;
+            if (resolved) {
+                if (d.groupId !== resolved.id) { d.groupId = resolved.id; changed = true; }
+                if (d.group !== resolved.name) { d.group = resolved.name; changed = true; }
+            }
+        }
+        for (const g of parsed.groups) {
+            const count = parsed.devices.filter(d => d && d.groupId === g.id).length;
+            if (g.members !== count) { g.members = count; changed = true; }
+        }
+    }
     return changed;
 }
 
@@ -463,6 +505,16 @@ function readDB() {
             }
         }
         if (normalizeRelationalCollections(parsed)) dirty = true;
+        if (parsed.settings && parsed.settings.connection) {
+            if (!parsed.settings.connection.localPort || parsed.settings.connection.localPort === 7070) {
+                parsed.settings.connection.localPort = parsed.settings.connection.tunnelPort || 7700;
+                dirty = true;
+            }
+            if (!parsed.settings.connection.p2pUdpPort || parsed.settings.connection.p2pUdpPort <= 0) {
+                parsed.settings.connection.p2pUdpPort = 8090;
+                dirty = true;
+            }
+        }
         if (purgeOldLogs(parsed)) dirty = true;
         if (dirty) writeDB(parsed);
         return parsed;

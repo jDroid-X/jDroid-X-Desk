@@ -1,9 +1,9 @@
-﻿{
-    "version":  "2.5.5.22",
+{
+    "version":  "2.5.5.23",
     "releaseDate":  "2026-12-18",
-    "exeSize":  912376,
-    "sha256":  "87db77b1a4c6d1ad30d6f8a2e0e1f1409cda8e7ff1d8c4170289251f362f33c1",
+    "exeSize":  877560,
+    "sha256":  "a62b9143189678f49445ccce58cee19cba6fc04dcb33ca29bf5afd5d77ad4f4c",
     "minDeskSupported":  true,
     "exeUrl":  "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main/jDroid-X-Desk.exe",
-    "description":  "jDroid-X-Desk v2.5.5.22: Eliminate multi-instance conflicts, headless mutex hijacks, dual port 12345 bindings, customDomain overwrites, and wire hideLocalTaskbar & requestComment"
+    "description":  "jDroid-X-Desk v2.5.5.23: HTTP/1.1 Keep-Alive eliminating 8088 TIME_WAIT exhaustion, DB/autostart split-brain fixes, zero-hardcode purge, and 100% Web-Native Settings Studio relational parity"
 }

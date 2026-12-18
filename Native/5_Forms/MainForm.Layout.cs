@@ -274,7 +274,7 @@ namespace JDroidXDesk.Native
                 btnWeb.FlatAppearance.BorderSize = 0;
                 btnWeb.Click += (s, e) => {
                     try {
-                        Process.Start("http://localhost:12345/admin.html");
+                        Process.Start("http://localhost:" + GetConfiguredLocalGatewayPort() + "/jdroid-x-desk/admin.html");
                         ShowToast("Opened Web Admin Backup in Browser");
                     } catch (Exception ex) {
                         ShowToast("Could not open browser: " + ex.Message);
@@ -464,7 +464,7 @@ namespace JDroidXDesk.Native
             TabPage tabTraffic = new TabPage("📡 Relay & Traffic Output");
             tabTraffic.BackColor = Color.FromArgb(9, 13, 22);
             lbTrafficLogs = new ListBox { Dock = DockStyle.Fill, BackColor = Color.FromArgb(12, 16, 28), ForeColor = Color.FromArgb(203, 213, 225), Font = new Font("Consolas", 8.5f), BorderStyle = BorderStyle.None };
-            lbTrafficLogs.Items.Add("[INIT] Rendezvous client bound to UDP 0.0.0.0:7070");
+            lbTrafficLogs.Items.Add("[INIT] Rendezvous client bound to UDP 0.0.0.0:" + GetConfiguredP2PUdpPort() + " & Discovery UDP :" + GetConfiguredDiscoveryPort());
             lbTrafficLogs.Items.Add("[NAT] STUN test: Full Cone NAT detected. Direct P2P hole-punching enabled.");
             lbTrafficLogs.Items.Add("[RELAY] Registered node on relay.jdroid-x.net:21116 (Status: ONLINE)");
             lbTrafficLogs.Items.Add("[SECURITY] Handshake cipher negotiated: TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384");

@@ -117,9 +117,13 @@ del %SCRIPT% >nul 2>&1
 ECHO [+] Desktop shortcut 'jDroid-X-Desk' created.
 ECHO [+] Start Menu shortcut 'jDroid-X-Desk' created.
 
-:: Register in Windows Installed Apps Registry (HKCU)
+:: Register in Windows Installed Apps Registry (HKCU) with dynamic version from version.json
+set "APP_VER=2.5.5.23"
+if exist "%INSTALL_DIR%\version.json" (
+    for /f "usebackq delims=" %%v in (`powershell -NoProfile -Command "try{(Get-Content '%INSTALL_DIR%\version.json' -Raw|ConvertFrom-Json).version}catch{}"`) do if not "%%v"=="" set "APP_VER=%%v"
+)
 reg add "HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\jDroid-X-Desk" /v "DisplayName" /t REG_SZ /d "jDroid-X-Desk Remote Workstation" /f >nul 2>&1
-reg add "HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\jDroid-X-Desk" /v "DisplayVersion" /t REG_SZ /d "2.5.0" /f >nul 2>&1
+reg add "HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\jDroid-X-Desk" /v "DisplayVersion" /t REG_SZ /d "!APP_VER!" /f >nul 2>&1
 reg add "HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\jDroid-X-Desk" /v "Publisher" /t REG_SZ /d "jDroid-X Studio" /f >nul 2>&1
 reg add "HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\jDroid-X-Desk" /v "InstallLocation" /t REG_SZ /d "%INSTALL_DIR%" /f >nul 2>&1
 reg add "HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\jDroid-X-Desk" /v "DisplayIcon" /t REG_SZ /d "%INSTALL_DIR%\jDroid-X-Desk.exe,0" /f >nul 2>&1

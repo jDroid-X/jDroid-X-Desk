@@ -50,12 +50,38 @@ try {
         $NotifyIcon.Icon = [System.Drawing.SystemIcons]::Application
     }
 
-    $NotifyIcon.Text = "jDroid-X Desk (desk.jdroid-x.com : HTTP 200)"
+    # Dynamic Configuration SSOT (LocalAppData DB in packaged installs, Workspace DB in dev)
+    $gwPort = 7700
+    $publicUrl = "https://desk.jdroid-x.com"
+    $isDevWs = Test-Path (Join-Path $WorkspaceDir "compile_native.bat")
+    $localAppDb = if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA "jDroid-X-Desk\database.json" } else { "" }
+    $dbPath = if (-not $isDevWs -and $localAppDb -and (Test-Path $localAppDb)) { $localAppDb } else { Join-Path $WorkspaceDir "database.json" }
+    if (Test-Path $dbPath) {
+        try {
+            $dbJson = Get-Content $dbPath -Raw | ConvertFrom-Json
+            if ($dbJson.settings.connection.localPort -and [int]$dbJson.settings.connection.localPort -gt 0 -and [int]$dbJson.settings.connection.localPort -ne 7070) {
+                $gwPort = [int]$dbJson.settings.connection.localPort
+            } elseif ($dbJson.settings.connection.tunnelPort -and [int]$dbJson.settings.connection.tunnelPort -gt 0) {
+                $gwPort = [int]$dbJson.settings.connection.tunnelPort
+            }
+            if ($dbJson.settings.connection.customDomain -and $dbJson.settings.connection.customDomain -match '^https://') {
+                $publicUrl = $dbJson.settings.connection.customDomain.TrimEnd('/')
+            }
+        } catch {}
+    }
+    $publicHost = ($publicUrl -replace '^https?://', '').TrimEnd('/')
+
+    $NotifyIcon.Text = "jDroid-X Desk ($publicHost : HTTP 200)"
     $NotifyIcon.Visible = $True
 
-    # Helper: Open Application in Standalone Desktop Window
+    # Helper: Open Native App when available, else Standalone Web Console
     $OpenAppAction = {
-        $appUrl = "http://localhost:7700/jdroid-x-desk/index.html"
+        $exePathLocal = Join-Path $WorkspaceDir "jDroid-X-Desk.exe"
+        if (Test-Path $exePathLocal) {
+            Start-Process $exePathLocal -ArgumentList "--mini" -WorkingDirectory $WorkspaceDir
+            return
+        }
+        $appUrl = "http://localhost:$gwPort/jdroid-x-desk/index.html"
         $edge86 = "$env:ProgramFiles(x86)\Microsoft\Edge\Application\msedge.exe"
         $edge64 = "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe"
         $chrome64 = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
@@ -88,7 +114,7 @@ try {
 
     # Title Banner (Disabled)
     $HeaderItem = New-Object System.Windows.Forms.MenuItem
-    $HeaderItem.Text = "jDroid-X Desk • Online (Port 7700)"
+    $HeaderItem.Text = "jDroid-X Desk • Online (Port $gwPort)"
     $HeaderItem.Enabled = $False
     $ContextMenu.MenuItems.Add($HeaderItem) | Out-Null
 
@@ -102,15 +128,20 @@ try {
     $OpenItem.Add_Click($OpenAppAction)
     $ContextMenu.MenuItems.Add($OpenItem) | Out-Null
 
-    # Copy Desk ID
+    # Copy Desk ID (Dynamic from local_desk_identity.json or deterministic machine hash)
     $CopyIdItem = New-Object System.Windows.Forms.MenuItem
-    $deskId = "381-422-623"
+    $deskId = ""
     $idFile = Join-Path $WorkspaceDir "local_desk_identity.json"
     if (Test-Path $idFile) {
         try {
             $idJson = Get-Content $idFile -Raw | ConvertFrom-Json
             if ($idJson.deskId) { $deskId = $idJson.deskId }
         } catch {}
+    }
+    if (-not $deskId) {
+        $hBytes = [System.Security.Cryptography.MD5]::Create().ComputeHash([System.Text.Encoding]::UTF8.GetBytes($env:COMPUTERNAME))
+        $numVal = [BitConverter]::ToUInt32($hBytes, 0) % 900000000 + 100000000
+        $deskId = "{0:000-000-000}" -f $numVal
     }
     $CopyIdItem.Text = "Copy Desk ID ($deskId)"
     $CopyIdItem.Add_Click({
@@ -121,10 +152,10 @@ try {
 
     # Copy Public URL
     $CopyUrlItem = New-Object System.Windows.Forms.MenuItem
-    $CopyUrlItem.Text = "Copy Public URL (desk.jdroid-x.com)"
+    $CopyUrlItem.Text = "Copy Public URL ($publicHost)"
     $CopyUrlItem.Add_Click({
-        [System.Windows.Forms.Clipboard]::SetText("https://desk.jdroid-x.com")
-        $NotifyIcon.ShowBalloonTip(2000, "Public URL Copied", "https://desk.jdroid-x.com copied to clipboard.", [System.Windows.Forms.ToolTipIcon]::Info)
+        [System.Windows.Forms.Clipboard]::SetText($publicUrl)
+        $NotifyIcon.ShowBalloonTip(2000, "Public URL Copied", "$publicUrl copied to clipboard.", [System.Windows.Forms.ToolTipIcon]::Info)
     })
     $ContextMenu.MenuItems.Add($CopyUrlItem) | Out-Null
 
@@ -143,11 +174,12 @@ try {
     })
     $ContextMenu.MenuItems.Add($RestartItem) | Out-Null
 
-    # Autostart on Windows Boot (Unattended Access Host)
+    # Autostart on Windows Boot (Unified with InstallationManager: prefer jDroid-X-Desk.exe --tray)
     $regRunPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
     $regRunName = "jDroid-X Desk"
+    $exePathBoot = Join-Path $WorkspaceDir "jDroid-X-Desk.exe"
     $psPath = Join-Path $WorkspaceDir "scripts\run-services.ps1"
-    $runCmd = "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$psPath`" -Silent"
+    $runCmd = if (Test-Path $exePathBoot) { "`"$exePathBoot`" --tray" } else { "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$psPath`" -Silent" }
 
     $AutoStartItem = New-Object System.Windows.Forms.MenuItem
     $isAutoStartOn = $False
@@ -180,9 +212,9 @@ try {
     $ExitItem = New-Object System.Windows.Forms.MenuItem
     $ExitItem.Text = "Stop All Services && Exit"
     $ExitItem.Add_Click({
-        # Stop node gateway on 7700
+        # Stop configured node gateway port
         try {
-            $portProcs = Get-NetTCPConnection -LocalPort 7700 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique
+            $portProcs = Get-NetTCPConnection -LocalPort $gwPort -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique
             foreach ($p in $portProcs) { Stop-Process -Id $p -Force -ErrorAction SilentlyContinue }
         } catch {}
 

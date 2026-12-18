@@ -64,7 +64,7 @@ namespace JDroidXDesk.Native
                     if (currentHostDesktop != null)
                     {
                         g.DrawString("Active Host: " + currentHostDesktop.Name + " [" + currentHostDesktop.RemoteId + "]", fCode, bBlue, cardX + 20, cardY + 85);
-                        g.DrawString("IP Address : " + currentHostDesktop.Ip + ":7070 (AES-256)", fCode, bWhite, cardX + 20, cardY + 110);
+                        g.DrawString("IP Address : " + currentHostDesktop.Ip + ":" + GetConfiguredRelayPort() + " (AES-256)", fCode, bWhite, cardX + 20, cardY + 110);
                         g.DrawString("Role       : " + currentHostDesktop.Role, fCode, bMuted, cardX + 20, cardY + 135);
                     }
                     string relayDisplay = !string.IsNullOrEmpty(db.Settings.connection.customDomain) ? db.Settings.connection.customDomain : db.Settings.connection.relayServer;

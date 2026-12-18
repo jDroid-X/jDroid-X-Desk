@@ -232,14 +232,14 @@ app.get('/api/version', (req, res) => {
             manifestVer = JSON.parse(fs.readFileSync(vjPath, 'utf8')).version;
         }
     } catch (_) {}
-    const targetVersion = manifestVer || generalSettings.targetReleaseVersion || '2.5.1.7';
+    const targetVersion = manifestVer || generalSettings.targetReleaseVersion || '2.5.5.23';
     const githubUrl = generalSettings.githubDownloadUrl || 'https://github.com/jDroid-X/jDroid-X-Desk/raw/main/jDroid-X-Desk.exe';
     const companionPort = connectionSettings.relayPort || generalSettings.nativeCompanionPort || 8088;
 
     res.status(200).json({
         success: true,
         name: 'jDroid-X-Desk',
-        version: '2.0.0',
+        version: targetVersion,
         targetReleaseVersion: targetVersion,
         githubDownloadUrl: githubUrl,
         nativeCompanionPort: companionPort,

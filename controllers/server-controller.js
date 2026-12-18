@@ -60,6 +60,7 @@ class ServerController {
         } = dbContext;
 
         const ROOT_DIR = path.resolve(__dirname, '..');
+        const nativeKeepAliveAgent = new http.Agent({ keepAlive: true, keepAliveMsecs: 15000, maxSockets: 16 });
         let cachedNativePort = 8088;
         let cachedNativePortAt = 0;
         const getCachedNativePort = () => {
@@ -252,6 +253,7 @@ class ServerController {
                 addedAt: new Date().toISOString()
             };
             db.devices.push(d);
+            groups.forEach(g => { g.members = db.devices.filter(x => x.groupId === g.id).length; });
             writeDB(db);
             res.json({ success: true, data: d });
         });
@@ -285,6 +287,7 @@ class ServerController {
             }
 
             db.devices[i] = { ...db.devices[i], ...updatedData, updatedAt: new Date().toISOString() };
+            groups.forEach(g => { g.members = db.devices.filter(x => x.groupId === g.id).length; });
             writeDB(db);
             res.json({ success: true, data: db.devices[i] });
         });
@@ -293,6 +296,9 @@ class ServerController {
             const db = readDB();
             if (!Array.isArray(db.devices)) db.devices = [];
             db.devices = db.devices.filter(d => d.id !== req.params.id);
+            if (Array.isArray(db.groups)) {
+                db.groups.forEach(g => { g.members = db.devices.filter(x => x.groupId === g.id).length; });
+            }
             writeDB(db);
             res.json({ success: true });
         });
@@ -373,7 +379,8 @@ class ServerController {
                 const tunnelPath = path.join(ROOT_DIR, 'colab_tunnel.txt');
                 if (fs.existsSync(tunnelPath)) {
                     const tunnelUrl = fs.readFileSync(tunnelPath, 'utf-8').trim();
-                    if (tunnelUrl && tunnelUrl.includes('.trycloudflare.com')) {
+                    const curCustom = db.settings && db.settings.connection && db.settings.connection.customDomain;
+                    if (tunnelUrl && tunnelUrl.includes('.trycloudflare.com') && (!curCustom || !curCustom.startsWith('https://'))) {
                         db.settings = db.settings || {};
                         db.settings.connection = db.settings.connection || {};
                         db.settings.connection.relayServer = tunnelUrl;
@@ -661,11 +668,18 @@ class ServerController {
                 return res.status(400).json({ success: false, error: 'Field "targetId" or "remoteId" is required.' });
             }
             const db = readDB();
+            const trimmedTarget = targetId.trim();
+            const cleanTargetKey = normalizeId(trimmedTarget);
+            const matchedDev = (db.devices || []).find(d =>
+                d && (d.id === trimmedTarget || d.remoteId === trimmedTarget || (cleanTargetKey && normalizeId(d.remoteId || d.id) === cleanTargetKey))
+            );
             const session = {
                 id: `SES-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-                targetId: targetId.trim(),
-                remoteId: targetId.trim(),
-                targetName: (req.body.targetName || req.body.alias || 'Secondary Workstation').trim(),
+                targetId: trimmedTarget,
+                remoteId: trimmedTarget,
+                deviceId: matchedDev ? matchedDev.id : null,
+                groupId: matchedDev ? (matchedDev.groupId || null) : null,
+                targetName: (req.body.targetName || req.body.alias || (matchedDev && matchedDev.name) || 'Secondary Workstation').trim(),
                 sourceId: (req.body.sourceId || 'PRIMARY-LOCAL').trim(),
                 status: 'ACTIVE',
                 protocol: req.body.protocol || 'Windows Remote Assistance / P2P',
@@ -1284,7 +1298,7 @@ class ServerController {
 
             // Fallback proxy to native port if not in cloud relay memory
             const nativePort = getCachedNativePort();
-            const proxyReq = http.get(`http://127.0.0.1:${nativePort}/api/relay/frame_bin?targetId=${encodeURIComponent(targetId)}`, { timeout: 1000 }, (pRes) => {
+            const proxyReq = http.get(`http://127.0.0.1:${nativePort}/api/relay/frame_bin?targetId=${encodeURIComponent(targetId)}`, { agent: nativeKeepAliveAgent, timeout: 1000 }, (pRes) => {
                 if (pRes.statusCode === 200) {
                     res.setHeader('Content-Type', pRes.headers['content-type'] || 'image/jpeg');
                     res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
@@ -1320,8 +1334,8 @@ class ServerController {
 
             // Fallback proxy to native port
             const db = readDB();
-            const nativePort = dbContext.getNativePort(db);
-            const proxyReq = http.get(`http://127.0.0.1:${nativePort}/api/relay/frame?targetId=${encodeURIComponent(targetId)}`, { timeout: 1000 }, (pRes) => {
+            const nativePort = getCachedNativePort();
+            const proxyReq = http.get(`http://127.0.0.1:${nativePort}/api/relay/frame?targetId=${encodeURIComponent(targetId)}`, { agent: nativeKeepAliveAgent, timeout: 1000 }, (pRes) => {
                 let data = '';
                 pRes.on('data', chunk => data += chunk);
                 pRes.on('end', () => {
@@ -1402,17 +1416,18 @@ class ServerController {
 
             queueRelayInput(targetId, req.body || {});
 
-            // Also proxy to native port if host is local
-            const nativePort = dbContext.getNativePort(db);
+            // Also proxy to native port if host is local (reuse keep-alive TCP socket pool)
+            const nativePort = getCachedNativePort();
             const postData = JSON.stringify(req.body || {});
             const pReq = http.request(`http://127.0.0.1:${nativePort}/api/relay/push_input`, {
                 method: 'POST',
+                agent: nativeKeepAliveAgent,
                 timeout: 500,
                 headers: {
                     'Content-Type': 'application/json',
                     'Content-Length': Buffer.byteLength(postData)
                 }
-            }, () => {});
+            }, (pRes) => { pRes.resume(); });
             pReq.on('timeout', () => { pReq.destroy(); });
             pReq.on('error', () => {});
             pReq.write(postData);
@@ -2173,12 +2188,15 @@ class ServerController {
             if (!isWin) return res.status(400).json({ success: false, error: 'Autostart is only supported on Windows.' });
 
             const enabled = Boolean(req.body && (req.body.enabled === true || req.body.enabled === 'true'));
+            const nativeExe = path.join(ROOT_DIR, 'jDroid-X-Desk.exe');
             const psPath = path.join(__dirname, '..', 'scripts', 'run-services.ps1');
-            const targetCmd = `powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "${psPath}" -Silent`;
+            const targetCmd = fs.existsSync(nativeExe)
+                ? `"${nativeExe}" --tray`
+                : `powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "${psPath}" -Silent`;
 
             try {
                 if (enabled) {
-                    child_process.execSync(`reg add "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" /v "jDroid-X Desk" /t REG_SZ /d "${targetCmd}" /f`, { stdio: 'ignore' });
+                    child_process.execSync(`reg add "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" /v "jDroid-X Desk" /t REG_SZ /d "${targetCmd.replace(/"/g, '\\"')}" /f`, { stdio: 'ignore' });
                 } else {
                     child_process.execSync('reg delete "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" /v "jDroid-X Desk" /f', { stdio: 'ignore' });
                 }
@@ -2188,6 +2206,7 @@ class ServerController {
                 if (!db.settings) db.settings = {};
                 if (!db.settings.general) db.settings.general = {};
                 db.settings.general.runAtStartup = enabled;
+                db.settings.general.autoStartup = enabled;
                 writeDB(db);
 
                 return res.json({ success: true, enabled });
@@ -2206,7 +2225,7 @@ class ServerController {
 
             // Fallback proxy to native port
             const nativePort = getCachedNativePort();
-            const pReq = http.get(`http://127.0.0.1:${nativePort}/api/relay/input?targetId=${encodeURIComponent(targetId)}`, { timeout: 600 }, (pRes) => {
+            const pReq = http.get(`http://127.0.0.1:${nativePort}/api/relay/input?targetId=${encodeURIComponent(targetId)}`, { agent: nativeKeepAliveAgent, timeout: 600 }, (pRes) => {
                 let data = '';
                 pRes.on('data', chunk => data += chunk);
                 pRes.on('end', () => {
@@ -2296,6 +2315,7 @@ class ServerController {
             const clientPublicIp = (req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for'] || req.ip || '').replace('::ffff:', '').split(',')[0].trim();
             const db = readDB();
             const fallbackTunnel = (db && db.settings && db.settings.connection && (db.settings.connection.customDomain || db.settings.connection.relayServer)) || 'https://desk.jdroid-x.com';
+            const fallbackVer = (db && db.settings && db.settings.general && db.settings.general.targetReleaseVersion) || '2.5.5.23';
             const edgeTunnel = tunnelUrl || (fs.existsSync(path.join(ROOT_DIR, 'colab_tunnel.txt')) ? fs.readFileSync(path.join(ROOT_DIR, 'colab_tunnel.txt'), 'utf8').trim() : fallbackTunnel);
 
             const nodeRecord = {
@@ -2307,7 +2327,7 @@ class ServerController {
                 status: 'ONLINE',
                 lastHeartbeat: Date.now(),
                 os: os || 'Windows',
-                version: version || '2.0.0',
+                version: version || fallbackVer,
                 capabilities: capabilities || { webrtc: true, p2p: true, dxgi: true, audio: true }
             };
 
@@ -2559,7 +2579,9 @@ class ServerController {
                 const devId = 'JDX-' + hash.substring(0, 4) + '-' + hash.substring(4, 8);
                 res.json({ success: true, deviceId: devId, hardwareId: devId });
             } catch (err) {
-                res.json({ success: true, deviceId: '381-422-623', hardwareId: '381-422-623', passcode: '859-542' });
+                const hash = crypto.createHash('md5').update(os.hostname()).digest('hex').toUpperCase();
+                const devId = 'JDX-' + hash.substring(0, 4) + '-' + hash.substring(4, 8);
+                res.json({ success: true, deviceId: devId, hardwareId: devId });
             }
         });
 
@@ -2734,14 +2756,15 @@ class ServerController {
             let curEngine = req.query.engine || (db.serverConfig ? db.serverConfig.activeEngine : 'jdroidRelay');
             if (curEngine === 'googleColab' || curEngine === 'colab') curEngine = 'jdroidRelay';
 
+            const nativePort = dbContext.getNativePort(db);
             const enginePortMap = {
-                jdroidRelay: 8088,
+                jdroidRelay: nativePort,
                 sunshine: 47990,
                 rustdesk: 21116,
                 guacamole: 8080
             };
 
-            const port = enginePortMap[curEngine] || 8088;
+            const port = enginePortMap[curEngine] || nativePort;
             const client = new net.Socket();
             let isListening = false;
             let responded = false;

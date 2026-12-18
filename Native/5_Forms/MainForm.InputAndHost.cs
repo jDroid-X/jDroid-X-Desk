@@ -503,7 +503,7 @@ namespace JDroidXDesk.Native
                     }
                     catch { }
                 };
-                P2PUdpEngine.Instance.Start(8090);
+                P2PUdpEngine.Instance.Start(GetConfiguredP2PUdpPort());
             }
             catch { }
         }
@@ -1340,6 +1340,32 @@ namespace JDroidXDesk.Native
                 : 8088;
         }
 
+        public int GetConfiguredLocalGatewayPort()
+        {
+            if (db != null && db.Settings != null && db.Settings.connection != null)
+            {
+                if (db.Settings.connection.localPort > 0 && db.Settings.connection.localPort != 7070)
+                    return db.Settings.connection.localPort;
+                if (db.Settings.connection.tunnelPort > 0)
+                    return db.Settings.connection.tunnelPort;
+            }
+            return 7700;
+        }
+
+        public int GetConfiguredDiscoveryPort()
+        {
+            return (db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.discoveryPort > 0)
+                ? db.Settings.connection.discoveryPort
+                : 8089;
+        }
+
+        public int GetConfiguredP2PUdpPort()
+        {
+            return (db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.p2pUdpPort > 0)
+                ? db.Settings.connection.p2pUdpPort
+                : 8090;
+        }
+
         private bool IsLocalRelayUrl(string url)
         {
             if (string.IsNullOrEmpty(url)) return false;
@@ -1392,7 +1418,7 @@ namespace JDroidXDesk.Native
                     {
                         try
                         {
-                            P2PUdpEngine.Instance.SetRemotePeer(verifiedUdpHostIp, 8090);
+                            P2PUdpEngine.Instance.SetRemotePeer(verifiedUdpHostIp, GetConfiguredP2PUdpPort());
                             if (P2PUdpEngine.Instance.SendPacket(bytes))
                             {
                                 continue;
@@ -1934,7 +1960,7 @@ namespace JDroidXDesk.Native
                         if (Uri.TryCreate(u, UriKind.Absolute, out parsed) && parsed.Scheme == "http" &&
                             (parsed.Host.StartsWith("192.168.") || parsed.Host.StartsWith("10.") || parsed.Host.StartsWith("172.")))
                         {
-                            P2PUdpEngine.Instance.SetRemotePeer(parsed.Host, 8090);
+                            P2PUdpEngine.Instance.SetRemotePeer(parsed.Host, GetConfiguredP2PUdpPort());
                             P2PUdpEngine.Instance.SendPacket(System.Text.Encoding.UTF8.GetBytes("JDROID_UDP_PING"));
                             break;
                         }
@@ -2511,8 +2537,10 @@ namespace JDroidXDesk.Native
                                 Dictionary<string, object> beacon = ser.Deserialize<Dictionary<string, object>>(beaconJson);
                                 if (beacon != null && beacon.ContainsKey("relay_url") && beacon["relay_url"] != null) {
                                     string discoveredRelay = beacon["relay_url"].ToString().Trim();
-                                    if (!string.IsNullOrEmpty(discoveredRelay) && discoveredRelay.StartsWith("http")) {
-                                        if (db.Settings.connection.relayServer != discoveredRelay) {
+                                    string curRelay = db.Settings.connection.relayServer;
+                                    if (!string.IsNullOrEmpty(discoveredRelay) && IsPublicCloudUrl(discoveredRelay) &&
+                                        (string.IsNullOrEmpty(curRelay) || !IsPublicCloudUrl(curRelay))) {
+                                        if (curRelay != discoveredRelay) {
                                             db.Settings.connection.relayServer = discoveredRelay;
                                             db.Save();
                                         }
@@ -2564,16 +2592,17 @@ namespace JDroidXDesk.Native
 
             // Unified Server Activity Submenu (replaces separate tray_icon.ps1 icon)
             MenuItem serverActivityMenu = new MenuItem("🛠️ Server Activity");
-            int trayGwPort = (db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.localPort > 0) ? db.Settings.connection.localPort : 7700;
+            int trayGwPort = GetConfiguredLocalGatewayPort();
             string trayPublicUrl = (db != null && db.Settings != null && db.Settings.connection != null && !string.IsNullOrEmpty(db.Settings.connection.customDomain)) ? db.Settings.connection.customDomain.TrimEnd('/') : "https://desk.jdroid-x.com";
             serverActivityMenu.MenuItems.Add("🌐 Open Web Portal (Port " + trayGwPort + ")", (s, e) => {
-                try { Process.Start("http://localhost:" + trayGwPort + "/jdroid-x-desk/index.html"); } catch { }
+                try { Process.Start("http://localhost:" + GetConfiguredLocalGatewayPort() + "/jdroid-x-desk/index.html"); } catch { }
             });
             serverActivityMenu.MenuItems.Add("🔗 Copy Public URL (" + trayPublicUrl.Replace("https://", "").Replace("http://", "") + ")", (s, e) => {
                 try
                 {
-                    Clipboard.SetText(trayPublicUrl);
-                    ShowToast("Public URL Copied", trayPublicUrl + " copied to clipboard.", "info");
+                    string dynUrl = (db != null && db.Settings != null && db.Settings.connection != null && !string.IsNullOrEmpty(db.Settings.connection.customDomain)) ? db.Settings.connection.customDomain.TrimEnd('/') : trayPublicUrl;
+                    Clipboard.SetText(dynUrl);
+                    ShowToast("Public URL Copied", dynUrl + " copied to clipboard.", "info");
                 }
                 catch { }
             });
@@ -2583,7 +2612,10 @@ namespace JDroidXDesk.Native
                 {
                     string psPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "scripts", "run-services.ps1");
                     if (!File.Exists(psPath))
-                        psPath = @"C:\Users\jiten\jAnitGravity\jDroid-X-Desk\scripts\run-services.ps1";
+                    {
+                        string installScripts = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "jDroid-X-Desk", "scripts", "run-services.ps1");
+                        if (File.Exists(installScripts)) psPath = installScripts;
+                    }
                     if (File.Exists(psPath))
                     {
                         Process.Start(new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + psPath + "\" -Restart")
@@ -2619,12 +2651,13 @@ namespace JDroidXDesk.Native
             serverActivityMenu.MenuItems.Add("🛑 Stop All Services", (s, e) => {
                 try
                 {
-                    Process.Start(new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command \"Get-NetTCPConnection -LocalPort 7700 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }; Stop-Process -Name cloudflared -Force -ErrorAction SilentlyContinue\"")
+                    int stopPort = GetConfiguredLocalGatewayPort();
+                    Process.Start(new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command \"Get-NetTCPConnection -LocalPort " + stopPort + " -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }; Stop-Process -Name cloudflared -Force -ErrorAction SilentlyContinue\"")
                     {
                         WindowStyle = ProcessWindowStyle.Hidden,
                         CreateNoWindow = true
                     });
-                    ShowToast("jDroid-X Services", "Port 7700 gateway & cloudflared stopped.", "info");
+                    ShowToast("jDroid-X Services", "Port " + stopPort + " gateway & cloudflared stopped.", "info");
                 }
                 catch { }
             });

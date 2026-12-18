@@ -15,9 +15,13 @@ set "LOCAL_PORT=7700"
 set "PUBLIC_URL=https://desk.jdroid-x.com"
 set "CF_BIN=%WORKSPACE%\cloudflared.exe"
 
-:: Dynamic Settings Model Binding (Eliminates hardcoded values via database.json)
-if exist "%WORKSPACE%\database.json" (
-    for /f "tokens=1,2,3 delims=|" %%A in ('node -e "try{const d=require('./database.json');const c=(d.settings&&d.settings.connection)||{};const p=c.tunnelPort||7700;const u=c.customDomain||'https://desk.jdroid-x.com';const t=c.tunnelId||c.tunnelToken||'ad79a58a-f017-49a0-a560-7f654565a482';console.log(p+'|'+u+'|'+t)}catch(e){console.log('7700|https://desk.jdroid-x.com|ad79a58a-f017-49a0-a560-7f654565a482')}" 2^>nul') do (
+:: Dynamic Settings Model Binding (LocalAppData DB first on packaged installs, else workspace database.json)
+set "DB_FILE=%WORKSPACE%\database.json"
+if not exist "%WORKSPACE%\compile_native.bat" (
+    if exist "%LOCALAPPDATA%\jDroid-X-Desk\database.json" set "DB_FILE=%LOCALAPPDATA%\jDroid-X-Desk\database.json"
+)
+if exist "!DB_FILE!" (
+    for /f "tokens=1,2,3 delims=|" %%A in ('node -e "try{const fs=require('fs');const d=JSON.parse(fs.readFileSync(process.env.DB_FILE,'utf8'));const c=(d.settings&&d.settings.connection)||{};const p=(c.tunnelPort||c.localPort||7700);const u=c.customDomain||'https://desk.jdroid-x.com';const t=c.tunnelId||c.tunnelToken||'ad79a58a-f017-49a0-a560-7f654565a482';console.log(p+'|'+u+'|'+t)}catch(e){console.log('7700|https://desk.jdroid-x.com|ad79a58a-f017-49a0-a560-7f654565a482')}" 2^>nul') do (
         set "LOCAL_PORT=%%A"
         set "PUBLIC_URL=%%B"
         set "TUNNEL_ID=%%C"
@@ -121,7 +125,7 @@ for /L %%i in (1,1,4) do (
 if "!IS_ONLINE!"=="1" (
     echo.
     echo ========================================================
-    echo   [SUCCESS] desk.jdroid-x.com is LIVE and healthy [HTTP 200]
+    echo   [SUCCESS] !PUBLIC_URL! is LIVE and healthy [HTTP 200]
     echo   Public Portal: !PUBLIC_URL!
     echo   Health Endpoint: !PUBLIC_URL!/api/health
     echo ========================================================

@@ -464,7 +464,8 @@ class AppController {
             };
         }
 
-        // jDroid-X Central Signaling & Cloudflare Edge Ingress Heartbeat
+        // jDroid-X Central Signaling, Settings Hydration & Cloudflare Edge Ingress Heartbeat
+        this.hydrateSettingsStudio();
         this.startSignalingHeartbeatLoop();
 
         // UX-1: Wire password visibility toggle
@@ -1195,7 +1196,8 @@ class AppController {
                             body: payload
                         }).catch(() => {});
                         if (typeof fetch === 'function') {
-                            fetch('http://127.0.0.1:8088/api/relay/push_input', {
+                            const compPort = this.settingsModel?.connection?.relayPort || this.settingsModel?.general?.nativeCompanionPort || 8088;
+                            fetch(`http://127.0.0.1:${compPort}/api/relay/push_input`, {
                                 method: 'POST',
                                 headers: { 'Content-Type': 'application/json' },
                                 body: payload
@@ -1728,17 +1730,29 @@ class AppController {
                         onlineStatusVisibility: document.getElementById('ad-set-online-vis')?.checked !== false,
                         allowDataCollection: document.getElementById('ad-set-allow-telemetry')?.checked || false,
                         startupMode: document.getElementById('ad-set-startup-mode')?.value || 'mini',
+                        autoUpdate: document.getElementById('ad-set-auto-update')?.checked !== false,
+                        updateChannel: document.getElementById('ad-set-update-channel')?.value || 'stable',
                         githubDownloadUrl: document.getElementById('ad-conn-github-url')?.value.trim() || 'https://github.com/jDroid-X/jDroid-X-Desk/raw/main/jDroid-X-Desk.exe',
                         nativeCompanionPort: parseInt(document.getElementById('ad-conn-relay-port')?.value || '8088', 10),
-                        targetReleaseVersion: document.getElementById('ad-conn-release-ver')?.value.trim() || '2.5.0',
+                        targetReleaseVersion: document.getElementById('ad-conn-release-ver')?.value.trim() || this.liveAppVersion || this.settingsModel?.general?.targetReleaseVersion || '2.5.5.22',
                         screenshotPath: document.getElementById('ad-ss-path-display')?.textContent.trim() || 'C:\\Users\\Default\\Pictures\\jDroid-X',
                         chatLogPath: document.getElementById('ad-chat-path-display')?.textContent.trim() || 'C:\\Users\\Default\\AppData\\Roaming\\jDroid-X\\chat'
                     },
                     connection: {
                         allowDirectConnections: document.getElementById('ad-conn-direct')?.checked !== false,
-                        localPort: parseInt(document.getElementById('ad-conn-port')?.value || '7070', 10),
+                        directConnections: document.getElementById('ad-conn-direct')?.checked !== false,
+                        localPort: parseInt(document.getElementById('ad-conn-port')?.value || '7700', 10),
+                        tunnelPort: parseInt(document.getElementById('ad-conn-tunnel-port')?.value || document.getElementById('ad-conn-port')?.value || '7700', 10),
+                        tunnelId: document.getElementById('ad-conn-tunnel-id')?.value.trim() || 'ad79a58a-f017-49a0-a560-7f654565a482',
+                        tunnelToken: document.getElementById('ad-conn-tunnel-token')?.value.trim() || '',
                         relayPort: parseInt(document.getElementById('ad-conn-relay-port')?.value || '8088', 10),
-                        targetReleaseVersion: document.getElementById('ad-conn-release-ver')?.value.trim() || '2.5.0',
+                        discoveryPort: parseInt(document.getElementById('ad-conn-discovery-port')?.value || '8089', 10),
+                        p2pUdpPort: parseInt(document.getElementById('ad-conn-p2p-port')?.value || '8090', 10),
+                        bootGraceSeconds: Math.max(0, parseInt(document.getElementById('ad-conn-boot-grace')?.value || '20', 10)),
+                        relayCooldownSeconds: Math.max(5, parseInt(document.getElementById('ad-conn-relay-cooldown')?.value || '30', 10)),
+                        heartbeatIntervalMs: Math.max(1000, parseInt(document.getElementById('ad-conn-heartbeat-ms')?.value || '15000', 10)),
+                        supervisorIntervalMs: Math.max(1000, parseInt(document.getElementById('ad-conn-supervisor-ms')?.value || '8000', 10)),
+                        targetReleaseVersion: document.getElementById('ad-conn-release-ver')?.value.trim() || this.liveAppVersion || this.settingsModel?.connection?.targetReleaseVersion || '2.5.5.22',
                         githubDownloadUrl: document.getElementById('ad-conn-github-url')?.value.trim() || 'https://github.com/jDroid-X/jDroid-X-Desk/raw/main/jDroid-X-Desk.exe',
                         stunServers: (document.getElementById('ad-conn-stun-servers')?.value || '')
                             .split(',')
@@ -1751,8 +1765,8 @@ class AppController {
                         colabRelayUrl: document.getElementById('colab-relay-url')?.value.trim() || '',
                         relayServer: document.getElementById('ad-relay-server-url')?.value.trim() || document.getElementById('colab-relay-url')?.value.trim() || document.getElementById('custom-domain-url')?.value.trim() || 'https://desk.jdroid-x.com',
                         colabRelayEnabled: document.getElementById('ad-colab-relay-enabled')?.checked !== false,
-                        lanDiscovery: document.getElementById('ad-conn-lan-discovery')?.checked !== false,
-                        discoveryPort: parseInt(document.getElementById('ad-conn-discovery-port')?.value || '8089', 10)
+                        colabCloudRelay: document.getElementById('ad-colab-relay-enabled')?.checked !== false,
+                        lanDiscovery: document.getElementById('ad-conn-lan-discovery')?.checked !== false
                     },
                     cloud: {
                         firebase: {
@@ -1764,18 +1778,26 @@ class AppController {
                         }
                     },
                     wakeOnLan: {
+                        enabled: true,
                         mode: 'enabled',
                         authorizedClients: wolClients
                     },
                     access: {
                         aclEnabled: document.getElementById('ad-acl-enabled')?.checked || false,
                         aclAddresses: aclRules,
+                        requirePasscode: document.getElementById('ad-access-require-passcode')?.checked || false,
+                        hostSupremacyEnabled: document.getElementById('ad-access-host-supremacy')?.checked !== false,
+                        autoClipboardSync: document.getElementById('ad-access-auto-clipboard')?.checked !== false,
+                        p2pAutoReconnect: document.getElementById('ad-access-p2p-reconnect')?.checked !== false,
+                        keyDedupMs: Math.max(0, parseInt(document.getElementById('ad-access-key-dedup')?.value || '25', 10)),
+                        connectTimeoutSeconds: Math.max(5, parseInt(document.getElementById('ad-access-connect-timeout')?.value || '45', 10)),
                         enable2FA: document.getElementById('ad-access-2fa')?.checked || false,
                         enable2FASaved: document.getElementById('ad-access-2fa-saved')?.checked !== false,
                         enable2FAShort: document.getElementById('ad-access-2fa-short')?.checked !== false,
                         localDiscovery: document.getElementById('ad-disc-local')?.checked !== false,
                         excludeFromDiscovery: document.getElementById('ad-disc-exclude')?.checked || false,
-                        autoDisconnectMinutes: parseInt(document.getElementById('ad-auto-disconnect-mins')?.value || document.getElementById('ad-timeout-select')?.value || '10', 10)
+                        accessTimeout: parseInt(document.getElementById('ad-auto-disconnect-mins')?.value || document.getElementById('ad-timeout-select')?.value || '30', 10),
+                        autoDisconnectMinutes: parseInt(document.getElementById('ad-auto-disconnect-mins')?.value || document.getElementById('ad-timeout-select')?.value || '30', 10)
                     },
                     permissions: {
                         globalPrint: document.getElementById('ad-perm-print')?.checked !== false,
@@ -1795,6 +1817,9 @@ class AppController {
                         edgeScrolling: document.getElementById('ad-disp-edge-scroll')?.checked || false,
                         fullscreenStart: document.getElementById('ad-disp-fullscreen-start')?.checked || false,
                         renderer16bit: document.getElementById('ad-disp-16bit')?.checked || false,
+                        targetFps: Math.max(5, parseInt(document.getElementById('ad-disp-target-fps')?.value || '60', 10)),
+                        cloudMaxWidthPx: Math.max(640, parseInt(document.getElementById('ad-disp-cloud-max-w')?.value || '1280', 10)),
+                        cloudJpegQuality: Math.min(95, Math.max(10, parseInt(document.getElementById('ad-disp-cloud-quality')?.value || '45', 10))),
                         mobileBreakpointPx: Math.max(320, parseInt(document.getElementById('ad-disp-mobile-bp')?.value || '520', 10)),
                         tabletBreakpointPx: Math.max(520, parseInt(document.getElementById('ad-disp-tablet-bp')?.value || '768', 10))
                     },
@@ -1806,11 +1831,28 @@ class AppController {
                     },
                     account: {
                         email: document.getElementById('ad-acc-email')?.value.trim() || '',
-                        licenseType: 'Free Non-Commercial'
+                        username: document.getElementById('ad-acc-username')?.value.trim() || this.settingsModel?.account?.username || 'JEET',
+                        enterpriseTenant: document.getElementById('ad-acc-tenant')?.value.trim() || this.settingsModel?.account?.enterpriseTenant || 'jDroid-X Studio Enterprise Network',
+                        licenseType: this.settingsModel?.account?.licenseType || document.getElementById('ad-license-type-badge')?.textContent.trim() || 'Enterprise Platinum'
                     }
                 };
 
                 await this.settingsModel.saveToAPI(settingsPayload);
+                // Persist relational host device -> group assignment if present
+                const grpSel = document.getElementById('ad-acc-device-group');
+                const devNameIn = document.getElementById('ad-acc-device-name');
+                if (grpSel && grpSel.dataset && grpSel.dataset.hostDeviceId) {
+                    try {
+                        await apiFetch(`/api/devices/${encodeURIComponent(grpSel.dataset.hostDeviceId)}`, {
+                            method: 'PUT',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                groupId: grpSel.value || null,
+                                name: devNameIn ? devNameIn.value.trim() : undefined
+                            })
+                        });
+                    } catch (_) {}
+                }
                 this.view.showToast('success', 'Settings Synchronized', 'All jDroid-X settings saved and synchronized to database.');
                 this.traceModel.addLog('CONFIG', 'SETTINGS_SAVED', 'jDroid-X Studio settings persisted to database');
             });
@@ -4385,7 +4427,7 @@ class AppController {
     }
 
     async checkNativeAppStatus() {
-        const GITHUB_TARGET_VERSION = this.settingsModel?.connection?.targetReleaseVersion || this.settingsModel?.general?.targetReleaseVersion || '2.5.0';
+        const GITHUB_TARGET_VERSION = this.liveAppVersion || this.settingsModel?.connection?.targetReleaseVersion || this.settingsModel?.general?.targetReleaseVersion || '2.5.5.22';
         const port = this.settingsModel?.connection?.relayPort || this.settingsModel?.general?.nativeCompanionPort || 8088;
         try {
             const controller = new AbortController();
@@ -6087,8 +6129,17 @@ class AppController {
 
     async hydrateSettingsStudio() {
         try {
-            await this.settingsModel.fetchFromAPI();
+            const [_, verResp, grpResp, devResp, hwResp] = await Promise.allSettled([
+                this.settingsModel.fetchFromAPI(),
+                apiFetch('/api/version').then(r => r.json()),
+                apiFetch('/api/groups').then(r => r.json()),
+                apiFetch('/api/devices').then(r => r.json()),
+                apiFetch('/api/hardware-id').then(r => r.json())
+            ]);
             const s = this.settingsModel;
+            const vInfo = (verResp.status === 'fulfilled' && verResp.value) ? verResp.value : {};
+            const liveVer = vInfo.version || s.general?.targetReleaseVersion || '2.5.5.22';
+            this.liveAppVersion = liveVer;
 
             const setVal = (id, val) => { const el = document.getElementById(id); if (el && val !== undefined) el.value = val; };
             const setCheck = (id, val) => { const el = document.getElementById(id); if (el && val !== undefined) el.checked = !!val; };
@@ -6112,6 +6163,9 @@ class AppController {
                 setCheck('ad-set-strict-wan-lease', s.security.strictWanLease);
             }
             if (s.display) {
+                setVal('ad-disp-target-fps', String(s.display.targetFps || 60));
+                setVal('ad-disp-cloud-max-w', s.display.cloudMaxWidthPx || 1280);
+                setVal('ad-disp-cloud-quality', s.display.cloudJpegQuality || 45);
                 setVal('ad-disp-mobile-bp', s.display.mobileBreakpointPx || 520);
                 setVal('ad-disp-tablet-bp', s.display.tabletBreakpointPx || 768);
             }
@@ -6127,32 +6181,55 @@ class AppController {
                 setCheck('ad-set-online-vis', s.general.onlineStatusVisibility);
                 setCheck('ad-set-allow-telemetry', s.general.allowDataCollection);
                 setVal('ad-set-startup-mode', s.general.startupMode || 'mini');
+                setCheck('ad-set-auto-update', s.general.autoUpdate !== false);
+                setVal('ad-set-update-channel', s.general.updateChannel || 'stable');
                 setText('ad-ss-path-display', s.general.screenshotPath || 'C:\\Users\\Default\\Pictures\\jDroid-X');
                 setText('ad-chat-path-display', s.general.chatLogPath || 'C:\\Users\\Default\\AppData\\Roaming\\jDroid-X\\chat');
             }
 
+            const conn = s.connection || {};
+            const dynGwPort = (conn.localPort && conn.localPort !== 7070) ? conn.localPort : (conn.tunnelPort || 7700);
+            const dynRelayPort = conn.relayPort || s.general?.nativeCompanionPort || 8088;
+            const dynDiscPort = conn.discoveryPort || 8089;
+            const dynP2pPort = conn.p2pUdpPort || 8090;
+
             if (s.connection) {
-                setCheck('ad-conn-direct', s.connection.allowDirectConnections);
-                setVal('ad-conn-port', s.connection.localPort || 7070);
-                setVal('ad-conn-relay-port', s.connection.relayPort || s.general?.nativeCompanionPort || 8088);
-                setVal('ad-conn-release-ver', s.connection.targetReleaseVersion || s.general?.targetReleaseVersion || '2.5.0');
-                setVal('ad-conn-github-url', s.connection.githubDownloadUrl || s.general?.githubDownloadUrl || 'https://github.com/jDroid-X/jDroid-X-Desk/raw/main/jDroid-X-Desk.exe');
-                if (s.connection.stunServers) {
-                    const stunVal = Array.isArray(s.connection.stunServers) ? s.connection.stunServers.join(', ') : s.connection.stunServers;
+                setCheck('ad-conn-direct', conn.allowDirectConnections !== false && conn.directConnections !== false);
+                setVal('ad-conn-port', dynGwPort);
+                setVal('ad-conn-relay-port', dynRelayPort);
+                setVal('ad-conn-tunnel-port', conn.tunnelPort || dynGwPort);
+                setVal('ad-conn-tunnel-id', conn.tunnelId || 'ad79a58a-f017-49a0-a560-7f654565a482');
+                setVal('ad-conn-tunnel-token', conn.tunnelToken || '');
+                setVal('ad-conn-boot-grace', conn.bootGraceSeconds !== undefined ? conn.bootGraceSeconds : 20);
+                setVal('ad-conn-relay-cooldown', conn.relayCooldownSeconds || 30);
+                setVal('ad-conn-heartbeat-ms', conn.heartbeatIntervalMs || 15000);
+                setVal('ad-conn-supervisor-ms', conn.supervisorIntervalMs || 8000);
+                setVal('ad-conn-release-ver', liveVer);
+                setVal('ad-conn-github-url', conn.githubDownloadUrl || s.general?.githubDownloadUrl || 'https://github.com/jDroid-X/jDroid-X-Desk/raw/main/jDroid-X-Desk.exe');
+                if (conn.stunServers) {
+                    const stunVal = Array.isArray(conn.stunServers) ? conn.stunServers.join(', ') : conn.stunServers;
                     setVal('ad-conn-stun-servers', stunVal);
                 }
-                setVal('ad-proxy-type', s.connection.proxyType || 'HTTP(S)');
-                setVal('ad-proxy-addr', s.connection.proxyAddress || '');
-                setVal('ad-proxy-port', s.connection.proxyPort || '');
-                setVal('custom-domain-url', s.connection.customDomain || s.connection.relayServer || 'https://desk.jdroid-x.com');
-                setVal('colab-relay-url', s.connection.colabRelayUrl || '');
-                setVal('ad-relay-server-url', s.connection.relayServer || s.connection.colabRelayUrl || '');
-                setCheck('ad-colab-relay-enabled', s.connection.colabRelayEnabled !== false);
-                setCheck('ad-conn-lan-discovery', s.connection.lanDiscovery !== false);
-                setVal('ad-conn-discovery-port', s.connection.discoveryPort || 8089);
+                setVal('ad-proxy-type', conn.proxyType || 'HTTP(S)');
+                setVal('ad-proxy-addr', conn.proxyAddress || '');
+                setVal('ad-proxy-port', conn.proxyPort || '');
+                setVal('custom-domain-url', conn.customDomain || conn.relayServer || 'https://desk.jdroid-x.com');
+                setVal('colab-relay-url', conn.colabRelayUrl || '');
+                setVal('ad-relay-server-url', conn.relayServer || conn.colabRelayUrl || '');
+                setCheck('ad-colab-relay-enabled', conn.colabRelayEnabled !== false && conn.colabCloudRelay !== false);
+                setCheck('ad-conn-lan-discovery', conn.lanDiscovery !== false);
+                setVal('ad-conn-discovery-port', dynDiscPort);
+                setVal('ad-conn-p2p-port', dynP2pPort);
             }
 
             if (s.access) {
+                setCheck('ad-access-require-passcode', s.access.requirePasscode);
+                setCheck('ad-access-host-supremacy', s.access.hostSupremacyEnabled !== false);
+                setCheck('ad-access-auto-clipboard', s.access.autoClipboardSync !== false);
+                setCheck('ad-access-p2p-reconnect', s.access.p2pAutoReconnect !== false);
+                setVal('ad-access-key-dedup', s.access.keyDedupMs !== undefined ? s.access.keyDedupMs : 25);
+                setVal('ad-access-connect-timeout', s.access.connectTimeoutSeconds || 45);
+                setVal('ad-auto-disconnect-mins', s.access.accessTimeout || s.access.autoDisconnectMinutes || 30);
                 setCheck('ad-access-2fa', s.access.enable2FA);
                 setCheck('ad-access-2fa-saved', s.access.enable2FASaved !== false);
                 setCheck('ad-access-2fa-short', s.access.enable2FAShort !== false);
@@ -6178,6 +6255,50 @@ class AppController {
 
             if (s.printer) {
                 setCheck('ad-print-auto', s.printer.autoPrint);
+            }
+
+            // Populate Account & Relational Workstation Group (Master: groups -> SubMaster: devices)
+            if (s.account) {
+                setVal('ad-acc-email', s.account.email || '');
+                setVal('ad-acc-username', s.account.username || 'JEET');
+                setVal('ad-acc-tenant', s.account.enterpriseTenant || 'jDroid-X Studio Enterprise Network');
+                const licType = document.getElementById('ad-license-type-badge');
+                if (licType) licType.textContent = s.account.licenseType || 'Enterprise Platinum';
+            }
+            const grpSel = document.getElementById('ad-acc-device-group');
+            const devNameIn = document.getElementById('ad-acc-device-name');
+            const hwIdVal = (hwResp.status === 'fulfilled' && hwResp.value && (hwResp.value.deskId || hwResp.value.deviceId)) || '';
+            const groupsData = (grpResp.status === 'fulfilled' && grpResp.value && Array.isArray(grpResp.value.data)) ? grpResp.value.data : [];
+            const devsData = (devResp.status === 'fulfilled' && devResp.value && Array.isArray(devResp.value.data)) ? devResp.value.data : [];
+            const hostDev = devsData.find(d => d && (d.id === hwIdVal || d.remoteId === hwIdVal)) || devsData[0] || null;
+            if (grpSel) {
+                grpSel.innerHTML = groupsData.map(g => `<option value="${ValidationUtil.escapeHTML(g.id)}">${ValidationUtil.escapeHTML(g.name)} (${g.members || 0})</option>`).join('');
+                if (hostDev) {
+                    grpSel.dataset.hostDeviceId = hostDev.id;
+                    if (hostDev.groupId) grpSel.value = hostDev.groupId;
+                    if (devNameIn) devNameIn.value = hostDev.name || '';
+                }
+            }
+
+            // Hydrate dynamic Readme / Help / About placeholders (zero stale hardcodes)
+            setText('readme-ver-badge', `v${liveVer} Enterprise Stable`);
+            setText('readme-exe-size', vInfo.exeSizeKb ? `${vInfo.exeSizeKb} KB` : 'Portable Binary');
+            setText('readme-arch-port', String(dynGwPort));
+            setText('help-gw-port-col', `TCP ${dynGwPort}`);
+            setText('help-relay-port-col', `TCP ${dynRelayPort}`);
+            setText('help-p2p-port-col', String(dynP2pPort));
+            setText('help-mac-url', `http://localhost:${dynGwPort}/jdroid-x-desk/`);
+            setText('help-mobile-url', `http://<HOST-IP>:${dynGwPort}/jdroid-x-desk/`);
+            setText('manual-gw-port', String(dynGwPort));
+            if (hwIdVal) setText('manual-sample-desk-id', hwIdVal);
+            setText('about-app-version', `v${liveVer} (Enterprise Release)`);
+            setText('view-about-version', `v${liveVer} (Enterprise)`);
+            setText('view-about-arch-hint', `Version v${liveVer} Enterprise Edition Architecture`);
+            setText('inapp-gw-port-label', `Port ${dynGwPort} Gateway`);
+            setText('help-modal-gw-port', String(dynGwPort));
+            const passEl = document.getElementById('local-device-pass');
+            if (passEl && hwResp.status === 'fulfilled' && hwResp.value && hwResp.value.passcode && (!passEl.textContent || passEl.textContent === '--- ---')) {
+                passEl.textContent = hwResp.value.passcode;
             }
 
             if (s.wakeOnLan && Array.isArray(s.wakeOnLan.authorizedClients)) {
@@ -6225,11 +6346,6 @@ class AppController {
                 setText('ad-sess-rec-path-display', s.recording.sessionRecordPath || 'C:\\Users\\Default\\Videos\\jDroid-X');
             }
 
-            if (s.account) {
-                setVal('ad-acc-email', s.account.email || '');
-                const licType = document.getElementById('ad-license-type-badge');
-                if (licType) licType.textContent = s.account.licenseType || 'Free Non-Commercial';
-            }
         } catch (e) {
             console.warn('[SETTINGS] Could not hydrate studio:', e);
         }
@@ -8089,7 +8205,7 @@ class ServerAdminController {
         try {
             const res = await apiFetch(`/api/admin/engine/probe?engine=${encodeURIComponent(engineId)}`);
             const data = await res.json();
-            const isLive = data.isListening;
+            const isLive = (data.isRunning !== undefined) ? Boolean(data.isRunning) : Boolean(data.isListening);
             const port = data.port || (engineId === 'sunshine' ? 47990 : (engineId === 'rustdesk' ? 21116 : (engineId === 'guacamole' ? 8080 : 8088)));
 
             const hdrStatus = document.getElementById('web-header-engine-status');
@@ -8126,7 +8242,7 @@ class ServerAdminController {
         };
         const activeClass = Array.from(document.body.classList).find(c => themeMap[c]) || 'light-theme';
         const theme = themeMap[activeClass] || 'Light Enterprise';
-        const hostId = document.getElementById('local-device-id')?.textContent || '984-102-391';
+        const hostId = document.getElementById('local-device-id')?.textContent || 'Initializing...';
         const gwPort = window.location.port || (this.settingsModel?.connection?.localPort || 7700);
         ticker.innerHTML = `⚡ jDroid-X Remote Console &middot; jDroid-Engine: ${engineId.toUpperCase()} [${isLive ? '● RUNNING : ' + port : '⚠️ STOPPED'}] &middot; Security: AES-256-GCM &middot; Host Desk ID: ${hostId} &middot; Node Gateway: HTTP 200 (Port ${gwPort}) &middot; RTT Latency: &lt;2ms LAN / 14ms WAN &middot; Codec: Hardware Acceleration &middot; SmartFit: Mobile / Tablet / Laptop / 4K / Flat 55"+ TV &middot; Theme: ${theme} &middot; Operator: JEET &middot; System Status: ALL SYSTEMS NOMINAL`;
     }

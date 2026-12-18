@@ -23,8 +23,13 @@ const DESK_ID_REGEX = /^(?:\d{3}-\d{3}-\d{3}|\d{9})$/;
 class JDroidXSignalingService extends EventEmitter {
     constructor(config = {}) {
         super();
-        this.port = config.port || 7070;
-        this.relayPort = config.relayPort || 8088;
+        let dbConn = {};
+        try {
+            const db = dbContext.readDB();
+            dbConn = (db && db.settings && db.settings.connection) || {};
+        } catch (_) {}
+        this.port = config.port || dbConn.localPort || dbConn.tunnelPort || 7700;
+        this.relayPort = config.relayPort || dbConn.relayPort || 8088;
         this.leaseTimeoutMs = config.leaseTimeoutMs || 45000;
         this.stunTimeoutMs = config.stunTimeoutMs || 1200;
 
@@ -56,10 +61,15 @@ class JDroidXSignalingService extends EventEmitter {
 
         const now = Date.now();
         let defaultTunnel = 'https://desk.jdroid-x.com';
+        let defaultVersion = '2.5.5.22';
+        let db = null;
         try {
-            const db = dbContext.readDB();
+            db = dbContext.readDB();
             if (db && db.settings && db.settings.connection) {
                 defaultTunnel = db.settings.connection.customDomain || db.settings.connection.relayServer || defaultTunnel;
+            }
+            if (db && db.settings && db.settings.general && db.settings.general.targetReleaseVersion) {
+                defaultVersion = db.settings.general.targetReleaseVersion;
             }
         } catch (_) {}
 
@@ -74,33 +84,45 @@ class JDroidXSignalingService extends EventEmitter {
             status: 'ONLINE',
             lastHeartbeat: now,
             os: os || 'Windows',
-            version: version || '2.5.0',
+            version: version || defaultVersion,
             capabilities: capabilities || { webrtc: true, p2p: true, dxgi: true, audio: true, fileTransfer: true }
         };
 
         this.signalingDirectory.set(cleanId, nodeRecord);
 
-        // Synchronize with database.json registered devices
+        // Synchronize with database.json registered devices (maintaining relational Group -> Device integrity)
         try {
-            const db = dbContext.readDB();
-            let device = (db.devices || []).find(d => d.id === cleanId || d.remoteId === cleanId);
+            if (!db) db = dbContext.readDB();
+            db.devices = db.devices || [];
+            db.groups = db.groups || [{ id: 'grp-1', name: 'Core Workstations', description: 'Primary enterprise production nodes', members: 0 }];
+            const defaultGroup = db.groups[0];
+            let device = db.devices.find(d => d.id === cleanId || d.remoteId === cleanId);
             if (!device) {
                 device = {
                     id: cleanId,
                     remoteId: cleanId,
                     name: nodeRecord.name,
                     ip: nodeRecord.publicIp,
+                    groupId: defaultGroup ? defaultGroup.id : 'grp-1',
+                    group: defaultGroup ? defaultGroup.name : 'Core Workstations',
                     status: 'ONLINE',
+                    accessLevel: 'Full Control',
                     lastSeen: now,
                     os: nodeRecord.os,
                     version: nodeRecord.version
                 };
-                db.devices = db.devices || [];
                 db.devices.push(device);
+                if (defaultGroup) {
+                    defaultGroup.members = db.devices.filter(d => d.groupId === defaultGroup.id).length;
+                }
                 dbContext.saveDB(db);
             } else {
                 device.status = 'ONLINE';
                 device.lastSeen = now;
+                if (!device.groupId && defaultGroup) {
+                    device.groupId = defaultGroup.id;
+                    device.group = defaultGroup.name;
+                }
                 dbContext.saveDB(db);
             }
         } catch (_) {}

@@ -48,6 +48,13 @@ namespace JDroidXDesk.Native
         private int _port = 8088;
         private int _adminPort = 12345;
         private string _activeEngine = "jdroidRelay";
+        [ThreadStatic]
+        private static bool _requestKeepAlive = false;
+
+        private static string GetConnectionHeader()
+        {
+            return _requestKeepAlive ? "Connection: keep-alive\r\n" : "Connection: close\r\n";
+        }
         private readonly object _syncLock = new object();
         private readonly Dictionary<string, byte[]> _binaryFrames = new Dictionary<string, byte[]>();
         private readonly Dictionary<string, string> _base64Frames = new Dictionary<string, string>();
@@ -392,48 +399,118 @@ namespace JDroidXDesk.Native
 
             try
             {
-                client.ReceiveTimeout = 4000;
                 client.SendTimeout = 4000;
+                client.NoDelay = true;
 
                 using (NetworkStream stream = client.GetStream())
                 {
-                    byte[] buffer = new byte[8192];
-                    int totalRead = 0;
-                    MemoryStream msHeader = new MemoryStream();
-                    int headerEndIndex = -1;
+                    byte[] chunkBuffer = new byte[8192];
+                    List<byte> rxBuffer = new List<byte>();
 
-                    while (totalRead < 32768)
+                    for (int reqIdx = 0; reqIdx < 500 && _isRunning && client.Connected; reqIdx++)
                     {
-                        int read = stream.Read(buffer, 0, buffer.Length);
-                        if (read <= 0) break;
-                        msHeader.Write(buffer, 0, read);
-                        totalRead += read;
+                        client.ReceiveTimeout = (reqIdx == 0) ? 4000 : 15000;
+                        int headerEndIndex = -1;
 
-                        byte[] currentBytes = msHeader.ToArray();
-                        for (int i = 0; i < currentBytes.Length - 3; i++)
+                        while (rxBuffer.Count < 32768)
                         {
-                            if (currentBytes[i] == '\r' && currentBytes[i + 1] == '\n' && currentBytes[i + 2] == '\r' && currentBytes[i + 3] == '\n')
+                            for (int i = 0; i <= rxBuffer.Count - 4; i++)
                             {
-                                headerEndIndex = i;
-                                break;
+                                if (rxBuffer[i] == '\r' && rxBuffer[i + 1] == '\n' && rxBuffer[i + 2] == '\r' && rxBuffer[i + 3] == '\n')
+                                {
+                                    headerEndIndex = i;
+                                    break;
+                                }
+                            }
+                            if (headerEndIndex >= 0) break;
+
+                            int read = stream.Read(chunkBuffer, 0, chunkBuffer.Length);
+                            if (read <= 0) return;
+                            for (int k = 0; k < read; k++) rxBuffer.Add(chunkBuffer[k]);
+                        }
+
+                        if (headerEndIndex < 0) return;
+
+                        string headerText = System.Text.Encoding.ASCII.GetString(rxBuffer.GetRange(0, headerEndIndex).ToArray());
+                        string[] lines = headerText.Split(new[] { "\r\n" }, StringSplitOptions.None);
+                        if (lines.Length == 0) return;
+
+                        string[] requestLine = lines[0].Split(' ');
+                        if (requestLine.Length < 2) return;
+
+                        string method = requestLine[0].ToUpperInvariant();
+                        string fullUrl = requestLine[1];
+                        string httpVersion = requestLine.Length >= 3 ? requestLine[2].ToUpperInvariant() : "HTTP/1.0";
+                        string path = fullUrl.Split('?')[0];
+
+                        Dictionary<string, string> headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                        for (int i = 1; i < lines.Length; i++)
+                        {
+                            int colon = lines[i].IndexOf(':');
+                            if (colon > 0)
+                            {
+                                string k = lines[i].Substring(0, colon).Trim();
+                                string v = lines[i].Substring(colon + 1).Trim();
+                                headers[k] = v;
                             }
                         }
-                        if (headerEndIndex >= 0) break;
+
+                        int contentLength = 0;
+                        if (headers.ContainsKey("Content-Length"))
+                        {
+                            int.TryParse(headers["Content-Length"], out contentLength);
+                            if (contentLength < 0) contentLength = 0;
+                        }
+
+                        int frameEnd = headerEndIndex + 4 + contentLength;
+                        while (rxBuffer.Count < frameEnd)
+                        {
+                            int read = stream.Read(chunkBuffer, 0, chunkBuffer.Length);
+                            if (read <= 0) return;
+                            for (int k = 0; k < read; k++) rxBuffer.Add(chunkBuffer[k]);
+                        }
+
+                        byte[] bodyBytes = contentLength > 0
+                            ? rxBuffer.GetRange(headerEndIndex + 4, contentLength).ToArray()
+                            : new byte[0];
+                        rxBuffer.RemoveRange(0, frameEnd);
+
+                        string connHdr = headers.ContainsKey("Connection") ? headers["Connection"].Trim() : "";
+                        bool keepAlive = httpVersion.Contains("1.1")
+                            ? !connHdr.Equals("close", StringComparison.OrdinalIgnoreCase)
+                            : connHdr.Equals("keep-alive", StringComparison.OrdinalIgnoreCase);
+                        if (path.StartsWith("/api/relay/stream_bin/") || path == "/api/download-exe" || path == "/download/exe" || path == "/download-exe")
+                        {
+                            keepAlive = false;
+                        }
+                        _requestKeepAlive = keepAlive;
+
+                        if (method == "OPTIONS")
+                        {
+                            SendSimpleResponse(stream, 200, "text/plain", "");
+                            if (!keepAlive) break;
+                            continue;
+                        }
+
+                        HandleHttpRequest(client, stream, method, fullUrl, path, headers, bodyBytes);
+                        if (!keepAlive || !_requestKeepAlive) break;
                     }
+                }
+            }
+            catch
+            {
+            }
+            finally
+            {
+                _requestKeepAlive = false;
+                try { client.Close(); } catch { }
+            }
+        }
 
-                    if (headerEndIndex < 0) return;
-
-                    byte[] allHeaderBytes = msHeader.ToArray();
-                    string headerText = System.Text.Encoding.ASCII.GetString(allHeaderBytes, 0, headerEndIndex);
-                    string[] lines = headerText.Split(new[] { "\r\n" }, StringSplitOptions.None);
-                    if (lines.Length == 0) return;
-
-                    string[] requestLine = lines[0].Split(' ');
-                    if (requestLine.Length < 2) return;
-
-                    string method = requestLine[0].ToUpperInvariant();
-                    string fullUrl = requestLine[1];
-                    string path = fullUrl.Split('?')[0];
+        private void HandleHttpRequest(TcpClient client, NetworkStream stream, string method, string fullUrl, string path, Dictionary<string, string> headers, byte[] bodyBytes)
+        {
+            {
+                {
                     bool isRealViewerSession = path.StartsWith("/api/relay/stream_bin") ||
                                                path.StartsWith("/api/relay/pull_bin") || 
                                                path.StartsWith("/api/relay/pull_frame") || 
@@ -465,60 +542,6 @@ namespace JDroidXDesk.Native
                             string[] kv = pairs[i].Split(new[] { '=' }, 2);
                             if (kv.Length == 2) queryParams[kv[0]] = Uri.UnescapeDataString(kv[1]);
                             else if (kv.Length == 1) queryParams[kv[0]] = "";
-                        }
-                    }
-
-                    Dictionary<string, string> headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                    for (int i = 1; i < lines.Length; i++)
-                    {
-                        int colon = lines[i].IndexOf(':');
-                        if (colon > 0)
-                        {
-                            string k = lines[i].Substring(0, colon).Trim();
-                            string v = lines[i].Substring(colon + 1).Trim();
-                            headers[k] = v;
-                        }
-                    }
-
-                    if (method == "OPTIONS")
-                    {
-                        SendSimpleResponse(stream, 200, "text/plain", "");
-                        return;
-                    }
-
-                    int contentLength = 0;
-                    if (headers.ContainsKey("Content-Length"))
-                    {
-                        int.TryParse(headers["Content-Length"], out contentLength);
-                    }
-
-                    byte[] bodyBytes = new byte[contentLength];
-                    int bodyStartInHeaderBuffer = headerEndIndex + 4;
-                    int alreadyReadBodyBytes = allHeaderBytes.Length - bodyStartInHeaderBuffer;
-                    if (alreadyReadBodyBytes > 0 && contentLength > 0)
-                    {
-                        int copyLen = Math.Min(alreadyReadBodyBytes, contentLength);
-                        Array.Copy(allHeaderBytes, bodyStartInHeaderBuffer, bodyBytes, 0, copyLen);
-                        int remaining = contentLength - copyLen;
-                        int offset = copyLen;
-                        while (remaining > 0)
-                        {
-                            int r = stream.Read(bodyBytes, offset, remaining);
-                            if (r <= 0) break;
-                            offset += r;
-                            remaining -= r;
-                        }
-                    }
-                    else if (contentLength > 0)
-                    {
-                        int remaining = contentLength;
-                        int offset = 0;
-                        while (remaining > 0)
-                        {
-                            int r = stream.Read(bodyBytes, offset, remaining);
-                            if (r <= 0) break;
-                            offset += r;
-                            remaining -= r;
                         }
                     }
 
@@ -600,12 +623,13 @@ namespace JDroidXDesk.Native
 
                     if (path == "/api/hardware-id")
                     {
+                        DeskIdentityInfo idInfo = DeskIdentityService.Instance.GetOrCreateIdentity(AppDomain.CurrentDomain.BaseDirectory);
                         Dictionary<string, object> hw = new Dictionary<string, object>();
                         hw["success"] = true;
-                        hw["deviceId"] = !string.IsNullOrEmpty(_hostDeskId) ? _hostDeskId : "381-422-623";
+                        hw["deviceId"] = !string.IsNullOrEmpty(_hostDeskId) ? _hostDeskId : (idInfo != null ? idInfo.DeskId : "");
                         hw["hardwareId"] = hw["deviceId"];
                         hw["formattedId"] = hw["deviceId"];
-                        hw["passcode"] = !string.IsNullOrEmpty(_hostPasscode) ? _hostPasscode : "859-542";
+                        hw["passcode"] = !string.IsNullOrEmpty(_hostPasscode) ? _hostPasscode : (idInfo != null ? idInfo.Passcode : "");
                         hw["machineName"] = Environment.MachineName;
                         hw["isNative"] = true;
                         SendJsonResponse(stream, 200, serializer.Serialize(hw));
@@ -1247,13 +1271,6 @@ namespace JDroidXDesk.Native
                     SendJsonResponse(stream, 200, "{\"success\":true,\"message\":\"jDroid-X Native Relay ready\"}");
                 }
             }
-            catch
-            {
-            }
-            finally
-            {
-                try { client.Close(); } catch { }
-            }
         }
 
         private static void SendJsonResponse(Stream stream, int statusCode, string json)
@@ -1265,7 +1282,7 @@ namespace JDroidXDesk.Native
                                            "Access-Control-Allow-Origin: *\r\n" +
                                            "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n" +
                                            "Access-Control-Allow-Headers: *\r\n" +
-                                           "Connection: close\r\n\r\n", statusCode, body.Length);
+                                           "{2}\r\n", statusCode, body.Length, GetConnectionHeader());
             byte[] headerBytes = System.Text.Encoding.ASCII.GetBytes(headers);
             stream.Write(headerBytes, 0, headerBytes.Length);
             stream.Write(body, 0, body.Length);
@@ -1280,7 +1297,7 @@ namespace JDroidXDesk.Native
                                            "Access-Control-Allow-Origin: *\r\n" +
                                            "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n" +
                                            "Access-Control-Allow-Headers: *\r\n" +
-                                           "Connection: close\r\n\r\n", statusCode, contentType, data.Length);
+                                           "{3}\r\n", statusCode, contentType, data.Length, GetConnectionHeader());
             byte[] headerBytes = System.Text.Encoding.ASCII.GetBytes(headers);
             stream.Write(headerBytes, 0, headerBytes.Length);
             stream.Write(data, 0, data.Length);
@@ -1296,7 +1313,7 @@ namespace JDroidXDesk.Native
                                            "Access-Control-Allow-Origin: *\r\n" +
                                            "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n" +
                                            "Access-Control-Allow-Headers: *\r\n" +
-                                           "Connection: close\r\n\r\n", statusCode, contentType, body.Length);
+                                           "{3}\r\n", statusCode, contentType, body.Length, GetConnectionHeader());
             byte[] headerBytes = System.Text.Encoding.ASCII.GetBytes(headers);
             stream.Write(headerBytes, 0, headerBytes.Length);
             if (body.Length > 0) stream.Write(body, 0, body.Length);
@@ -1310,7 +1327,7 @@ namespace JDroidXDesk.Native
                                            "Content-Type: text/html; charset=utf-8\r\n" +
                                            "Content-Length: {0}\r\n" +
                                            "Access-Control-Allow-Origin: *\r\n" +
-                                           "Connection: close\r\n\r\n", body.Length);
+                                           "{1}\r\n", body.Length, GetConnectionHeader());
             byte[] headerBytes = System.Text.Encoding.ASCII.GetBytes(headers);
             stream.Write(headerBytes, 0, headerBytes.Length);
             stream.Write(body, 0, body.Length);

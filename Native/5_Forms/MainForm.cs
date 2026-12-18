@@ -2425,7 +2425,7 @@ namespace JDroidXDesk.Native
 
             lblHeaderGatewayPill = new Label
             {
-                Text = "🟢 HTTP 200 : 12345",
+                Text = "🟢 HTTP 200 : " + GetConfiguredLocalGatewayPort(),
                 Font = new Font("Segoe UI", 7.6f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(16, 185, 129),
                 BackColor = isDarkMode ? Color.FromArgb(20, 28, 45) : Color.FromArgb(226, 232, 240),
@@ -2656,7 +2656,7 @@ namespace JDroidXDesk.Native
 
             lblFooterNodeStatus = new Label
             {
-                Text = "🟢 Node: 12345 (HTTP 200)",
+                Text = "🟢 Node: " + GetConfiguredLocalGatewayPort() + " (HTTP 200)",
                 Font = new Font("Segoe UI", 7.5f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(16, 185, 129),
                 AutoSize = true,
@@ -2704,12 +2704,13 @@ namespace JDroidXDesk.Native
             string themeName = ThemePalette.GetThemeDisplayName();
 
             string fullMarqueeText = string.Format(
-                "⚡ jDroid-X Remote Console  |  jDroid-Engine: {0} ({1})  |  Security: AES-256-GCM  |  Host Desk ID: {2}  |  LAN: {3}  |  RTT Latency: <2ms  |  Display: SmartFit  |  Theme: {4}  |  Node Gateway: HTTP 200 (Port 12345)  |  Flat 55\"+ TV / Multi-Resolution Optimized  |  Operator: JEET  ---  ",
+                "⚡ jDroid-X Remote Console  |  jDroid-Engine: {0} ({1})  |  Security: AES-256-GCM  |  Host Desk ID: {2}  |  LAN: {3}  |  RTT Latency: <2ms  |  Display: SmartFit  |  Theme: {4}  |  Node Gateway: HTTP 200 (Port {5})  |  Flat 55\"+ TV / Multi-Resolution Optimized  |  Operator: JEET  ---  ",
                 eng.ToUpper(),
                 engineIsLiveActive ? "RUNNING" : "STANDBY",
                 hostId,
                 lanIp,
-                themeName
+                themeName,
+                GetConfiguredLocalGatewayPort()
             );
 
             if (fullMarqueeText.Length > 0)
@@ -3857,7 +3858,7 @@ namespace JDroidXDesk.Native
                                    "   - Copy and paste the Cloudflare tunnel URL into Step 1 or the top header status box.\n" +
                                    "   - Click 'Save & Connect'. The top telemetry indicators turn GREEN!\n" +
                                    "   - Both workstations connect seamlessly through firewalls and NAT without port forwarding.";
-                        engPorts = "• HTTP/WS: 8088 (Colab bridge), 12345 (Local Node backup gateway)";
+                        engPorts = string.Format("• HTTP/WS: {0} (Embedded Relay), {1} (Central Node Gateway)", GetConfiguredRelayPort(), GetConfiguredLocalGatewayPort());
                         engFwCmd = "";
                         engUpdateInfo = "jDroid-X Google Colab Relay is cloud-hosted and receives continuous updates through the Colab runtime.";
                         sourceRelPath = ".";

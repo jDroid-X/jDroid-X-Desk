@@ -470,6 +470,7 @@ namespace JDroidXDesk.Native
         public int tunnelPort { get; set; }
         public int relayPort { get; set; }
         public int discoveryPort { get; set; }
+        public int p2pUdpPort { get; set; }
         public bool lanDiscovery { get; set; }
         public string tunnelToken { get; set; }
         public string tunnelId { get; set; }
@@ -494,6 +495,7 @@ namespace JDroidXDesk.Native
             tunnelPort = 7700;
             relayPort = 8088;
             discoveryPort = 8089;
+            p2pUdpPort = 8090;
             lanDiscovery = true;
             tunnelToken = "";
             tunnelId = "ad79a58a-f017-49a0-a560-7f654565a482";
@@ -845,9 +847,9 @@ namespace JDroidXDesk.Native
                 version = "v3.5 High-Throughput",
                 enabled = true,
                 status = "Online",
-                ports = "8088 (Relay), 12345 (Console Web)",
+                ports = "8088 (Relay), 7700 (Gateway Web)",
                 relayPort = 8088,
-                localPort = 12345,
+                localPort = 7700,
                 binaryStream = true,
                 cudaActive = true,
                 manualConfigRequired = "Zero manual config. Runs automatically out-of-the-box with Cloudflare tunnel."
