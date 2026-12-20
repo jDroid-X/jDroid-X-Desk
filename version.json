@@ -1,9 +1,9 @@
 {
-    "version":  "2.5.5.25",
+    "version":  "2.5.5.27",
     "releaseDate":  "2026-12-20",
-    "exeSize":  1088504,
-    "sha256":  "c6b4eb68acc3f13cfdc54086d77f0491bae77d13bc86c0235ca487d2f5a42ff0",
+    "exeSize":  1074168,
+    "sha256":  "49609039077a9696af43efdd9ae402239ddae24127ba7c6eae07b0933d510a5f",
     "minDeskSupported":  true,
     "exeUrl":  "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main/jDroid-X-Desk.exe",
-    "description":  "jDroid-X-Desk v2.5.5.25: Bump version for Desk1/Desk2 sync; includes Desk2-\u003eDesk1 keyboard/drag regression fix (stop Cloudflare self-hairpin poll when local :7700 is healthy, restore single-delivery :7700-\u003e:8088 fast-path with fallback queue, drain inputs before 30 FPS screen capture at 12ms cadence) \u0026 CPU/Wi-Fi duplicate capture loop consolidation"
+    "description":  "jDroid-X-Desk v2.5.5.27: Fix missing Desk1 frame (X-Session-Token parity on pull_bin/pull_frame, transient stream_bin EOF fallback, canvas visibility guard, live LAN/WAN HOST+VIEW HUD), decouple 12ms input polling from host-only 30 FPS screen encoding, always poll local :7700 loopback, and add compile-fail version rollback"
 }

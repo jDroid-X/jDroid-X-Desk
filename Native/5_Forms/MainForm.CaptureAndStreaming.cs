@@ -110,12 +110,17 @@ namespace JDroidXDesk.Native
                     }
                     using (SolidBrush bBg = new SolidBrush(Color.FromArgb(170, 15, 23, 42)))
                     using (SolidBrush bGreen = new SolidBrush(Color.FromArgb(16, 185, 129)))
+                    using (SolidBrush bAmber = new SolidBrush(Color.FromArgb(245, 158, 11)))
                     using (SolidBrush bBlue = new SolidBrush(Color.FromArgb(56, 189, 248)))
                     using (Font fOverlay = new Font("Segoe UI", 8.5f, FontStyle.Bold))
                     {
-                        g.FillRectangle(bBg, 12, 12, 380, 26);
-                        g.DrawString("🟢 LIVE SCREEN SHARING: " + target.RemoteId, fOverlay, bGreen, 18, 16);
-                        g.DrawString("Frames: " + framesReceivedCount, fOverlay, bBlue, 280, 16);
+                        string routeTag = (!string.IsNullOrEmpty(cachedWinningRelayUrl) && (cachedWinningRelayUrl.StartsWith("http://192.168.") || cachedWinningRelayUrl.StartsWith("http://10.") || cachedWinningRelayUrl.StartsWith("http://172."))) ? "LAN" : "WAN";
+                        string bidiTag = isHostServingRemoteClient ? " ⇄ HOST+VIEW" : "";
+                        string hudLeft = "● LIVE: " + target.RemoteId + " [" + routeTag + bidiTag + "]";
+                        string hudRight = string.Format("{0:F1} FPS • {1} ms", currentMeasuredFps, lastMeasuredRttMs);
+                        g.FillRectangle(bBg, 12, 12, 460, 26);
+                        g.DrawString(hudLeft, fOverlay, isHostServingRemoteClient ? bAmber : bGreen, 18, 16);
+                        g.DrawString(hudRight, fOverlay, bBlue, 320, 16);
                     }
                     return;
                 }

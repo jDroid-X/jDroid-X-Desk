@@ -339,8 +339,9 @@ namespace JDroidXDesk.Native
 
             while (isHostDaemonRunning)
             {
-                // Dynamic throttle: check whether we are actively serving a viewer or in a session
-                bool isServingViewer = isSessionActive || isHostServingRemoteClient || EmbeddedRelayServer.Instance.HasActiveViewers();
+                // Decouple input draining from local screen encoding so one-way viewing doesn't waste CPU/Wi-Fi
+                bool isInputActive = isSessionActive || isHostServingRemoteClient || EmbeddedRelayServer.Instance.HasActiveViewers();
+                bool shouldPushLocalFrames = isHostServingRemoteClient || EmbeddedRelayServer.Instance.HasActiveViewers();
 
                 try
                 {
@@ -357,14 +358,15 @@ namespace JDroidXDesk.Native
                         }
                     }
 
-                    // 2. Poll local gateway / LAN relay (NEVER hairpin through public Cloudflare URL while local :7700 is healthy!)
+                    // 2. Always poll local gateway :7700 when available (even if activeHostLanRelayUrl is set)
+                    //    so WAN-relayed inputs are never stranded if a LAN route drops mid-session.
                     if (db != null && currentHostDesktop != null)
                     {
                         int nowPollTick = Environment.TickCount;
                         bool hasLocalGateway = File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "server.js"));
-                        bool useLocalGateway = hasLocalGateway && string.IsNullOrEmpty(activeHostLanRelayUrl) && (inputPollConsecutiveErrors < 3 || inputPollConsecutiveErrors % 30 == 0);
+                        bool useLocalGateway = hasLocalGateway && (inputPollConsecutiveErrors < 3 || inputPollConsecutiveErrors % 30 == 0);
                         int baseIdlePoll = inputPollConsecutiveErrors > 0 ? Math.Min(5000, 1000 * inputPollConsecutiveErrors) : 500;
-                        int pollIntervalMs = isServingViewer ? ((!string.IsNullOrEmpty(activeHostLanRelayUrl) || useLocalGateway) ? 12 : 35) : baseIdlePoll;
+                        int pollIntervalMs = isInputActive ? ((!string.IsNullOrEmpty(activeHostLanRelayUrl) || useLocalGateway) ? 12 : 35) : baseIdlePoll;
                         if (unchecked(nowPollTick - lastCloudInputPollTick) >= pollIntervalMs && !isCloudInputPolling)
                         {
                             lastCloudInputPollTick = nowPollTick;
@@ -432,6 +434,11 @@ namespace JDroidXDesk.Native
                                 catch (Exception exPoll)
                                 {
                                     inputPollConsecutiveErrors = Math.Min(100, inputPollConsecutiveErrors + 1);
+                                    if (!string.IsNullOrEmpty(activeHostLanRelayUrl) && string.Equals(pollBaseUrl, activeHostLanRelayUrl, StringComparison.OrdinalIgnoreCase) && inputPollConsecutiveErrors >= 3)
+                                    {
+                                        RuntimeLogger.LogWarn("INPUT_POLL", "Clearing dead LAN relay URL after 3 failures: " + activeHostLanRelayUrl);
+                                        activeHostLanRelayUrl = null;
+                                    }
                                     if (inputPollConsecutiveErrors == 1 || inputPollConsecutiveErrors == 10 || inputPollConsecutiveErrors == 50)
                                     {
                                         RuntimeLogger.LogWarn("INPUT_POLL", "Input poll error (" + inputPollConsecutiveErrors + "x on " + pollBaseUrl + "): " + exPoll.Message);
@@ -441,8 +448,8 @@ namespace JDroidXDesk.Native
                             });
                         }
                     }
-                    // 3. Continuous screen frame push throttled independently (~30 FPS) so fast input wakeups never spike CPU
-                    if (isServingViewer && unchecked(Environment.TickCount - lastPushedFrameTick) >= 33)
+                    // 3. Continuous screen frame push throttled independently (~30 FPS) ONLY when hosting a viewer
+                    if (shouldPushLocalFrames && unchecked(Environment.TickCount - lastPushedFrameTick) >= 33)
                     {
                         PushLocalHostFrame();
                     }
@@ -452,11 +459,11 @@ namespace JDroidXDesk.Native
                 // Dynamic throttle: 12ms wake cadence for snappy mouse/keyboard/drag while screen capture stays capped at ~30 FPS
                 if (hostWakeEvent != null)
                 {
-                    hostWakeEvent.WaitOne(isServingViewer ? 12 : 1000);
+                    hostWakeEvent.WaitOne(isInputActive ? 12 : 1000);
                 }
                 else
                 {
-                    Thread.Sleep(isServingViewer ? 12 : 500);
+                    Thread.Sleep(isInputActive ? 12 : 500);
                 }
             }
         }
@@ -2030,6 +2037,10 @@ namespace JDroidXDesk.Native
                             btnCardConnect.NormalColor = Color.FromArgb(239, 68, 68);
                         }
 
+                        if (sessionFloatingToolbar != null && !sessionFloatingToolbar.Visible) sessionFloatingToolbar.Visible = true;
+                        if (panelWelcomeCards != null && panelWelcomeCards.Visible) panelWelcomeCards.Visible = false;
+                        if (viewportCanvas != null && !viewportCanvas.Visible) viewportCanvas.Visible = true;
+
                         db.AddLog("SESSION_START", "P2P_CONNECT", "Live stream established with " + (connectedTargetDesktop != null ? connectedTargetDesktop.Name : activeReceiverTargetId));
                         ShowToast("P2P Session Live: " + (connectedTargetDesktop != null ? connectedTargetDesktop.Name : activeReceiverTargetId));
                     });
@@ -2124,14 +2135,22 @@ namespace JDroidXDesk.Native
                                                     int hRead = ReadExactBytes(ns, headerBuf, 0, 8);
                                                     if (hRead < 8)
                                                     {
-                                                        if (currentConnectionState == SessionConnectionState.Connected)
+                                                        // Transient EOF: fall back to pull_bin / next candidate instead of instantly dropping session.
+                                                        // Only abort if no frame has arrived for >8s while connected.
+                                                        double silentSec = (DateTime.UtcNow - lastFrameReceivedUtc).TotalSeconds;
+                                                        if (currentConnectionState == SessionConnectionState.Connected && silentSec > 8.0)
                                                         {
+                                                            RuntimeLogger.LogWarn("STREAM_BIN", rUrl + " EOF after " + silentSec.ToString("F1") + "s without frames; closing session.");
                                                             DispatchToUi(() => {
                                                                 AbortSessionConnection("Connection Closed by Remote Desk (Stream Terminated).");
-                                                                ShowToast("Connection Closed", "Remote Desk disconnected or closed the application.", "warning");
+                                                                ShowToast("Connection Closed", "Remote Desk disconnected or stopped streaming frames.", "warning");
                                                             });
                                                         }
-                                                        break; // Stream ended or remote host closed
+                                                        else
+                                                        {
+                                                            RuntimeLogger.LogWarn("STREAM_BIN", rUrl + " transient EOF (silent " + silentSec.ToString("F1") + "s); falling back to pull_bin/reconnect.");
+                                                        }
+                                                        break;
                                                     }
 
                                                     // Keepalive heartbeat ping
@@ -2162,6 +2181,7 @@ namespace JDroidXDesk.Native
                                                         if (bRead < fLen) break;
 
                                                         swStream.Stop();
+                                                        lastFrameReceivedUtc = DateTime.UtcNow;
                                                         ProcessAndRenderFrame(fBytes, (int)swStream.ElapsedMilliseconds);
                                                         successFrame = true;
                                                     }
@@ -2233,6 +2253,11 @@ namespace JDroidXDesk.Native
                                     {
                                         reqBin.Headers["X-Passcode"] = connectedTargetDesktop.Passcode;
                                     }
+                                    string pullBinTok = activeSessionToken;
+                                    if (!string.IsNullOrEmpty(pullBinTok))
+                                    {
+                                        reqBin.Headers["X-Session-Token"] = pullBinTok;
+                                    }
                                     using (HttpWebResponse respBin = (HttpWebResponse)reqBin.GetResponse())
                                     {
                                         if (respBin.StatusCode == HttpStatusCode.OK && respBin.ContentType != null && respBin.ContentType.StartsWith("image/"))
@@ -2301,6 +2326,11 @@ namespace JDroidXDesk.Native
                                         if (connectedTargetDesktop != null && !string.IsNullOrEmpty(connectedTargetDesktop.Passcode))
                                         {
                                             req.Headers["X-Passcode"] = connectedTargetDesktop.Passcode;
+                                        }
+                                        string pullFrameTok = activeSessionToken;
+                                        if (!string.IsNullOrEmpty(pullFrameTok))
+                                        {
+                                            req.Headers["X-Session-Token"] = pullFrameTok;
                                         }
                                         using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
                                         using (StreamReader reader = new StreamReader(resp.GetResponseStream()))

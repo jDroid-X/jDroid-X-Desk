@@ -71,6 +71,9 @@ if %RESULT% EQU 0 (
     )
 ) else (
     echo [ERROR] Compilation Failed with error code %RESULT%
+    if "%~1"=="" if not "%NO_BUMP%"=="1" if exist "%~dp0scripts\bump-version.ps1" (
+        powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\bump-version.ps1" -Mode Rollback
+    )
 )
 
 exit /b %RESULT%
