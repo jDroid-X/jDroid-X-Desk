@@ -4,19 +4,22 @@
 # ============================================================================
 param(
     [switch]$Silent,
-    [switch]$Restart
+    [switch]$Restart,
+    [switch]$MutexHeld
 )
 
 $ws = Split-Path -Parent $PSScriptRoot
 $log = "$ws\scripts\startup.log"
 Set-Location $ws
 
-# Load dynamic configuration from UserData database.json first, fallback to workspace database.json
+# Load dynamic configuration aligned with InstallationManager.GetUserDataDirectory()
+# (dev workspace database.json first when running inside source repo; %LOCALAPPDATA% for end-user installs)
 $tunnelId = "ad79a58a-f017-49a0-a560-7f654565a482"
 $tunnelPort = 7700
+$isDevWorkspace = (Test-Path "$ws\compile_native.bat") -or (Test-Path "$ws\Native\5_Forms\MainForm.cs")
 $localDbPath = Join-Path $env:LOCALAPPDATA "jDroid-X-Desk\database.json"
 $wsDbPath = "$ws\database.json"
-$dbJsonPath = if (Test-Path $localDbPath) { $localDbPath } elseif (Test-Path $wsDbPath) { $wsDbPath } else { $null }
+$dbJsonPath = if ($isDevWorkspace -and (Test-Path $wsDbPath)) { $wsDbPath } elseif (Test-Path $localDbPath) { $localDbPath } elseif (Test-Path $wsDbPath) { $wsDbPath } else { $null }
 if ($dbJsonPath) {
     try {
         $dbCfg = Get-Content $dbJsonPath -Raw | ConvertFrom-Json
@@ -35,11 +38,14 @@ function Log-Message([string]$msg) {
 
 # Single-flight OS Mutex guard so concurrent cold-boot/health callers never race
 $createdSvcMutex = $false
-$svcMutex = New-Object System.Threading.Mutex($true, "Global\jDroid-X-Desk-ServiceLauncher-Mutex-2026", [ref]$createdSvcMutex)
-if (-not $createdSvcMutex) {
-    try {
-        if (-not $svcMutex.WaitOne(4000)) { exit 0 }
-    } catch { exit 0 }
+$svcMutex = $null
+if (-not $MutexHeld) {
+    $svcMutex = New-Object System.Threading.Mutex($true, "Global\jDroid-X-Desk-ServiceLauncher-Mutex-2026", [ref]$createdSvcMutex)
+    if (-not $createdSvcMutex) {
+        try {
+            if (-not $svcMutex.WaitOne(4000)) { exit 0 }
+        } catch { exit 0 }
+    }
 }
 
 try {

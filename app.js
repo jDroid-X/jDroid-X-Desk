@@ -7739,8 +7739,8 @@ class DeviceModel {
         const r = await apiFetch(`/api/devices/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) });
         return await r.json();
     }
-    async remove(id) {
-        await apiFetch(`/api/devices/${id}`, { method: 'DELETE' });
+    async remove(id, purgeTrail = false) {
+        await apiFetch(`/api/devices/${encodeURIComponent(id)}?purgeTrail=${Boolean(purgeTrail)}`, { method: 'DELETE' });
     }
 }
 
@@ -8001,10 +8001,15 @@ class DeviceController {
         const dialogView = new DialogView();
         dialogView.show(
             'Delete Device Confirmation',
-            `<p style="color:var(--text-main)">Are you sure you want to remove <strong>${ValidationUtil.escapeHTML(name)}</strong> from the device fleet?</p>`,
+            `<p style="color:var(--text-main)">Are you sure you want to remove <strong>${ValidationUtil.escapeHTML(name)}</strong> from the device fleet?</p>
+             <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12px;color:var(--text-secondary);cursor:pointer;">
+               <input type="checkbox" id="chk-purge-device-trail">
+               <span>Purge full session, invite, and transfer trail (unchecked = archive closed history)</span>
+             </label>`,
             async () => {
-                await this.model.remove(id);
-                window.appController.view.showToast('info', 'Device Deleted', 'The device was removed from the fleet.');
+                const purgeTrail = Boolean(document.getElementById('chk-purge-device-trail')?.checked);
+                await this.model.remove(id, purgeTrail);
+                window.appController.view.showToast('info', 'Device Removed', purgeTrail ? 'Device and full relational trail purged.' : 'Device removed and active trail archived.');
                 if (window.groupController) await window.groupController.renderList();
                 await this.renderList();
                 return true;

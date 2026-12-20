@@ -435,9 +435,10 @@ namespace JDroidXDesk.Native
                         }
                     }
                 }
-                catch
+                catch (Exception ex)
                 {
                     if (!_isRunning) break;
+                    try { RuntimeLogger.LogWarn("LAN_DISC", "ListenLoop error on UDP " + _discoveryPort + ": " + ex.Message); } catch { }
                     try { if (_udpListener != null) _udpListener.Close(); } catch { }
                     _udpListener = null;
                     Thread.Sleep(500);

@@ -294,13 +294,10 @@ class ServerController {
 
         app.delete('/api/devices/:id', (req, res) => {
             const db = readDB();
-            if (!Array.isArray(db.devices)) db.devices = [];
-            db.devices = db.devices.filter(d => d.id !== req.params.id);
-            if (Array.isArray(db.groups)) {
-                db.groups.forEach(g => { g.members = db.devices.filter(x => x.groupId === g.id).length; });
-            }
+            const purgeTrail = (req.query && req.query.purgeTrail === 'true') || Boolean(req.body && req.body.purgeTrail);
+            const result = dbContext.deleteWorkstationCascade(db, req.params.id, { purgeTrail });
             writeDB(db);
-            res.json({ success: true });
+            res.json({ success: true, removed: result.removed, purgeTrail });
         });
 
         // ==========================================
@@ -1112,26 +1109,25 @@ class ServerController {
         function queueRelayInput(targetId, inputObj) {
             if (!targetId) return;
             const clean = normalizeId(targetId);
-            const keys = [targetId];
-            if (clean && clean !== targetId) keys.push(clean);
-            for (const k of keys) {
-                if (!relayInputs.has(k)) relayInputs.set(k, []);
-                const q = relayInputs.get(k);
-                q.push({ ...inputObj, receivedAt: Date.now() });
-                if (q.length > 100) q.shift();
-            }
+            const key = clean || targetId;
+            if (!relayInputs.has(key)) relayInputs.set(key, []);
+            const q = relayInputs.get(key);
+            q.push({ ...inputObj, receivedAt: Date.now() });
+            if (q.length > 100) q.shift();
         }
 
         function pullRelayInputs(targetId) {
             if (!targetId) return [];
-            let events = [];
             const clean = normalizeId(targetId);
-            if (relayInputs.has(targetId) && relayInputs.get(targetId).length > 0) {
-                events = relayInputs.get(targetId);
+            const key = clean || targetId;
+            let events = [];
+            if (relayInputs.has(key) && relayInputs.get(key).length > 0) {
+                events = relayInputs.get(key);
+                relayInputs.set(key, []);
+            }
+            if (targetId !== key && relayInputs.has(targetId) && relayInputs.get(targetId).length > 0) {
+                events = events.concat(relayInputs.get(targetId));
                 relayInputs.set(targetId, []);
-            } else if (clean && relayInputs.has(clean) && relayInputs.get(clean).length > 0) {
-                events = relayInputs.get(clean);
-                relayInputs.set(clean, []);
             }
             return events;
         }
@@ -1414,25 +1410,58 @@ class ServerController {
                 }
             }
 
-            queueRelayInput(targetId, req.body || {});
+            const bodyToForward = req.body || {};
+            const targetIsLocalHost = (() => {
+                // Only fast-proxy directly to 127.0.0.1:nativePort when the request targets the local host machine
+                const nativePort = getCachedNativePort();
+                if (!nativePort || nativePort <= 0) return false;
+                const localId = (db.settings && db.settings.identity && db.settings.identity.remoteId) || (db.desktop && db.desktop.remoteId) || '';
+                const cleanLocal = normalizeId(localId);
+                return Boolean(cleanLocal && cleanTarget && cleanLocal === cleanTarget) ||
+                       String(targetId).toLowerCase() === 'local' ||
+                       String(targetId).includes('127.0.0.1');
+            })();
 
-            // Also proxy to native port if host is local (reuse keep-alive TCP socket pool)
-            const nativePort = getCachedNativePort();
-            const postData = JSON.stringify(req.body || {});
-            const pReq = http.request(`http://127.0.0.1:${nativePort}/api/relay/push_input`, {
-                method: 'POST',
-                agent: nativeKeepAliveAgent,
-                timeout: 500,
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Content-Length': Buffer.byteLength(postData)
-                }
-            }, (pRes) => { pRes.resume(); });
-            pReq.on('timeout', () => { pReq.destroy(); });
-            pReq.on('error', () => {});
-            pReq.write(postData);
-            pReq.end();
+            if (targetIsLocalHost) {
+                // Single-delivery fast-path: push straight to EmbeddedRelayServer (<1ms).
+                // ONLY fall back to relayInputs if :8088 fails/times out — ZERO double-execution!
+                const nativePort = getCachedNativePort();
+                const postData = JSON.stringify(bodyToForward);
+                let settled = false;
+                const fallbackQueue = () => {
+                    if (settled) return;
+                    settled = true;
+                    queueRelayInput(targetId, bodyToForward);
+                    if (!res.headersSent) res.status(200).json({ success: true, queued: true, fallback: true, targetId });
+                };
+                const pReq = http.request(`http://127.0.0.1:${nativePort}/api/relay/push_input`, {
+                    method: 'POST',
+                    agent: nativeKeepAliveAgent,
+                    timeout: 250,
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Content-Length': Buffer.byteLength(postData),
+                        'X-Unattended-Access': 'true'
+                    }
+                }, (pRes) => {
+                    pRes.resume();
+                    if (pRes.statusCode === 200) {
+                        if (!settled) {
+                            settled = true;
+                            if (!res.headersSent) res.status(200).json({ success: true, delivered: 'native', targetId });
+                        }
+                    } else {
+                        fallbackQueue();
+                    }
+                });
+                pReq.on('timeout', () => { pReq.destroy(); fallbackQueue(); });
+                pReq.on('error', () => { fallbackQueue(); });
+                pReq.write(postData);
+                pReq.end();
+                return;
+            }
 
+            queueRelayInput(targetId, bodyToForward);
             res.status(200).json({ success: true, queued: true, targetId });
         });
 
@@ -2306,7 +2335,7 @@ class ServerController {
 
         // 1. Live Heartbeat Registration (Web & Desktop nodes report presence every 15s)
         app.post(['/api/signaling/heartbeat', '/api/relay/heartbeat'], (req, res) => {
-            const { deskId, name, localIp, tunnelUrl, os, version, capabilities } = req.body || {};
+            const { deskId, name, localIp, tunnelUrl, os, version, capabilities, p2pPort, publicEp } = req.body || {};
             const cleanId = (deskId || '').trim();
             if (!cleanId) {
                 return res.status(400).json({ success: false, error: 'Field "deskId" is required for signaling registration.' });
@@ -2315,15 +2344,17 @@ class ServerController {
             const clientPublicIp = (req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for'] || req.ip || '').replace('::ffff:', '').split(',')[0].trim();
             const db = readDB();
             const fallbackTunnel = (db && db.settings && db.settings.connection && (db.settings.connection.customDomain || db.settings.connection.relayServer)) || 'https://desk.jdroid-x.com';
-            const fallbackVer = (db && db.settings && db.settings.general && db.settings.general.targetReleaseVersion) || '2.5.5.23';
+            const fallbackVer = (dbContext && dbContext.getAppVersion) ? dbContext.getAppVersion(db) : ((db && db.settings && db.settings.general && db.settings.general.targetReleaseVersion) || '2.5.5.24');
             const edgeTunnel = tunnelUrl || (fs.existsSync(path.join(ROOT_DIR, 'colab_tunnel.txt')) ? fs.readFileSync(path.join(ROOT_DIR, 'colab_tunnel.txt'), 'utf8').trim() : fallbackTunnel);
 
             const nodeRecord = {
                 deskId: cleanId,
                 name: name || `jDroid-X-${cleanId.replace(/\D/g, '').slice(-4) || 'Desk'}`,
                 publicIp: clientPublicIp || '127.0.0.1',
-                localIp: localIp || '127.0.0.1',
+                localIp: (localIp && localIp !== '127.0.0.1') ? localIp : (clientPublicIp && !clientPublicIp.includes(':') && clientPublicIp !== '127.0.0.1' ? clientPublicIp : '127.0.0.1'),
                 tunnelUrl: edgeTunnel,
+                p2pPort: Number(p2pPort) || 0,
+                publicEp: publicEp || '',
                 status: 'ONLINE',
                 lastHeartbeat: Date.now(),
                 os: os || 'Windows',
@@ -2332,6 +2363,9 @@ class ServerController {
             };
 
             signalingDirectory.set(cleanId, nodeRecord);
+            if (jdroidxSignalingService && jdroidxSignalingService.signalingDirectory) {
+                jdroidxSignalingService.signalingDirectory.set(cleanId, nodeRecord);
+            }
             // Also register into backward-compatible relay devices
             relayDevices.set(cleanId, {
                 id: cleanId,
@@ -2352,32 +2386,20 @@ class ServerController {
             });
         });
 
-        // 2. Active Directory Query (Filter stale nodes > 45 seconds)
+        // 2. Active Directory Query (Filter stale nodes > 45 seconds — unified with jdroidxSignalingService SSOT)
         app.get(['/api/signaling/directory', '/api/signaling/nodes'], (req, res) => {
-            const now = Date.now();
-            const activeNodes = [];
-            for (const [id, node] of signalingDirectory.entries()) {
-                if (now - node.lastHeartbeat < 45000) {
-                    activeNodes.push(node);
-                } else {
-                    node.status = 'OFFLINE';
-                }
-            }
+            const activeNodes = jdroidxSignalingService && jdroidxSignalingService.getActiveDirectory
+                ? jdroidxSignalingService.getActiveDirectory()
+                : [];
             res.status(200).json({ success: true, count: activeNodes.length, data: activeNodes });
         });
 
-        // 3. Desk ID Presence Lookup (Instant Partner Discovery)
+        // 3. Desk ID Presence Lookup (Instant Partner Discovery — unified with jdroidxSignalingService SSOT)
         app.get(['/api/signaling/lookup/:deskId', '/api/relay/lookup/:deskId'], (req, res) => {
             const queryId = (req.params.deskId || '').trim();
-            const cleanQuery = normalizeId(queryId);
-            let foundNode = null;
-
-            for (const [id, node] of signalingDirectory.entries()) {
-                if (id.toLowerCase() === queryId.toLowerCase() || (cleanQuery && normalizeId(id) === cleanQuery)) {
-                    foundNode = node;
-                    break;
-                }
-            }
+            const foundNode = jdroidxSignalingService && jdroidxSignalingService.lookupNode
+                ? jdroidxSignalingService.lookupNode(queryId)
+                : null;
 
             if (foundNode && (Date.now() - foundNode.lastHeartbeat < 45000)) {
                 return res.status(200).json({

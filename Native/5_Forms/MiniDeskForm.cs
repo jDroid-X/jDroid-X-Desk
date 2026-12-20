@@ -114,6 +114,7 @@ namespace JDroidXDesk.Native
         private FormBorderStyle previousBorderStyle = FormBorderStyle.Sizable;
         private Rectangle previousBounds = Rectangle.Empty;
 
+        private bool autoMinimizedMiniForHostSession = false;
         private JDroidXIncomingSessionDialog activeMiniIncomingDialog = null;
 
         public MiniDeskForm(MainForm main)
@@ -163,30 +164,68 @@ namespace JDroidXDesk.Native
             ApplyResponsiveLayout();
             this.Resize += (s, e) => ApplyResponsiveLayout();
 
-            // Wire Incoming Session Accept/Reject Dialog in Mini Mode
+            // Wire Incoming Session Accept/Reject Dialog in Mini Mode (once per untrusted desk; honors Auto-Accept)
             EmbeddedRelayServer.OnViewerActivity += () => {
                 try
                 {
                     if (!this.IsHandleCreated || this.IsDisposed || !this.Visible) return;
                     if (this.mainForm != null && !this.mainForm.IsDisposed && this.mainForm.Visible && this.mainForm.IsHandleCreated) return;
                     string ep = EmbeddedRelayServer.Instance.LastViewerEndpoint;
+                    string srcId = EmbeddedRelayServer.Instance.LastViewerSourceId ?? "";
                     if (string.IsNullOrEmpty(ep)) return;
                     string clientIp = EmbeddedRelayServer.ExtractCleanIp(ep);
-                    if (EmbeddedRelayServer.Instance.IsViewerAuthorized(clientIp, ep)) return;
+                    if (EmbeddedRelayServer.Instance.IsViewerAuthorized(clientIp, srcId)) return;
+
+                    DatabaseContext dbCtx = new DatabaseContext();
+                    bool autoTrusted = false;
+                    bool defaultAutoAccept = true;
+                    if (dbCtx.Settings != null && dbCtx.Settings.access != null)
+                    {
+                        defaultAutoAccept = dbCtx.Settings.access.autoAcceptTrustedPeers;
+                        if (dbCtx.Settings.access.trustedViewerIds == null) dbCtx.Settings.access.trustedViewerIds = new List<string>();
+                        bool inTrusted = (!string.IsNullOrEmpty(clientIp) && dbCtx.Settings.access.trustedViewerIds.Contains(clientIp)) ||
+                                         (!string.IsNullOrEmpty(srcId) && dbCtx.Settings.access.trustedViewerIds.Contains(srcId));
+                        autoTrusted = dbCtx.Settings.access.unattendedAccess || (defaultAutoAccept && inTrusted);
+                    }
+                    if (autoTrusted)
+                    {
+                        EmbeddedRelayServer.Instance.AuthorizeViewer(clientIp);
+                        EmbeddedRelayServer.Instance.AuthorizeViewer(ep);
+                        if (!string.IsNullOrEmpty(srcId)) EmbeddedRelayServer.Instance.AuthorizeViewer(srcId);
+                        return;
+                    }
 
                     this.BeginInvoke(new Action(() => {
                         if (this.IsDisposed) return;
                         if (activeMiniIncomingDialog != null && !activeMiniIncomingDialog.IsDisposed) return;
-                        activeMiniIncomingDialog = new JDroidXIncomingSessionDialog(ep,
-                            (allowInput, allowClip, allowFiles, lockHost) => {
+                        if (EmbeddedRelayServer.Instance.IsViewerAuthorized(clientIp, srcId)) return;
+                        activeMiniIncomingDialog = new JDroidXIncomingSessionDialog(string.IsNullOrEmpty(srcId) ? ep : (srcId + " (" + clientIp + ")"),
+                            (allowInput, allowClip, allowFiles, lockHost, autoAcceptNext) => {
                                 EmbeddedRelayServer.Instance.AuthorizeViewer(clientIp);
                                 EmbeddedRelayServer.Instance.AuthorizeViewer(ep);
+                                if (!string.IsNullOrEmpty(srcId)) EmbeddedRelayServer.Instance.AuthorizeViewer(srcId);
+                                if (autoAcceptNext && dbCtx.Settings != null && dbCtx.Settings.access != null)
+                                {
+                                    if (dbCtx.Settings.access.trustedViewerIds == null) dbCtx.Settings.access.trustedViewerIds = new List<string>();
+                                    if (!string.IsNullOrEmpty(clientIp) && !dbCtx.Settings.access.trustedViewerIds.Contains(clientIp))
+                                        dbCtx.Settings.access.trustedViewerIds.Add(clientIp);
+                                    if (!string.IsNullOrEmpty(srcId) && !dbCtx.Settings.access.trustedViewerIds.Contains(srcId))
+                                        dbCtx.Settings.access.trustedViewerIds.Add(srcId);
+                                    dbCtx.Settings.access.autoAcceptTrustedPeers = true;
+                                    dbCtx.Save();
+                                }
+                                if (this.Visible && this.WindowState != FormWindowState.Minimized)
+                                {
+                                    autoMinimizedMiniForHostSession = true;
+                                    this.WindowState = FormWindowState.Minimized;
+                                }
                             },
                             () => {
                                 EmbeddedRelayServer.Instance.RejectViewer(clientIp);
                                 EmbeddedRelayServer.Instance.RejectViewer(ep);
+                                if (!string.IsNullOrEmpty(srcId)) EmbeddedRelayServer.Instance.RejectViewer(srcId);
                                 EmbeddedRelayServer.Instance.DisconnectAllViewers();
-                            });
+                            }, defaultAutoAccept);
                         activeMiniIncomingDialog.TopMost = true;
                         activeMiniIncomingDialog.Show(this);
                     }));
@@ -1823,10 +1862,19 @@ namespace JDroidXDesk.Native
                     lblMyDeskId.Text = activeDeskId;
                 }
 
-                // If remote host session is active, update status indicators without forcibly hiding the operator window
+                // If remote host session is active, update status and auto-minimize once per session (won't fight manual restore)
                 if (mainForm.IsHostServingRemoteClient && !mainForm.IsSessionActive)
                 {
                     if (lblMyDeskStatus != null) lblMyDeskStatus.Text = "🟢 Active (Serving Remote Client)";
+                    if (!autoMinimizedMiniForHostSession && this.Visible && this.WindowState != FormWindowState.Minimized)
+                    {
+                        autoMinimizedMiniForHostSession = true;
+                        try { this.WindowState = FormWindowState.Minimized; } catch { }
+                    }
+                }
+                else
+                {
+                    autoMinimizedMiniForHostSession = false;
                 }
 
                 if (mainForm.IsSessionActive)

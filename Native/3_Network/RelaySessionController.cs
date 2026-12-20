@@ -53,6 +53,10 @@ namespace JDroidXDesk.Native
         public void MarkRelayFailed(string url, int cooldownSec = -1)
         {
             if (string.IsNullOrEmpty(url)) return;
+            if (!string.IsNullOrEmpty(_cachedWinningRelayUrl) && string.Equals(_cachedWinningRelayUrl.TrimEnd('/'), url.TrimEnd('/'), StringComparison.OrdinalIgnoreCase))
+            {
+                _cachedWinningRelayUrl = null;
+            }
             int effectiveCooldown = cooldownSec > 0 ? cooldownSec : (DefaultCooldownSeconds > 0 ? DefaultCooldownSeconds : 30);
             string domain = !string.IsNullOrEmpty(ConfiguredDomain) ? ConfiguredDomain.TrimEnd('/') : "https://desk.jdroid-x.com";
             // Cold-boot grace for Master named tunnel while cloudflared connects
@@ -157,8 +161,45 @@ namespace JDroidXDesk.Native
                 string tunEp;
                 if (LanDiscoveryEngine.Instance.TryGetDeskEndpoint(targetId + "_tunnel", out tunEp))
                 {
-                    if (!candidateUrls.Contains(tunEp)) candidateUrls.Add(tunEp);
+                    if (!IsRelayInCooldown(tunEp) && !candidateUrls.Contains(tunEp)) candidateUrls.Add(tunEp);
                 }
+
+                // 0d. Cloud Signaling Directory lookup (10s cache) for fresh peer localIp & tunnelUrl
+                try
+                {
+                    string dirBase = (connSettings != null && !string.IsNullOrEmpty(connSettings.customDomain) && connSettings.customDomain.StartsWith("http"))
+                        ? connSettings.customDomain.TrimEnd('/')
+                        : (!string.IsNullOrEmpty(ConfiguredDomain) ? ConfiguredDomain.TrimEnd('/') : "https://desk.jdroid-x.com");
+                    if (!IsRelayInCooldown(dirBase) && !dirBase.Contains("127.0.0.1") && !dirBase.Contains("localhost"))
+                    {
+                        List<Dictionary<string, object>> dirNodes = GetCachedSignalingDirectory(dirBase);
+                        if (dirNodes != null)
+                        {
+                            string cleanTarget = targetId.Replace("-", "").Replace(" ", "");
+                            foreach (var node in dirNodes)
+                            {
+                                if (node == null || !node.ContainsKey("deskId")) continue;
+                                string nid = Convert.ToString(node["deskId"]).Replace("-", "").Replace(" ", "");
+                                if (nid == cleanTarget)
+                                {
+                                    string nLocalIp = node.ContainsKey("localIp") ? Convert.ToString(node["localIp"]) : "";
+                                    if (!string.IsNullOrEmpty(nLocalIp) && nLocalIp != "127.0.0.1" && nLocalIp != "0.0.0.0")
+                                    {
+                                        string nLanUrl = "http://" + nLocalIp + ":" + relayPort;
+                                        if (!IsRelayInCooldown(nLanUrl) && !candidateUrls.Contains(nLanUrl)) candidateUrls.Add(nLanUrl);
+                                    }
+                                    string nTun = node.ContainsKey("tunnelUrl") ? Convert.ToString(node["tunnelUrl"]).TrimEnd('/') : "";
+                                    if (!string.IsNullOrEmpty(nTun) && nTun.StartsWith("http") && !IsRelayInCooldown(nTun) && !candidateUrls.Contains(nTun))
+                                    {
+                                        candidateUrls.Add(nTun);
+                                    }
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+                catch { }
             }
 
             // 1. Prioritize verified winning cache for 0ms discovery overhead (remote targets only, never self-registration)
@@ -294,6 +335,55 @@ namespace JDroidXDesk.Native
             }
 
             return candidateUrls;
+        }
+
+        private DateTime _dirCacheUtc = DateTime.MinValue;
+        private List<Dictionary<string, object>> _dirCacheNodes = null;
+        private readonly object _dirCacheLock = new object();
+
+        private List<Dictionary<string, object>> GetCachedSignalingDirectory(string dirBase)
+        {
+            lock (_dirCacheLock)
+            {
+                if (_dirCacheNodes != null && (DateTime.UtcNow - _dirCacheUtc).TotalSeconds < 10)
+                    return _dirCacheNodes;
+            }
+            try
+            {
+                HttpWebRequest req = (HttpWebRequest)WebRequest.Create(dirBase + "/api/signaling/directory");
+                req.Method = "GET";
+                req.Timeout = 1000;
+                req.Proxy = null;
+                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                using (StreamReader sr = new StreamReader(resp.GetResponseStream()))
+                {
+                    JavaScriptSerializer ser = new JavaScriptSerializer();
+                    var root = ser.Deserialize<Dictionary<string, object>>(sr.ReadToEnd());
+                    object rawList = null;
+                    if (root != null)
+                    {
+                        if (root.ContainsKey("data")) rawList = root["data"];
+                        else if (root.ContainsKey("nodes")) rawList = root["nodes"];
+                    }
+                    if (rawList is IEnumerable)
+                    {
+                        var list = new List<Dictionary<string, object>>();
+                        foreach (object item in (IEnumerable)rawList)
+                        {
+                            var d = item as Dictionary<string, object>;
+                            if (d != null) list.Add(d);
+                        }
+                        lock (_dirCacheLock)
+                        {
+                            _dirCacheNodes = list;
+                            _dirCacheUtc = DateTime.UtcNow;
+                        }
+                        return list;
+                    }
+                }
+            }
+            catch { }
+            return null;
         }
     }
 }

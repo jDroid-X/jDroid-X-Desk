@@ -474,21 +474,29 @@ namespace JDroidXDesk.Native
         {
             try
             {
-                string stateFile = Path.Combine(GetUserDataDirectory(), "autostart.state");
-                File.WriteAllText(stateFile, enabled ? "enabled" : "disabled");
-
+                bool regVerified = false;
                 using (RegistryKey rk = Registry.CurrentUser.OpenSubKey(AutoStartRegKey, true) ?? Registry.CurrentUser.CreateSubKey(AutoStartRegKey))
                 {
                     if (rk == null) return false;
                     if (enabled)
                     {
                         string exePath = Assembly.GetExecutingAssembly().Location;
-                        rk.SetValue(AutoStartValueName, "\"" + exePath + "\" --tray");
+                        string expected = "\"" + exePath + "\" --tray";
+                        rk.SetValue(AutoStartValueName, expected);
+                        object readBack = rk.GetValue(AutoStartValueName);
+                        regVerified = (readBack != null && string.Equals(readBack.ToString(), expected, StringComparison.OrdinalIgnoreCase));
                     }
                     else
                     {
                         rk.DeleteValue(AutoStartValueName, false);
+                        regVerified = (rk.GetValue(AutoStartValueName) == null);
                     }
+                }
+
+                if (!regVerified)
+                {
+                    try { RuntimeLogger.LogWarn("AUTOSTART", "Registry verification failed for HKCU\\" + AutoStartRegKey + "\\" + AutoStartValueName); } catch { }
+                    return false;
                 }
 
                 try
@@ -510,9 +518,16 @@ namespace JDroidXDesk.Native
                     }
                 }
                 catch { }
+
+                string stateFile = Path.Combine(GetUserDataDirectory(), "autostart.state");
+                File.WriteAllText(stateFile, enabled ? "enabled" : "disabled");
                 return true;
             }
-            catch { return false; }
+            catch (Exception ex)
+            {
+                try { RuntimeLogger.LogWarn("AUTOSTART", "SetAutoStartEnabled error: " + ex.Message); } catch { }
+                return false;
+            }
         }
 
         /// <summary>

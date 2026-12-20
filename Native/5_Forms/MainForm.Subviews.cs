@@ -595,22 +595,33 @@ namespace JDroidXDesk.Native
                     Cursor = Cursors.Hand
                 };
                 btnSaveConn.Click += (s, e) => {
-                    CloudflareTunnelEngine.SetConfiguredDomain(db.Settings.connection.customDomain);
+                    var c = db.Settings.connection;
+                    if (c.localPort < 1024 || c.localPort > 65535 || c.relayPort < 1024 || c.relayPort > 65535 || c.discoveryPort < 1024 || c.discoveryPort > 65535 || c.p2pUdpPort < 1024 || c.p2pUdpPort > 65535)
+                    {
+                        ModernNotificationToast.ShowToast("Invalid Port Range", "All network ports (local, relay, discovery, P2P UDP) must be between 1024 and 65535.", "warning");
+                        return;
+                    }
+                    if (!string.IsNullOrEmpty(c.customDomain) && !c.customDomain.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !c.customDomain.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                    {
+                        ModernNotificationToast.ShowToast("Invalid Custom Domain", "Custom Domain URL must start with http:// or https://.", "warning");
+                        return;
+                    }
+                    CloudflareTunnelEngine.SetConfiguredDomain(c.customDomain);
                     if (relayController != null)
                     {
-                        if (!string.IsNullOrEmpty(db.Settings.connection.customDomain))
-                            relayController.ConfiguredDomain = db.Settings.connection.customDomain;
-                        if (db.Settings.connection.bootGraceSeconds >= 0)
-                            relayController.BootGraceSeconds = db.Settings.connection.bootGraceSeconds;
-                        if (db.Settings.connection.relayCooldownSeconds > 0)
-                            relayController.DefaultCooldownSeconds = db.Settings.connection.relayCooldownSeconds;
+                        if (!string.IsNullOrEmpty(c.customDomain))
+                            relayController.ConfiguredDomain = c.customDomain;
+                        if (c.bootGraceSeconds >= 0)
+                            relayController.BootGraceSeconds = c.bootGraceSeconds;
+                        if (c.relayCooldownSeconds > 0)
+                            relayController.DefaultCooldownSeconds = c.relayCooldownSeconds;
                     }
-                    if (signalingHeartbeatTimer != null && db.Settings.connection.heartbeatIntervalMs >= 1000)
-                        signalingHeartbeatTimer.Interval = db.Settings.connection.heartbeatIntervalMs;
+                    if (signalingHeartbeatTimer != null && c.heartbeatIntervalMs >= 1000)
+                        signalingHeartbeatTimer.Interval = c.heartbeatIntervalMs;
                     db.Save();
                     ShowToast("Network settings successfully saved to database.json");
                     RegisterWithColabRelay();
-                    if (db.Settings.connection.lanDiscovery)
+                    if (c.lanDiscovery)
                     {
                         LanDiscoveryEngine.Instance.BroadcastQuery("*");
                     }
@@ -626,6 +637,8 @@ namespace JDroidXDesk.Native
                 swPasscode.CheckedChanged += (s, e) => db.Settings.access.requirePasscode = swPasscode.Checked;
                 ModernSwitch swUnat = addSw("Enable Unattended 24/7 Access", db.Settings.access.unattendedAccess);
                 swUnat.CheckedChanged += (s, e) => db.Settings.access.unattendedAccess = swUnat.Checked;
+                ModernSwitch swAutoAccept = addSw("Auto-Accept trusted desks next time (Default: On / No Accept Popup)", db.Settings.access.autoAcceptTrustedPeers);
+                swAutoAccept.CheckedChanged += (s, e) => db.Settings.access.autoAcceptTrustedPeers = swAutoAccept.Checked;
                 ModernSwitch swSupremacy = addSw("Enable Host Supremacy (Local Input Priority)", db.Settings.access.hostSupremacyEnabled);
                 swSupremacy.CheckedChanged += (s, e) => db.Settings.access.hostSupremacyEnabled = swSupremacy.Checked;
                 ModernSwitch swClipSync = addSw("Enable Auto Clipboard Sync", db.Settings.access.autoClipboardSync);
@@ -656,22 +669,23 @@ namespace JDroidXDesk.Native
                 settingsSubContentPanel.Controls.Add(lblMode);
                 y += 20;
 
-                ComboBox cboScale = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Segoe UI", 9f), BackColor = Color.FromArgb(10, 16, 26), ForeColor = Color.White, Location = new Point(14, y), Size = new Size(340, 26) };
-                cboScale.Items.Add("Stretch (Zero Black Borders - 100% Screen Fill)");
-                cboScale.Items.Add("AspectFit (Maintain Aspect Ratio with Letterbox)");
-                cboScale.Items.Add("Original (1:1 Native Screen Resolution)");
-                if (smartFitMode == "AspectFit") cboScale.SelectedIndex = 1;
-                else if (smartFitMode == "Original") cboScale.SelectedIndex = 2;
-                else cboScale.SelectedIndex = 0;
-                cboScale.SelectedIndexChanged += (s, e) => {
-                    if (cboScale.SelectedIndex == 1) smartFitMode = "AspectFit";
-                    else if (cboScale.SelectedIndex == 2) smartFitMode = "Original";
+                ModernSegmentedToggle segScale = new ModernSegmentedToggle {
+                    Options = new string[] { "Stretch", "AspectFit", "Original" },
+                    Location = new Point(14, y),
+                    Size = new Size(340, 30)
+                };
+                if (smartFitMode == "AspectFit") segScale.SelectedIndex = 1;
+                else if (smartFitMode == "Original") segScale.SelectedIndex = 2;
+                else segScale.SelectedIndex = 0;
+                segScale.SelectedIndexChanged += (s, e) => {
+                    if (segScale.SelectedIndex == 1) smartFitMode = "AspectFit";
+                    else if (segScale.SelectedIndex == 2) smartFitMode = "Original";
                     else smartFitMode = "Stretch";
                     db.Settings.display.viewMode = smartFitMode.ToLower();
                     if (viewportCanvas != null) viewportCanvas.Invalidate();
                 };
-                settingsSubContentPanel.Controls.Add(cboScale);
-                y += 34;
+                settingsSubContentPanel.Controls.Add(segScale);
+                y += 38;
 
                 Label lblFps = new Label { Text = "Target Streaming Frame Rate", Font = new Font("Segoe UI", 8f, FontStyle.Bold), ForeColor = Color.FromArgb(148, 163, 184), Location = new Point(14, y), AutoSize = true };
                 settingsSubContentPanel.Controls.Add(lblFps);
@@ -705,7 +719,19 @@ namespace JDroidXDesk.Native
 
                 ModernSwitch swHw = addSw("Enable Hardware Acceleration (DirectX/GPU)", db.Settings.display.hardwareAcceleration);
                 swHw.CheckedChanged += (s, e) => db.Settings.display.hardwareAcceleration = swHw.Checked;
-                addSaveBtn("💾 Save & Apply Display Settings", () => { if (viewportCanvas != null) viewportCanvas.Invalidate(); });
+                addSaveBtn("💾 Save & Apply Display Settings", () => {
+                    if (db.Settings.display.cloudMaxWidthPx < 640 || db.Settings.display.cloudMaxWidthPx > 3840)
+                    {
+                        ModernNotificationToast.ShowToast("Invalid Cloud Width", "Cloud Stream Max Width must be between 640 and 3840 px.", "warning");
+                        db.Settings.display.cloudMaxWidthPx = 1280;
+                    }
+                    if (db.Settings.display.cloudJpegQuality < 10 || db.Settings.display.cloudJpegQuality > 95)
+                    {
+                        ModernNotificationToast.ShowToast("Invalid JPEG Quality", "Cloud Stream JPEG Quality must be between 10 and 95.", "warning");
+                        db.Settings.display.cloudJpegQuality = 45;
+                    }
+                    if (viewportCanvas != null) viewportCanvas.Invalidate();
+                });
             }
             else if (category == "Account")
             {
@@ -771,6 +797,32 @@ namespace JDroidXDesk.Native
                 };
                 settingsSubContentPanel.Controls.Add(cboGrp);
                 y += 34;
+
+                ModernListBox lbGroups = new ModernListBox { Location = new Point(14, y), Size = new Size(340, 96) };
+                foreach (GroupItem g in groupsList)
+                {
+                    lbGroups.CustomItems.Add(new ModernListBoxItem {
+                        Id = g.id,
+                        Title = g.name,
+                        Subtitle = string.IsNullOrEmpty(g.description) ? g.id : g.description,
+                        Status = g.members + " dev",
+                        StatusColor = Color.FromArgb(2, 132, 199),
+                        Tag = g
+                    });
+                }
+                lbGroups.RefreshList();
+                lbGroups.SelectedIndexChanged += (s, e) => {
+                    if (lbGroups.SelectedItem != null && lbGroups.SelectedItem.Tag is GroupItem && hostDev != null)
+                    {
+                        GroupItem selG = (GroupItem)lbGroups.SelectedItem.Tag;
+                        hostDev.groupId = selG.id;
+                        hostDev.group = selG.name;
+                        int matchIdx = groupsList.IndexOf(selG);
+                        if (matchIdx >= 0 && matchIdx < cboGrp.Items.Count) cboGrp.SelectedIndex = matchIdx;
+                    }
+                };
+                settingsSubContentPanel.Controls.Add(lbGroups);
+                y += 104;
 
                 TextBox tbAccessLvl = addTb("Device Access Level (full / view-only / restricted)", hostDev != null ? (hostDev.accessLevel ?? "full") : "full");
                 tbAccessLvl.TextChanged += (s, e) => { if (hostDev != null) hostDev.accessLevel = tbAccessLvl.Text.Trim(); };

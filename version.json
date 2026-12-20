@@ -1,9 +1,9 @@
 {
-    "version": "2.5.5.24",
-    "releaseDate": "2026-12-18",
-    "exeSize": 919032,
-    "sha256": "c018a63bf1f6a0831e8a8fb1dae617c4063e59a87622fb08a4483d63c3beead6",
-    "minDeskSupported": true,
-    "exeUrl": "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main/jDroid-X-Desk.exe",
-    "description": "jDroid-X-Desk v2.5.5.24: Add delete icon on every Saved Remote Workstation tile (Left Panel, Recent Cards, Fleet) following delete confirmation, active-session, relational Group recount, and persistence protocols"
+    "version":  "2.5.5.25",
+    "releaseDate":  "2026-12-20",
+    "exeSize":  1088504,
+    "sha256":  "c6b4eb68acc3f13cfdc54086d77f0491bae77d13bc86c0235ca487d2f5a42ff0",
+    "minDeskSupported":  true,
+    "exeUrl":  "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main/jDroid-X-Desk.exe",
+    "description":  "jDroid-X-Desk v2.5.5.25: Bump version for Desk1/Desk2 sync; includes Desk2-\u003eDesk1 keyboard/drag regression fix (stop Cloudflare self-hairpin poll when local :7700 is healthy, restore single-delivery :7700-\u003e:8088 fast-path with fallback queue, drain inputs before 30 FPS screen capture at 12ms cadence) \u0026 CPU/Wi-Fi duplicate capture loop consolidation"
 }

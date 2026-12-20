@@ -31,9 +31,47 @@ namespace JDroidXDesk.Native
     public static class CloudflareTunnelEngine
     {
         public static bool IsRunning { get; private set; }
+        public static bool IsExternallyManaged { get; private set; }
         public static string ActiveTunnelUrl { get; private set; }
         public static string LastStatusMessage { get; private set; }
         public static Process TunnelProcess { get; private set; }
+
+        /// <summary>
+        /// Synchronizes externally started cloudflared.exe (e.g., via run-services.ps1 or process-supervisor.js)
+        /// into CloudflareTunnelEngine state so UI, LAN beacons, and signaling share a single source of truth.
+        /// </summary>
+        public static void SyncExternalTunnelState(bool externalAlive, bool edgeResponding, string publicUrl)
+        {
+            lock (syncLock)
+            {
+                bool ownsChild = (TunnelProcess != null && !TunnelProcess.HasExited);
+                if (ownsChild)
+                {
+                    IsExternallyManaged = false;
+                    return;
+                }
+
+                if (externalAlive && edgeResponding)
+                {
+                    string resolved = !string.IsNullOrEmpty(publicUrl) ? publicUrl.TrimEnd('/') : ResolveConfiguredDomain();
+                    bool changed = !IsRunning || !IsExternallyManaged || !string.Equals(ActiveTunnelUrl, resolved, StringComparison.OrdinalIgnoreCase);
+                    IsRunning = true;
+                    IsExternallyManaged = true;
+                    ActiveTunnelUrl = resolved;
+                    LastStatusMessage = "External Cloudflare Tunnel active: " + resolved;
+                    if (changed && OnStatusChanged != null) OnStatusChanged(LastStatusMessage);
+                    if (changed && OnUrlDiscovered != null) OnUrlDiscovered(resolved);
+                }
+                else if (IsExternallyManaged)
+                {
+                    IsRunning = false;
+                    IsExternallyManaged = false;
+                    ActiveTunnelUrl = null;
+                    LastStatusMessage = externalAlive ? "External tunnel starting (waiting for edge)..." : "Tunnel stopped";
+                    if (OnStatusChanged != null) OnStatusChanged(LastStatusMessage);
+                }
+            }
+        }
 
         public static event Action<string> OnUrlDiscovered;
         public static event Action<string> OnStatusChanged;
@@ -103,7 +141,13 @@ namespace JDroidXDesk.Native
         {
             lock (syncLock)
             {
-                if (IsRunning && TunnelProcess != null && !TunnelProcess.HasExited) return;
+                if (IsRunning && ((TunnelProcess != null && !TunnelProcess.HasExited) || IsExternallyManaged))
+                {
+                    LastStatusMessage = IsExternallyManaged ? ("Using active external tunnel: " + (ActiveTunnelUrl ?? _configuredCustomDomain)) : LastStatusMessage;
+                    if (OnStatusChanged != null) OnStatusChanged(LastStatusMessage);
+                    return;
+                }
+                IsExternallyManaged = false;
 
                 LastStatusMessage = "Checking cloudflared engine...";
                 if (OnStatusChanged != null) OnStatusChanged(LastStatusMessage);
@@ -147,6 +191,7 @@ namespace JDroidXDesk.Native
                             lock (syncLock)
                             {
                                 IsRunning = false;
+                                IsExternallyManaged = false;
                                 ActiveTunnelUrl = null;
                                 LastStatusMessage = "Tunnel exited";
                                 if (OnStatusChanged != null) OnStatusChanged(LastStatusMessage);
@@ -260,6 +305,7 @@ namespace JDroidXDesk.Native
                 catch { }
                 TunnelProcess = null;
                 IsRunning = false;
+                IsExternallyManaged = false;
                 ActiveTunnelUrl = null;
                 LastStatusMessage = "Tunnel stopped";
                 if (OnStatusChanged != null) OnStatusChanged(LastStatusMessage);

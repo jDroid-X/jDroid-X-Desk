@@ -25,6 +25,7 @@ namespace JDroidXDesk.Native
         public static P2PUdpEngine Instance { get { return _instance; } }
 
         public event Action<byte[], IPEndPoint> OnPacketReceived;
+        public event Action<IPEndPoint> OnPublicEndpointUpdated;
         public event Action<string> OnLog;
 
         private UdpClient _udpClient;
@@ -33,6 +34,11 @@ namespace JDroidXDesk.Native
         private IPEndPoint _publicReflexiveEp = null;
         private IPEndPoint _remotePeerEp = null;
         private string _customStunServer = null;
+        private Timer _stunRefreshTimer = null;
+        private readonly object _txLock = new object();
+        private readonly List<string> _pendingTxIds = new List<string>();
+        private readonly Random _rng = new Random();
+        private bool _networkWatcherAttached = false;
 
         private P2PUdpEngine()
         {
@@ -75,26 +81,35 @@ namespace JDroidXDesk.Native
                 });
 
                 // AnyDesk Parity: Multi-Candidate STUN Reflexive Probe (Custom Configured -> Google Reflexive)
-                ThreadPool.QueueUserWorkItem(delegate {
-                    if (!string.IsNullOrEmpty(_customStunServer))
+                ThreadPool.QueueUserWorkItem(delegate { RefreshStunProbe(); });
+
+                // Periodic re-probe (keeps NAT mapping fresh & recovers from cold-boot DNS failures)
+                if (_stunRefreshTimer != null)
+                {
+                    try { _stunRefreshTimer.Dispose(); } catch { }
+                }
+                _stunRefreshTimer = new Timer(delegate {
+                    if (!_isRunning || _udpClient == null) return;
+                    if (_publicReflexiveEp == null || _publicReflexiveEp.Port == 0 || IPAddress.Any.Equals(_publicReflexiveEp.Address))
                     {
-                        try {
-                            string sHost = _customStunServer;
-                            int sPort = 19302;
-                            if (sHost.Contains(":"))
-                            {
-                                string[] parts = sHost.Split(':');
-                                sHost = parts[0];
-                                int.TryParse(parts[1], out sPort);
-                            }
-                            ProbeStunAddress(sHost, sPort > 0 ? sPort : 19302);
-                            Thread.Sleep(150);
-                        } catch { }
+                        RefreshStunProbe();
                     }
-                    ProbeStunAddress("stun.l.google.com", 19302);
-                    Thread.Sleep(200);
-                    ProbeStunAddress("stun1.l.google.com", 19302);
-                });
+                }, null, 15000, 60000);
+
+                if (!_networkWatcherAttached)
+                {
+                    _networkWatcherAttached = true;
+                    try
+                    {
+                        System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged += delegate {
+                            if (_isRunning && _udpClient != null)
+                            {
+                                ThreadPool.QueueUserWorkItem(delegate { RefreshStunProbe(); });
+                            }
+                        };
+                    }
+                    catch { }
+                }
 
                 return true;
             }
@@ -213,17 +228,58 @@ namespace JDroidXDesk.Native
             }
         }
 
+        public void RefreshStunProbe()
+        {
+            if (!_isRunning || _udpClient == null) return;
+            if (!string.IsNullOrEmpty(_customStunServer))
+            {
+                try
+                {
+                    string sHost = _customStunServer;
+                    int sPort = 19302;
+                    if (sHost.Contains(":"))
+                    {
+                        string[] parts = sHost.Split(':');
+                        sHost = parts[0];
+                        int.TryParse(parts[1], out sPort);
+                    }
+                    ProbeStunAddress(sHost, sPort > 0 ? sPort : 19302);
+                    Thread.Sleep(150);
+                }
+                catch { }
+            }
+            ProbeStunAddress("stun.l.google.com", 19302);
+            Thread.Sleep(200);
+            ProbeStunAddress("stun1.l.google.com", 19302);
+        }
+
         /// <summary>
-        /// Performs RFC 5389 STUN Binding Request to discover NAT reflexive endpoint.
+        /// Performs RFC 5389 STUN Binding Request to discover NAT reflexive endpoint (IPv4 filtered).
         /// </summary>
         private void ProbeStunAddress(string stunHost, int stunPort)
         {
             try
             {
+                if (_udpClient == null) return;
                 IPAddress[] ips = Dns.GetHostAddresses(stunHost);
                 if (ips == null || ips.Length == 0) return;
 
-                IPEndPoint stunEp = new IPEndPoint(ips[0], stunPort);
+                IPAddress ipv4 = null;
+                foreach (IPAddress addr in ips)
+                {
+                    if (addr != null && addr.AddressFamily == AddressFamily.InterNetwork)
+                    {
+                        ipv4 = addr;
+                        break;
+                    }
+                }
+                if (ipv4 == null)
+                {
+                    Log(string.Format("[P2P-UDP] STUN host {0} returned no IPv4 address", stunHost));
+                    return;
+                }
+
+                IPEndPoint stunEp = new IPEndPoint(ipv4, stunPort);
 
                 // RFC 5389 Binding Request: 20 bytes header
                 // Type: 0x0001, Length: 0x0000, Magic Cookie: 0x2112A442, Transaction ID: 12 bytes
@@ -238,11 +294,16 @@ namespace JDroidXDesk.Native
                 request[7] = 0x42; // Magic Cookie
 
                 // Random 12-byte transaction ID
-                Random rnd = new Random();
-                for (int i = 8; i < 20; i++) request[i] = (byte)rnd.Next(256);
+                lock (_txLock)
+                {
+                    for (int i = 8; i < 20; i++) request[i] = (byte)_rng.Next(256);
+                    string txHex = BitConverter.ToString(request, 8, 12);
+                    if (_pendingTxIds.Count >= 16) _pendingTxIds.RemoveAt(0);
+                    _pendingTxIds.Add(txHex);
+                }
 
                 _udpClient.Send(request, request.Length, stunEp);
-                Log(string.Format("[P2P-UDP] STUN Binding probe dispatched to {0}:{1}", stunHost, stunPort));
+                Log(string.Format("[P2P-UDP] STUN Binding probe dispatched to {0}:{1} ({2})", stunHost, stunPort, ipv4));
             }
             catch (Exception ex)
             {
@@ -257,6 +318,17 @@ namespace JDroidXDesk.Native
         {
             try
             {
+                if (data == null || data.Length < 20) return;
+                // Validate RFC 5389 Magic Cookie (0x2112A442) and Transaction ID
+                if (data[4] != 0x21 || data[5] != 0x12 || data[6] != 0xA4 || data[7] != 0x42) return;
+                string txHex = BitConverter.ToString(data, 8, 12);
+                lock (_txLock)
+                {
+                    if (_pendingTxIds.Count > 0 && !_pendingTxIds.Contains(txHex)) return;
+                    _pendingTxIds.Remove(txHex);
+                }
+
+                IPEndPoint discoveredEp = null;
                 int offset = 20; // Skip 20-byte STUN header
                 while (offset + 4 <= data.Length)
                 {
@@ -279,9 +351,9 @@ namespace JDroidXDesk.Native
                             ipBytes[2] = (byte)(data[offset + 6] ^ 0xA4);
                             ipBytes[3] = (byte)(data[offset + 7] ^ 0x42);
 
-                            _publicReflexiveEp = new IPEndPoint(new IPAddress(ipBytes), xorPort);
-                            Log(string.Format("[P2P-UDP] STUN Reflexive Public Endpoint discovered: {0}:{1}", _publicReflexiveEp.Address, _publicReflexiveEp.Port));
-                            return;
+                            discoveredEp = new IPEndPoint(new IPAddress(ipBytes), xorPort);
+                            Log(string.Format("[P2P-UDP] STUN Reflexive Public Endpoint discovered: {0}:{1}", discoveredEp.Address, discoveredEp.Port));
+                            break;
                         }
                     }
                     else if (attrType == 0x0001 && attrLen >= 8)
@@ -293,14 +365,24 @@ namespace JDroidXDesk.Native
                             byte[] ipBytes = new byte[4];
                             Array.Copy(data, offset + 4, ipBytes, 0, 4);
 
-                            _publicReflexiveEp = new IPEndPoint(new IPAddress(ipBytes), port);
-                            Log(string.Format("[P2P-UDP] STUN Public Endpoint discovered: {0}:{1}", _publicReflexiveEp.Address, _publicReflexiveEp.Port));
-                            return;
+                            discoveredEp = new IPEndPoint(new IPAddress(ipBytes), port);
+                            Log(string.Format("[P2P-UDP] STUN Public Endpoint discovered: {0}:{1}", discoveredEp.Address, discoveredEp.Port));
+                            break;
                         }
                     }
 
                     // Attribute lengths in STUN are padded to 4-byte boundaries
                     offset += (attrLen + 3) & ~3;
+                }
+
+                if (discoveredEp != null)
+                {
+                    bool changed = _publicReflexiveEp == null || !_publicReflexiveEp.Equals(discoveredEp);
+                    _publicReflexiveEp = discoveredEp;
+                    if (changed && OnPublicEndpointUpdated != null)
+                    {
+                        OnPublicEndpointUpdated(discoveredEp);
+                    }
                 }
             }
             catch (Exception ex)
@@ -387,6 +469,11 @@ namespace JDroidXDesk.Native
         public void Dispose()
         {
             _isRunning = false;
+            if (_stunRefreshTimer != null)
+            {
+                try { _stunRefreshTimer.Dispose(); } catch { }
+                _stunRefreshTimer = null;
+            }
             if (_udpClient != null)
             {
                 try { _udpClient.Close(); } catch { }

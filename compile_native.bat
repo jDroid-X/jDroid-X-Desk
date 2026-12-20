@@ -12,6 +12,12 @@ if not exist "%CSC%" (
 :: Terminate running instance to prevent CS0016 file lock
 taskkill /F /IM jDroid-X-Desk.exe >nul 2>&1
 
+:: Auto-bump AssemblyVersion + version.json on production builds (set NO_BUMP=1 to skip)
+if "%~1"=="" if not "%NO_BUMP%"=="1" if exist "%~dp0scripts\bump-version.ps1" (
+    echo [0/3] Auto-bumping version in AssemblyInfo.cs and version.json...
+    powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\bump-version.ps1" -Mode Bump
+)
+
 echo [1/3] Generating C# compiler arguments file...
 (
     echo /target:winexe
@@ -56,6 +62,9 @@ if %RESULT% EQU 0 (
         echo [3/3] Authenticode Signing ^& Integrity Whitelist...
         if "%~1"=="" (
             powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\sign-exe.ps1" -TargetExe "%~dp0jDroid-X-Desk.exe" -Force
+            if exist "%~dp0scripts\bump-version.ps1" (
+                powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\bump-version.ps1" -Mode Sync -TargetExe "%~dp0jDroid-X-Desk.exe"
+            )
         ) else (
             powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\sign-exe.ps1" -TargetExe "%~dp0%~1" -Force
         )

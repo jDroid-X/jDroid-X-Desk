@@ -419,7 +419,235 @@ function normalizeRelationalCollections(parsed) {
             if (g.members !== count) { g.members = count; changed = true; }
         }
     }
+
+    // Reconcile stale ACTIVE sessions whose lease expired > 2 minutes ago
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const staleThresholdMs = 120 * 1000;
+    if (Array.isArray(parsed.sessions_active)) {
+        if (!Array.isArray(parsed.sessions_history)) parsed.sessions_history = [];
+        const stillActive = [];
+        for (const s of parsed.sessions_active) {
+            if (!s || !s.id) { changed = true; continue; }
+            const isExpired = (s.leaseExpiresAt && nowMs > (s.leaseExpiresAt + staleThresholdMs)) ||
+                (!s.leaseExpiresAt && s.startedAt && (nowMs - Date.parse(s.startedAt)) > 24 * 60 * 60 * 1000);
+            if (isExpired) {
+                s.status = 'Expired';
+                s.endedAt = s.endedAt || nowIso;
+                if (!parsed.sessions_history.some(h => h && h.id === s.id)) {
+                    parsed.sessions_history.push(s);
+                }
+                if (Array.isArray(parsed.sessions)) {
+                    const mainIdx = parsed.sessions.findIndex(x => x && x.id === s.id);
+                    if (mainIdx !== -1) {
+                        parsed.sessions[mainIdx].status = 'Expired';
+                        parsed.sessions[mainIdx].endTime = parsed.sessions[mainIdx].endTime || nowIso;
+                    }
+                }
+                changed = true;
+            } else {
+                stillActive.push(s);
+            }
+        }
+        if (stillActive.length !== parsed.sessions_active.length) {
+            parsed.sessions_active = stillActive;
+            changed = true;
+        }
+    }
+    if (Array.isArray(parsed.sessions)) {
+        for (const s of parsed.sessions) {
+            if (!s || s.status !== 'ACTIVE') continue;
+            const isExpired = (s.leaseExpiresAt && nowMs > (s.leaseExpiresAt + staleThresholdMs)) ||
+                (!s.leaseExpiresAt && (!s.startTime && !s.startedAt));
+            if (isExpired) {
+                s.status = 'Expired';
+                s.endTime = s.endTime || s.endedAt || nowIso;
+                changed = true;
+            }
+        }
+    }
+
+    // Expire stale PENDING invites past expiresAt or > 1 hour old
+    if (Array.isArray(parsed.invites)) {
+        for (const inv of parsed.invites) {
+            if (!inv || inv.status !== 'PENDING') continue;
+            const createdMs = inv.createdAt ? Date.parse(inv.createdAt) : 0;
+            const isExp = (inv.expiresAt && nowMs > inv.expiresAt) || (!inv.expiresAt && (!createdMs || (nowMs - createdMs) > 3600000));
+            if (isExp) {
+                inv.status = 'EXPIRED';
+                inv.respondedAt = inv.respondedAt || nowIso;
+                changed = true;
+            }
+        }
+    }
+
+    // Do not persist machine-specific folder paths in shared database.json (resolve dynamically via ROOT_DIR)
+    if (parsed.settings && parsed.settings.connection) {
+        if (parsed.settings.connection.localInstalledFolder && parsed.settings.connection.localInstalledFolder !== ROOT_DIR + path.sep) {
+            parsed.settings.connection.localInstalledFolder = '';
+            changed = true;
+        }
+        if (parsed.settings.connection.localRelayScriptPath && !parsed.settings.connection.localRelayScriptPath.startsWith(ROOT_DIR)) {
+            parsed.settings.connection.localRelayScriptPath = '';
+            changed = true;
+        }
+    }
+
+    // Purge malformed null log entries
+    if (Array.isArray(parsed.logs)) {
+        const cleanLogs = parsed.logs.filter(l => l && (l.type || l.action || l.msg || l.url || l.details));
+        if (cleanLogs.length !== parsed.logs.length) {
+            parsed.logs = cleanLogs;
+            changed = true;
+        }
+    }
     return changed;
+}
+
+function getAppVersion(db) {
+    try {
+        const vjPath = path.join(ROOT_DIR, 'version.json');
+        if (fs.existsSync(vjPath)) {
+            const parsed = JSON.parse(fs.readFileSync(vjPath, 'utf8'));
+            if (parsed && parsed.version) return String(parsed.version).trim();
+        }
+    } catch (_) {}
+    if (db && db.settings && db.settings.general && db.settings.general.targetReleaseVersion) {
+        return String(db.settings.general.targetReleaseVersion).trim();
+    }
+    return '2.5.5.24';
+}
+
+function deleteWorkstationCascade(db, idOrKey, options = {}) {
+    if (!db || !idOrKey) return { removed: false, tokens: [] };
+    const clean = String(idOrKey).trim();
+    const digits = clean.replace(/\D/g, '');
+    const tokens = new Set([clean.toLowerCase()]);
+    if (digits) tokens.add(digits);
+    if (options.remoteId) {
+        const r = String(options.remoteId).trim();
+        tokens.add(r.toLowerCase());
+        if (r.replace(/\D/g, '')) tokens.add(r.replace(/\D/g, ''));
+    }
+    if (options.ip) tokens.add(String(options.ip).trim().toLowerCase());
+
+    const matchesToken = (val) => {
+        if (!val) return false;
+        const s = String(val).trim().toLowerCase();
+        if (tokens.has(s)) return true;
+        const d = s.replace(/\D/g, '');
+        return d.length > 0 && tokens.has(d);
+    };
+
+    let modified = false;
+    if (Array.isArray(db.devices)) {
+        const before = db.devices.length;
+        db.devices = db.devices.filter(d => {
+            if (!d) return false;
+            const hit = matchesToken(d.id) || matchesToken(d.remoteId) || matchesToken(d.ip);
+            if (hit) {
+                if (d.id) tokens.add(String(d.id).toLowerCase());
+                if (d.remoteId) tokens.add(String(d.remoteId).toLowerCase());
+                if (d.ip) tokens.add(String(d.ip).toLowerCase());
+            }
+            return !hit;
+        });
+        if (db.devices.length !== before) modified = true;
+    }
+
+    if (Array.isArray(db.contacts)) {
+        const before = db.contacts.length;
+        db.contacts = db.contacts.filter(c => c && !matchesToken(c.id) && !matchesToken(c.remoteId));
+        if (db.contacts.length !== before) modified = true;
+    }
+
+    if (Array.isArray(db.groups) && Array.isArray(db.devices)) {
+        db.groups.forEach(g => {
+            if (g) g.members = db.devices.filter(d => d && d.groupId === g.id).length;
+        });
+    }
+
+    const purgeTrail = Boolean(options.purgeTrail);
+    const nowIso = new Date().toISOString();
+    const matchesSession = (s) => s && (matchesToken(s.targetId) || matchesToken(s.remoteId) || matchesToken(s.sourceId) || matchesToken(s.deviceId));
+
+    if (Array.isArray(db.sessions_active)) {
+        if (!Array.isArray(db.sessions_history)) db.sessions_history = [];
+        const keepActive = [];
+        for (const s of db.sessions_active) {
+            if (matchesSession(s)) {
+                modified = true;
+                if (!purgeTrail) {
+                    s.status = 'Closed (Device Removed)';
+                    s.endedAt = s.endedAt || nowIso;
+                    if (!db.sessions_history.some(h => h && h.id === s.id)) db.sessions_history.push(s);
+                }
+            } else {
+                keepActive.push(s);
+            }
+        }
+        db.sessions_active = keepActive;
+    }
+
+    if (Array.isArray(db.sessions)) {
+        if (purgeTrail) {
+            const before = db.sessions.length;
+            db.sessions = db.sessions.filter(s => !matchesSession(s));
+            if (db.sessions.length !== before) modified = true;
+        } else {
+            db.sessions.forEach(s => {
+                if (matchesSession(s) && s.status === 'ACTIVE') {
+                    s.status = 'Closed (Device Removed)';
+                    s.endTime = s.endTime || s.endedAt || nowIso;
+                    modified = true;
+                }
+            });
+        }
+    }
+
+    if (purgeTrail && Array.isArray(db.sessions_history)) {
+        const before = db.sessions_history.length;
+        db.sessions_history = db.sessions_history.filter(s => !matchesSession(s));
+        if (db.sessions_history.length !== before) modified = true;
+    }
+
+    if (Array.isArray(db.invites)) {
+        if (purgeTrail) {
+            const before = db.invites.length;
+            db.invites = db.invites.filter(i => i && !matchesToken(i.targetId) && !matchesToken(i.sourceId));
+            if (db.invites.length !== before) modified = true;
+        } else {
+            db.invites.forEach(i => {
+                if (i && (matchesToken(i.targetId) || matchesToken(i.sourceId)) && i.status === 'PENDING') {
+                    i.status = 'CANCELLED';
+                    i.respondedAt = nowIso;
+                    modified = true;
+                }
+            });
+        }
+    }
+
+    if (purgeTrail) {
+        if (Array.isArray(db.file_transfers)) {
+            db.file_transfers = db.file_transfers.filter(f => f && !matchesToken(f.targetId) && !matchesToken(f.sourceId));
+        }
+        if (Array.isArray(db.chat_messages)) {
+            db.chat_messages = db.chat_messages.filter(m => m && !matchesToken(m.targetId) && !matchesToken(m.sourceId));
+        }
+    }
+
+    if (!db.settings) db.settings = {};
+    if (!db.settings.general) db.settings.general = {};
+    if (!Array.isArray(db.settings.general.deletedWorkstations)) db.settings.general.deletedWorkstations = [];
+    for (const tok of tokens) {
+        if (tok === '127.0.0.1' || tok === 'remote node' || tok === 'cloudflare tunnel / relay') continue;
+        if (!db.settings.general.deletedWorkstations.some(x => String(x).toLowerCase() === tok)) {
+            db.settings.general.deletedWorkstations.push(tok);
+            modified = true;
+        }
+    }
+
+    return { removed: modified, tokens: Array.from(tokens) };
 }
 
 let _lastGoodDB = null;
@@ -595,5 +823,7 @@ module.exports = {
     pruneRegulatoryBackups,
     deepMerge,
     getNativePort,
-    getTunnelConfig
+    getTunnelConfig,
+    getAppVersion,
+    deleteWorkstationCascade
 };

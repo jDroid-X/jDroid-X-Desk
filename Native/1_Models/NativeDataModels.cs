@@ -533,6 +533,8 @@ namespace JDroidXDesk.Native
     public class AccessSettings
     {
         public bool unattendedAccess { get; set; }
+        public bool autoAcceptTrustedPeers { get; set; }
+        public List<string> trustedViewerIds { get; set; }
         public bool requirePasscode { get; set; }
         public string passwordHash { get; set; }
         public bool enable2FA { get; set; }
@@ -545,6 +547,8 @@ namespace JDroidXDesk.Native
         public AccessSettings()
         {
             unattendedAccess = true;
+            autoAcceptTrustedPeers = true;
+            trustedViewerIds = new List<string>();
             requirePasscode = false;
             passwordHash = "argon2id$v=19$m=65536,t=3,p=4$jdroid$hash";
             enable2FA = false;

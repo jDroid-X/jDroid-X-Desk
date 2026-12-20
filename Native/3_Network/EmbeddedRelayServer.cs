@@ -53,7 +53,7 @@ namespace JDroidXDesk.Native
 
         private static string GetConnectionHeader()
         {
-            return _requestKeepAlive ? "Connection: keep-alive\r\n" : "Connection: close\r\n";
+            return _requestKeepAlive ? "Connection: keep-alive\r\nKeep-Alive: timeout=115, max=500\r\n" : "Connection: close\r\n";
         }
         private readonly object _syncLock = new object();
         private readonly Dictionary<string, byte[]> _binaryFrames = new Dictionary<string, byte[]>();
@@ -64,12 +64,14 @@ namespace JDroidXDesk.Native
         private readonly DateTime _startTime = DateTime.UtcNow;
         private DateTime _lastViewerActivityTime = DateTime.MinValue;
         private string _lastViewerEndpoint = "";
+        private string _lastViewerSourceId = "";
 
         public bool IsRunning { get { return _isRunning; } }
         public int Port { get { return _port; } }
         public int AdminPort { get { return _adminPort; } }
         public string ActiveEngine { get { return _activeEngine; } set { _activeEngine = value; } }
         public string LastViewerEndpoint { get { return _lastViewerEndpoint; } set { _lastViewerEndpoint = value; } }
+        public string LastViewerSourceId { get { return _lastViewerSourceId; } set { _lastViewerSourceId = value; } }
 
         public event Action OnWindowShowRequested;
         public event Action<string> OnWindowShowWithModeRequested;
@@ -322,6 +324,7 @@ namespace JDroidXDesk.Native
                 if (rawBytes != null && rawBytes.Length > 0)
                 {
                     _binaryFrames[targetId] = rawBytes;
+                    Monitor.PulseAll(_syncLock);
                 }
                 if (!string.IsNullOrEmpty(b64))
                 {
@@ -356,22 +359,37 @@ namespace JDroidXDesk.Native
             lock (_syncLock)
             {
                 _binaryFrames[targetId] = jpgBytes;
+                Monitor.PulseAll(_syncLock);
             }
+        }
+
+        private static string NormalizeInputQueueKey(string targetId)
+        {
+            if (string.IsNullOrEmpty(targetId)) return "";
+            string clean = System.Text.RegularExpressions.Regex.Replace(targetId, @"\D", "");
+            return !string.IsNullOrEmpty(clean) ? clean : targetId;
         }
 
         public List<Dictionary<string, object>> GetPendingInputEvents(string targetId)
         {
             if (string.IsNullOrEmpty(targetId)) return null;
+            string key = NormalizeInputQueueKey(targetId);
             lock (_syncLock)
             {
-                if (_inputQueues.ContainsKey(targetId) && _inputQueues[targetId].Count > 0)
+                List<Dictionary<string, object>> combined = null;
+                if (_inputQueues.ContainsKey(key) && _inputQueues[key].Count > 0)
                 {
-                    List<Dictionary<string, object>> copy = new List<Dictionary<string, object>>(_inputQueues[targetId]);
-                    _inputQueues[targetId].Clear();
-                    return copy;
+                    combined = new List<Dictionary<string, object>>(_inputQueues[key]);
+                    _inputQueues[key].Clear();
                 }
+                if (key != targetId && _inputQueues.ContainsKey(targetId) && _inputQueues[targetId].Count > 0)
+                {
+                    if (combined == null) combined = new List<Dictionary<string, object>>();
+                    combined.AddRange(_inputQueues[targetId]);
+                    _inputQueues[targetId].Clear();
+                }
+                return combined;
             }
-            return null;
         }
 
         private void ListenLoop()
@@ -409,7 +427,7 @@ namespace JDroidXDesk.Native
 
                     for (int reqIdx = 0; reqIdx < 500 && _isRunning && client.Connected; reqIdx++)
                     {
-                        client.ReceiveTimeout = (reqIdx == 0) ? 4000 : 15000;
+                        client.ReceiveTimeout = (reqIdx == 0) ? 4000 : 120000;
                         int headerEndIndex = -1;
 
                         while (rxBuffer.Count < 32768)
@@ -569,9 +587,16 @@ namespace JDroidXDesk.Native
                     if (isRealViewerSession && !string.IsNullOrEmpty(clientIp))
                     {
                         _lastViewerEndpoint = clientIp;
-                        NotifyViewerActivity();
                     }
                     string sourceDeskId = headers.ContainsKey("X-Source-Id") ? headers["X-Source-Id"].Trim() : (queryParams.ContainsKey("sourceId") ? queryParams["sourceId"].Trim() : "");
+                    if (isRealViewerSession && !string.IsNullOrEmpty(sourceDeskId))
+                    {
+                        _lastViewerSourceId = sourceDeskId;
+                    }
+                    if (isRealViewerSession && !string.IsNullOrEmpty(clientIp))
+                    {
+                        NotifyViewerActivity();
+                    }
                     string reqPasscode = headers.ContainsKey("X-Passcode") ? headers["X-Passcode"].Trim() : (queryParams.ContainsKey("passcode") ? queryParams["passcode"].Trim() : "");
                     if (!string.IsNullOrEmpty(reqPasscode) && !string.IsNullOrEmpty(HostPasscode))
                     {
@@ -781,6 +806,7 @@ namespace JDroidXDesk.Native
                             lock (_syncLock)
                             {
                                 _binaryFrames[tid] = bodyBytes;
+                                Monitor.PulseAll(_syncLock);
                             }
                         }
                         SendJsonResponse(stream, 200, string.Format("{{\"success\":true,\"bytes\":{0}}}", bodyBytes.Length));
@@ -805,6 +831,7 @@ namespace JDroidXDesk.Native
                                         string pureB64 = frame;
                                         if (pureB64.Contains(",")) pureB64 = pureB64.Substring(pureB64.IndexOf(',') + 1);
                                         _binaryFrames[target] = Convert.FromBase64String(pureB64);
+                                        Monitor.PulseAll(_syncLock);
                                     }
                                     catch { }
                                 }
@@ -914,7 +941,7 @@ namespace JDroidXDesk.Native
                                                "Content-Type: application/octet-stream\r\n" +
                                                "Cache-Control: no-cache, no-store, must-revalidate\r\n" +
                                                "Pragma: no-cache\r\n" +
-                                               "Connection: keep-alive\r\n" +
+                                               "Connection: close\r\n" +
                                                "Access-Control-Allow-Origin: *\r\n\r\n";
                         byte[] shBytes = System.Text.Encoding.ASCII.GetBytes(streamHeaders);
                         stream.Write(shBytes, 0, shBytes.Length);
@@ -959,19 +986,24 @@ namespace JDroidXDesk.Native
                                 stream.Flush();
                                 pingSw.Restart();
                             }
-                            else if (pingSw.ElapsedMilliseconds > 2000)
+                            else
                             {
-                                byte[] pingPkt = new byte[8];
-                                pingPkt[0] = (byte)'P';
-                                pingPkt[1] = (byte)'I';
-                                pingPkt[2] = (byte)'N';
-                                pingPkt[3] = (byte)'G';
-                                stream.Write(pingPkt, 0, 8);
-                                stream.Flush();
-                                pingSw.Restart();
+                                if (pingSw.ElapsedMilliseconds > 2000)
+                                {
+                                    byte[] pingPkt = new byte[8];
+                                    pingPkt[0] = (byte)'P';
+                                    pingPkt[1] = (byte)'I';
+                                    pingPkt[2] = (byte)'N';
+                                    pingPkt[3] = (byte)'G';
+                                    stream.Write(pingPkt, 0, 8);
+                                    stream.Flush();
+                                    pingSw.Restart();
+                                }
+                                lock (_syncLock)
+                                {
+                                    Monitor.Wait(_syncLock, 16);
+                                }
                             }
-
-                            Thread.Sleep(16);
                         }
                         return;
                     }
@@ -998,16 +1030,12 @@ namespace JDroidXDesk.Native
                                     eventToQueue = payload["event"] as Dictionary<string, object>;
                                     if (!eventToQueue.ContainsKey("targetId")) eventToQueue["targetId"] = target;
                                 }
-                                string cleanTgt = System.Text.RegularExpressions.Regex.Replace(target, @"\D", "");
+                                string qKey = NormalizeInputQueueKey(target);
                                 lock (_syncLock)
                                 {
-                                    if (!_inputQueues.ContainsKey(target)) _inputQueues[target] = new List<Dictionary<string, object>>();
-                                    _inputQueues[target].Add(eventToQueue);
-                                    if (!string.IsNullOrEmpty(cleanTgt) && cleanTgt != target)
-                                    {
-                                        if (!_inputQueues.ContainsKey(cleanTgt)) _inputQueues[cleanTgt] = new List<Dictionary<string, object>>();
-                                        _inputQueues[cleanTgt].Add(eventToQueue);
-                                    }
+                                    if (!_inputQueues.ContainsKey(qKey)) _inputQueues[qKey] = new List<Dictionary<string, object>>();
+                                    _inputQueues[qKey].Add(eventToQueue);
+                                    if (_inputQueues[qKey].Count > 120) _inputQueues[qKey].RemoveAt(0);
                                 }
                                 NotifyViewerActivity();
                             }
@@ -1024,19 +1052,19 @@ namespace JDroidXDesk.Native
                             tid = path.Substring("/api/relay/pull_input/".Length).Trim('/');
                             if (tid.Contains("?")) tid = tid.Substring(0, tid.IndexOf('?')).Trim('/');
                         }
-                        string cleanTid = System.Text.RegularExpressions.Regex.Replace(tid ?? "", @"\D", "");
+                        string qKey = NormalizeInputQueueKey(tid);
                         List<Dictionary<string, object>> events = new List<Dictionary<string, object>>();
                         lock (_syncLock)
                         {
-                            if (!string.IsNullOrEmpty(tid) && _inputQueues.ContainsKey(tid))
+                            if (!string.IsNullOrEmpty(qKey) && _inputQueues.ContainsKey(qKey))
+                            {
+                                events.AddRange(_inputQueues[qKey]);
+                                _inputQueues[qKey].Clear();
+                            }
+                            if (!string.IsNullOrEmpty(tid) && tid != qKey && _inputQueues.ContainsKey(tid))
                             {
                                 events.AddRange(_inputQueues[tid]);
                                 _inputQueues[tid].Clear();
-                            }
-                            else if (!string.IsNullOrEmpty(cleanTid) && _inputQueues.ContainsKey(cleanTid))
-                            {
-                                events.AddRange(_inputQueues[cleanTid]);
-                                _inputQueues[cleanTid].Clear();
                             }
                         }
                         Dictionary<string, object> resp = new Dictionary<string, object>();
@@ -1213,7 +1241,17 @@ namespace JDroidXDesk.Native
                     {
                         string localExe = Application.ExecutablePath;
                         long sz = 0;
-                        try { if (File.Exists(localExe)) sz = new FileInfo(localExe).Length; } catch { }
+                        string buildTimeUtc = "";
+                        try
+                        {
+                            if (File.Exists(localExe))
+                            {
+                                FileInfo fi = new FileInfo(localExe);
+                                sz = fi.Length;
+                                buildTimeUtc = fi.LastWriteTimeUtc.ToString("o");
+                            }
+                        }
+                        catch { }
                         Dictionary<string, object> vInfo = new Dictionary<string, object>();
                         vInfo["success"] = true;
                         vInfo["name"] = "jDroid-X-Desk";
@@ -1222,6 +1260,7 @@ namespace JDroidXDesk.Native
                         vInfo["version"] = asmVer;
                         vInfo["exeSize"] = sz;
                         vInfo["exeSizeKb"] = sz / 1024;
+                        vInfo["buildTimeUtc"] = buildTimeUtc;
                         vInfo["downloadUrl"] = "/api/download-exe";
                         vInfo["timestamp"] = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalSeconds;
                         SendJsonResponse(stream, 200, serializer.Serialize(vInfo));

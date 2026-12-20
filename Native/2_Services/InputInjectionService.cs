@@ -180,7 +180,9 @@ namespace JDroidXDesk.Native
                             if (GetLastInputInfo(ref lii))
                             {
                                 int sinceLastInput = unchecked(now - (int)lii.dwTime);
-                                if (sinceLastInput < 400)
+                                int inputAfterInject = unchecked((int)lii.dwTime - _lastInjectedTick);
+                                // Only trigger local override when genuine OS input occurred AFTER our last injected event
+                                if (sinceLastInput < 400 && inputAfterInject > 100)
                                 {
                                     _localOverrideUntilTick = unchecked(now + HOST_SUPREMACY_COOLDOWN_MS);
                                     return true;
@@ -286,8 +288,11 @@ namespace JDroidXDesk.Native
 
                 if (list.Count > 0)
                 {
-                    try { SetCursorPos(screenX, screenY); } catch { }
-                    SendInput((uint)list.Count, list.ToArray(), Marshal.SizeOf(typeof(INPUT)));
+                    uint sent = SendInput((uint)list.Count, list.ToArray(), Marshal.SizeOf(typeof(INPUT)));
+                    if (sent == 0)
+                    {
+                        try { SetCursorPos(screenX, screenY); } catch { }
+                    }
                 }
 
                 POINT actualPt;

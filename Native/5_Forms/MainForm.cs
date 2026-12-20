@@ -374,6 +374,7 @@ namespace JDroidXDesk.Native
         private readonly HashSet<string> approvedViewerIps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> rejectedViewerIps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private volatile bool isHostServingRemoteClient = false;
+        private bool autoMinimizedForHostSession = false;
         public bool IsHostServingRemoteClient { get { return isHostServingRemoteClient; } }
 
         private static string ExtractClientIp(string endpoint)
@@ -1791,18 +1792,29 @@ namespace JDroidXDesk.Native
                         }
                     }
 
-                    if (hasViewer && db != null && db.Settings != null && db.Settings.access != null && db.Settings.access.unattendedAccess)
+                    bool isTrustedPeer = false;
+                    string srcId = EmbeddedRelayServer.Instance.LastViewerSourceId ?? "";
+                    if (hasViewer && db != null && db.Settings != null && db.Settings.access != null)
+                    {
+                        if (db.Settings.access.trustedViewerIds == null) db.Settings.access.trustedViewerIds = new List<string>();
+                        bool listMatch = (!string.IsNullOrEmpty(clientIp) && db.Settings.access.trustedViewerIds.Contains(clientIp)) ||
+                                         (!string.IsNullOrEmpty(srcId) && db.Settings.access.trustedViewerIds.Contains(srcId));
+                        isTrustedPeer = db.Settings.access.unattendedAccess || (db.Settings.access.autoAcceptTrustedPeers && listMatch);
+                    }
+                    if (hasViewer && isTrustedPeer)
                     {
                         if (!approvedViewerIps.Contains(clientIp))
                         {
                             approvedViewerIps.Add(clientIp);
                             EmbeddedRelayServer.Instance.AuthorizeViewer(clientIp);
                             EmbeddedRelayServer.Instance.AuthorizeViewer(ep);
+                            if (!string.IsNullOrEmpty(srcId)) EmbeddedRelayServer.Instance.AuthorizeViewer(srcId);
                         }
                     }
 
                     if (!hasViewer)
                     {
+                        autoMinimizedForHostSession = false;
                         if (pnlHostViewerAlert.Visible) pnlHostViewerAlert.Visible = false;
                         if (activeIncomingDialog != null && !activeIncomingDialog.IsDisposed)
                         {
@@ -1813,8 +1825,21 @@ namespace JDroidXDesk.Native
                     else
                     {
                         if (!pnlHostViewerAlert.Visible) pnlHostViewerAlert.Visible = true;
-                        bool isAlreadyApproved = approvedViewerIps.Contains(clientIp);
+                        bool isAlreadyApproved = approvedViewerIps.Contains(clientIp) || EmbeddedRelayServer.Instance.IsViewerAuthorized(clientIp, srcId);
                         if (btnHostAcceptViewer != null) btnHostAcceptViewer.Visible = !isAlreadyApproved;
+
+                        if (isAlreadyApproved && !isSessionActive && !autoMinimizedForHostSession)
+                        {
+                            autoMinimizedForHostSession = true;
+                            try
+                            {
+                                if (this.Visible && this.WindowState != FormWindowState.Minimized)
+                                    this.WindowState = FormWindowState.Minimized;
+                                if (miniDeskForm != null && !miniDeskForm.IsDisposed && miniDeskForm.Visible && miniDeskForm.WindowState != FormWindowState.Minimized)
+                                    miniDeskForm.WindowState = FormWindowState.Minimized;
+                            }
+                            catch { }
+                        }
 
                         bool isRecentlyRejected = rejectedViewerIps.Contains(clientIp) && (DateTime.UtcNow - lastRejectedViewerTime).TotalSeconds < 30;
 
@@ -1823,12 +1848,33 @@ namespace JDroidXDesk.Native
                             if (miniDeskForm != null && !miniDeskForm.IsDisposed && miniDeskForm.Visible) { }
                             else if (activeIncomingDialog == null || activeIncomingDialog.IsDisposed)
                             {
-                                activeIncomingDialog = new JDroidXIncomingSessionDialog(ep,
-                                    (allowInput, allowClip, allowFiles, lockHost) => {
+                                bool defaultAutoAccept = (db != null && db.Settings != null && db.Settings.access != null) ? db.Settings.access.autoAcceptTrustedPeers : true;
+                                activeIncomingDialog = new JDroidXIncomingSessionDialog(string.IsNullOrEmpty(srcId) ? ep : (srcId + " (" + clientIp + ")"),
+                                    (allowInput, allowClip, allowFiles, lockHost, autoAcceptNext) => {
                                         approvedViewerIps.Add(clientIp);
                                         rejectedViewerIps.Remove(clientIp);
                                         EmbeddedRelayServer.Instance.AuthorizeViewer(clientIp);
                                         EmbeddedRelayServer.Instance.AuthorizeViewer(ep);
+                                        if (!string.IsNullOrEmpty(srcId)) EmbeddedRelayServer.Instance.AuthorizeViewer(srcId);
+                                        if (db != null && db.Settings != null && db.Settings.access != null)
+                                        {
+                                            if (db.Settings.access.trustedViewerIds == null) db.Settings.access.trustedViewerIds = new List<string>();
+                                            if (autoAcceptNext)
+                                            {
+                                                if (!string.IsNullOrEmpty(clientIp) && !db.Settings.access.trustedViewerIds.Contains(clientIp))
+                                                    db.Settings.access.trustedViewerIds.Add(clientIp);
+                                                if (!string.IsNullOrEmpty(srcId) && !db.Settings.access.trustedViewerIds.Contains(srcId))
+                                                    db.Settings.access.trustedViewerIds.Add(srcId);
+                                                db.Settings.access.autoAcceptTrustedPeers = true;
+                                                db.Save();
+                                            }
+                                            else
+                                            {
+                                                db.Settings.access.trustedViewerIds.Remove(clientIp);
+                                                if (!string.IsNullOrEmpty(srcId)) db.Settings.access.trustedViewerIds.Remove(srcId);
+                                                db.Save();
+                                            }
+                                        }
                                         lastApprovedViewerEndpoint = ep;
                                         lastRejectedViewerEndpoint = "";
                                         hostPermissionAllowInput = allowInput;
@@ -1841,20 +1887,26 @@ namespace JDroidXDesk.Native
                                         if (chkPermFiles != null) chkPermFiles.Checked = allowFiles;
                                         if (chkPermBlockLocal != null) chkPermBlockLocal.Checked = lockHost;
                                         if (btnHostAcceptViewer != null) btnHostAcceptViewer.Visible = false;
-                                        ShowToast("✅ jDroid-X session accepted for " + clientIp);
+                                        ShowToast(autoAcceptNext ? "✅ Accepted & saved as Auto-Accept trusted desk: " + clientIp : "✅ jDroid-X session accepted for " + clientIp);
+                                        if (!isSessionActive && !autoMinimizedForHostSession)
+                                        {
+                                            autoMinimizedForHostSession = true;
+                                            try { if (this.Visible) this.WindowState = FormWindowState.Minimized; } catch { }
+                                        }
                                     },
                                     () => {
                                         rejectedViewerIps.Add(clientIp);
                                         approvedViewerIps.Remove(clientIp);
                                         EmbeddedRelayServer.Instance.RejectViewer(clientIp);
                                         EmbeddedRelayServer.Instance.RejectViewer(ep);
+                                        if (!string.IsNullOrEmpty(srcId)) EmbeddedRelayServer.Instance.RejectViewer(srcId);
                                         lastRejectedViewerEndpoint = ep;
                                         lastRejectedViewerTime = DateTime.UtcNow;
                                         lastApprovedViewerEndpoint = "";
                                         EmbeddedRelayServer.Instance.DisconnectAllViewers();
                                         pnlHostViewerAlert.Visible = false;
                                         ShowToast("🛑 Incoming jDroid-X session rejected for " + clientIp);
-                                    });
+                                    }, defaultAutoAccept);
                                 activeIncomingDialog.TopMost = true;
                                 activeIncomingDialog.Show();
                             }
@@ -3494,12 +3546,17 @@ namespace JDroidXDesk.Native
 
                 // Cloudflare Ingress Tunnel Control Section
                 GroupBox gbTunnel = new GroupBox { Text = "Cloudflare Ingress Tunnel Engine", Location = new Point(20, curY), Size = new Size(440, 95), ForeColor = Color.FromArgb(56, 189, 248), Font = new Font("Segoe UI", 8.5f, FontStyle.Bold) };
-                Label lblTunnelStatus = new Label { Text = CloudflareTunnelEngine.IsRunning ? "● ACTIVE: " + (CloudflareTunnelEngine.ActiveTunnelUrl ?? "Starting...") : "○ STOPPED (Click Launch to create instant public HTTPS tunnel)", Location = new Point(12, 22), AutoSize = true, ForeColor = CloudflareTunnelEngine.IsRunning ? Color.FromArgb(16, 185, 129) : Color.FromArgb(148, 163, 184), Font = new Font("Segoe UI", 8f) };
+                Label lblTunnelStatus = new Label { Text = CloudflareTunnelEngine.IsRunning ? (CloudflareTunnelEngine.IsExternallyManaged ? "● ACTIVE (Managed): " : "● ACTIVE: ") + (CloudflareTunnelEngine.ActiveTunnelUrl ?? "Starting...") : "○ STOPPED (Click Launch to create instant public HTTPS tunnel)", Location = new Point(12, 22), AutoSize = true, ForeColor = CloudflareTunnelEngine.IsRunning ? Color.FromArgb(16, 185, 129) : Color.FromArgb(148, 163, 184), Font = new Font("Segoe UI", 8f) };
                 gbTunnel.Controls.Add(lblTunnelStatus);
 
-                Button btnToggleTunnel = new Button { Text = CloudflareTunnelEngine.IsRunning ? "⏹ Stop Tunnel" : "🚀 Launch Cloudflare Tunnel", Size = new Size(180, 28), Location = new Point(12, 52), FlatStyle = FlatStyle.Flat, BackColor = CloudflareTunnelEngine.IsRunning ? Color.FromArgb(239, 68, 68) : Color.FromArgb(2, 132, 199), ForeColor = Color.White, Font = new Font("Segoe UI", 8.5f, FontStyle.Bold), Cursor = Cursors.Hand };
+                Button btnToggleTunnel = new Button { Text = CloudflareTunnelEngine.IsRunning ? (CloudflareTunnelEngine.IsExternallyManaged ? "✓ External Active" : "⏹ Stop Tunnel") : "🚀 Launch Cloudflare Tunnel", Size = new Size(180, 28), Location = new Point(12, 52), FlatStyle = FlatStyle.Flat, BackColor = CloudflareTunnelEngine.IsRunning ? (CloudflareTunnelEngine.IsExternallyManaged ? Color.FromArgb(16, 185, 129) : Color.FromArgb(239, 68, 68)) : Color.FromArgb(2, 132, 199), ForeColor = Color.White, Font = new Font("Segoe UI", 8.5f, FontStyle.Bold), Cursor = Cursors.Hand };
                 btnToggleTunnel.FlatAppearance.BorderSize = 0;
                 btnToggleTunnel.Click += (s, e) => {
+                    if (CloudflareTunnelEngine.IsExternallyManaged)
+                    {
+                        lblTunnelStatus.Text = "● ACTIVE (Managed): " + (CloudflareTunnelEngine.ActiveTunnelUrl ?? "https://desk.jdroid-x.com");
+                        return;
+                    }
                     if (CloudflareTunnelEngine.IsRunning)
                     {
                         CloudflareTunnelEngine.StopTunnel();

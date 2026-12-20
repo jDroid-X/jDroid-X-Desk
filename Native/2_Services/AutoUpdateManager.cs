@@ -16,6 +16,7 @@ namespace JDroidXDesk.Native
         public string LocalVersion { get; set; }
         public long RemoteFileSize { get; set; }
         public long LocalFileSize { get; set; }
+        public string RemoteSha256 { get; set; }
         public string DownloadUrl { get; set; }
         public string ReleaseNotes { get; set; }
         public string ErrorMessage { get; set; }
@@ -69,6 +70,7 @@ namespace JDroidXDesk.Native
                 string remoteVer = null;
                 string notes = null;
                 string remoteSha = null;
+                string remoteReleaseDate = null;
 
                 // 1. Try reading version manifest (prefer GitHub Contents API for 0s CDN cache, fallback to raw URL / stable version.json)
                 string manifestErr = null;
@@ -119,6 +121,7 @@ namespace JDroidXDesk.Native
                         if (dict.ContainsKey("description")) notes = Convert.ToString(dict["description"]);
                         if (dict.ContainsKey("exeUrl")) res.DownloadUrl = Convert.ToString(dict["exeUrl"]);
                         if (dict.ContainsKey("sha256")) remoteSha = Convert.ToString(dict["sha256"]);
+                        if (dict.ContainsKey("releaseDate")) remoteReleaseDate = Convert.ToString(dict["releaseDate"]);
                         if (dict.ContainsKey("exeSize") && dict["exeSize"] != null)
                         {
                             long mSize = 0;
@@ -153,6 +156,7 @@ namespace JDroidXDesk.Native
 
                 res.RemoteFileSize = remoteSize;
                 res.RemoteVersion = !string.IsNullOrEmpty(remoteVer) ? remoteVer : "2.5.0.0";
+                res.RemoteSha256 = !string.IsNullOrEmpty(remoteSha) ? remoteSha.Trim().ToLowerInvariant() : null;
                 res.ReleaseNotes = notes;
 
                 // Cryptographic validation: If remoteSha matches local binary hash, NO update needed!
@@ -198,8 +202,19 @@ namespace JDroidXDesk.Native
                     }
                     else if (remV == locV && remoteSize > 50000 && remoteSize != res.LocalFileSize)
                     {
-                        // Same version tag but remote publisher released an updated binary size
-                        isSameVersionDifferentSize = true;
+                        // Same version string: only prompt if remote releaseDate is strictly newer than local binary write date
+                        // (prevents newer local/dev builds from being asked to "resync/downgrade" to an older manifest)
+                        DateTime remDate;
+                        bool remoteIsNewer = false;
+                        if (!string.IsNullOrEmpty(remoteReleaseDate) && DateTime.TryParse(remoteReleaseDate, out remDate))
+                        {
+                            DateTime localDate = fi.Exists ? fi.LastWriteTimeUtc.Date : DateTime.MinValue;
+                            if (remDate.Date > localDate) remoteIsNewer = true;
+                        }
+                        if (remoteIsNewer && !string.IsNullOrEmpty(res.RemoteSha256))
+                        {
+                            isSameVersionDifferentSize = true;
+                        }
                     }
                 }
                 catch
@@ -255,7 +270,7 @@ namespace JDroidXDesk.Native
                                 : MessageBox.Show(msg, "jDroid-X-Desk Auto-Updater", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
                             if (dr == DialogResult.Yes)
                             {
-                                PerformDownloadAndApply(owner, res.DownloadUrl);
+                                PerformDownloadAndApply(owner, res.DownloadUrl, res.RemoteSha256, res.RemoteFileSize);
                             }
                         }
                         else
@@ -295,6 +310,11 @@ namespace JDroidXDesk.Native
 
         public static void PerformDownloadAndApply(IWin32Window owner, string downloadUrl)
         {
+            PerformDownloadAndApply(owner, downloadUrl, null, 0);
+        }
+
+        public static void PerformDownloadAndApply(IWin32Window owner, string downloadUrl, string expectedSha256, long expectedSize)
+        {
             try
             {
                 string currentExe = Assembly.GetExecutingAssembly().Location;
@@ -329,7 +349,7 @@ namespace JDroidXDesk.Native
                         return;
                     }
 
-                    // Verify valid PE executable file
+                    // Verify valid PE executable file + expected size & SHA-256 when provided
                     try
                     {
                         using (FileStream fs = File.OpenRead(tempUpdateFile))
@@ -341,6 +361,31 @@ namespace JDroidXDesk.Native
                                 progressForm.Close();
                                 MessageBox.Show(owner, "Downloaded binary verification failed. Update aborted.", "Update Verification Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
                                 return;
+                            }
+                            if (expectedSize > 50000 && fs.Length != expectedSize)
+                            {
+                                fs.Close();
+                                File.Delete(tempUpdateFile);
+                                progressForm.Close();
+                                MessageBox.Show(owner, string.Format("Downloaded binary size mismatch (got {0:N0}, expected {1:N0}). Update aborted.", fs.Length, expectedSize), "Update Verification Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                                return;
+                            }
+                            if (!string.IsNullOrEmpty(expectedSha256))
+                            {
+                                fs.Position = 0;
+                                using (var sha = System.Security.Cryptography.SHA256.Create())
+                                {
+                                    byte[] hash = sha.ComputeHash(fs);
+                                    string actualHex = BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant();
+                                    if (!string.Equals(actualHex, expectedSha256.Trim(), StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        fs.Close();
+                                        File.Delete(tempUpdateFile);
+                                        progressForm.Close();
+                                        MessageBox.Show(owner, "Downloaded binary SHA-256 checksum mismatch. Update aborted.", "Update Verification Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                                        return;
+                                    }
+                                }
                             }
                         }
                     }
@@ -394,8 +439,12 @@ namespace JDroidXDesk.Native
                                  ")\r\n" +
                                  "timeout /t 1 /nobreak >nul\r\n" +
                                  "move /y %UPDATE% %TARGET% >nul 2>&1\r\n" +
-                                 "if errorlevel 1 copy /y %UPDATE% %TARGET% >nul 2>&1\r\n" +
+                                 "if errorlevel 1 (\r\n" +
+                                 "    copy /y %UPDATE% %TARGET% >nul 2>&1\r\n" +
+                                 "    if errorlevel 1 goto restart_only\r\n" +
+                                 ")\r\n" +
                                  "del /f /q %UPDATE% >nul 2>&1\r\n" +
+                                 ":restart_only\r\n" +
                                  "powershell -NoProfile -ExecutionPolicy Bypass -Command \"Unblock-File -Path %TARGET% -ErrorAction SilentlyContinue\"\r\n" +
                                  "start \"\" %TARGET%" + launchArgs + "\r\n" +
                                  "del \"%~f0\" 2>nul\r\n" +

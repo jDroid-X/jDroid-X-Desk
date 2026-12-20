@@ -61,15 +61,15 @@ class JDroidXSignalingService extends EventEmitter {
 
         const now = Date.now();
         let defaultTunnel = 'https://desk.jdroid-x.com';
-        let defaultVersion = '2.5.5.22';
+        let defaultVersion = (dbContext && dbContext.getAppVersion) ? dbContext.getAppVersion() : '2.5.5.24';
         let db = null;
         try {
             db = dbContext.readDB();
             if (db && db.settings && db.settings.connection) {
                 defaultTunnel = db.settings.connection.customDomain || db.settings.connection.relayServer || defaultTunnel;
             }
-            if (db && db.settings && db.settings.general && db.settings.general.targetReleaseVersion) {
-                defaultVersion = db.settings.general.targetReleaseVersion;
+            if (dbContext && dbContext.getAppVersion) {
+                defaultVersion = dbContext.getAppVersion(db);
             }
         } catch (_) {}
 

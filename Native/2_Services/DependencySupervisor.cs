@@ -133,9 +133,16 @@ namespace JDroidXDesk.Native
 
         private void ResolveConnectionPorts(out int gatewayPort, out int localRelayPort, out string customDomain)
         {
+            string tunnelId;
+            ResolveConnectionPorts(out gatewayPort, out localRelayPort, out customDomain, out tunnelId);
+        }
+
+        private void ResolveConnectionPorts(out int gatewayPort, out int localRelayPort, out string customDomain, out string tunnelId)
+        {
             gatewayPort = GATEWAY_PORT;
             localRelayPort = LOCAL_RELAY_PORT;
             customDomain = CLOUDFLARE_CUSTOM_DOMAIN;
+            tunnelId = "ad79a58a-f017-49a0-a560-7f654565a482";
 
             try
             {
@@ -169,6 +176,10 @@ namespace JDroidXDesk.Native
                             {
                                 customDomain = c["customDomain"].ToString();
                             }
+                            if (c.ContainsKey("tunnelId") && c["tunnelId"] != null && !string.IsNullOrEmpty(c["tunnelId"].ToString()))
+                            {
+                                tunnelId = c["tunnelId"].ToString().Trim();
+                            }
                         }
                     }
                 }
@@ -194,9 +205,10 @@ namespace JDroidXDesk.Native
             // 3. Audit LAN Discovery Port 8089 (UDP)
             r.LanDiscovery8089Active = LanDiscoveryEngine.Instance != null && LanDiscoveryEngine.Instance.IsRunning;
 
-            // 4. Audit Cloudflare Tunnel Daemon & Edge Ping
+            // 4. Audit Cloudflare Tunnel Daemon & Edge Ping (sync external state into CloudflareTunnelEngine)
             r.CloudflareTunnelActive = IsProcessRunning("cloudflared");
             r.CloudflareEdgeResponding = ProbeHttpEndpoint(customDomain.TrimEnd('/') + "/ping", 1500);
+            CloudflareTunnelEngine.SyncExternalTunnelState(r.CloudflareTunnelActive, r.CloudflareEdgeResponding, customDomain);
 
             // 5. Audit Node.js Runtime Availability
             string nodePath;
@@ -233,7 +245,8 @@ namespace JDroidXDesk.Native
                 int gatewayPort;
                 int localRelayPort;
                 string customDomain;
-                ResolveConnectionPorts(out gatewayPort, out localRelayPort, out customDomain);
+                string tunnelId;
+                ResolveConnectionPorts(out gatewayPort, out localRelayPort, out customDomain, out tunnelId);
 
                 bool nodeUp = ProbeTcpPort("127.0.0.1", gatewayPort, 250);
                 bool cfUp = IsProcessRunning("cloudflared");
@@ -271,11 +284,10 @@ namespace JDroidXDesk.Native
                     string baseDir = AppDomain.CurrentDomain.BaseDirectory;
                     string runServicesPs1 = Path.Combine(baseDir, "scripts", "run-services.ps1");
 
-                    // Release cross-process mutex right before delegating to run-services.ps1 so it can take ownership cleanly
+                    // Keep cross-process mutex held while run-services.ps1 runs (-MutexHeld) to eliminate spawn race window
                     if (File.Exists(runServicesPs1))
                     {
-                        try { svcMutex.ReleaseMutex(); acquired = false; } catch { }
-                        ProcessStartInfo psiSup = new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + runServicesPs1 + "\" -Silent")
+                        ProcessStartInfo psiSup = new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + runServicesPs1 + "\" -Silent -MutexHeld")
                         {
                             WorkingDirectory = baseDir,
                             WindowStyle = ProcessWindowStyle.Hidden,
@@ -283,21 +295,17 @@ namespace JDroidXDesk.Native
                             UseShellExecute = false
                         };
                         Process p = Process.Start(psiSup);
-                        if (p != null && waitTimeoutMs > 0)
+                        if (p != null)
                         {
-                            int steps = Math.Max(1, waitTimeoutMs / 500);
-                            for (int i = 0; i < steps; i++)
+                            p.WaitForExit(Math.Max(1500, waitTimeoutMs));
+                        }
+                        if (ProbeTcpPort("127.0.0.1", gatewayPort, 400))
+                        {
+                            if (OnSelfHealed != null)
                             {
-                                Thread.Sleep(500);
-                                if (ProbeTcpPort("127.0.0.1", gatewayPort, 400))
-                                {
-                                    if (OnSelfHealed != null)
-                                    {
-                                        OnSelfHealed(string.Format("🟢 Ingress Port {0} & Tunnel verified via single-flight supervisor.", gatewayPort));
-                                    }
-                                    return true;
-                                }
+                                OnSelfHealed(string.Format("🟢 Ingress Port {0} & Tunnel verified via single-flight supervisor.", gatewayPort));
                             }
+                            return true;
                         }
                         return ProbeTcpPort("127.0.0.1", gatewayPort, 400);
                     }
@@ -330,7 +338,7 @@ namespace JDroidXDesk.Native
                         if (File.Exists(cfBin) || File.Exists(configPath))
                         {
                             string tunnelArgs = File.Exists(configPath)
-                                ? string.Format("--config \"{0}\" tunnel run ad79a58a-f017-49a0-a560-7f654565a482", configPath)
+                                ? string.Format("--config \"{0}\" tunnel run {1}", configPath, tunnelId)
                                 : string.Format("tunnel --protocol http2 --url http://127.0.0.1:{0}", gatewayPort);
                             ProcessStartInfo psiCf = new ProcessStartInfo
                             {

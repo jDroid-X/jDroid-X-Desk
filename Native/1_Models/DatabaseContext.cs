@@ -108,6 +108,7 @@ namespace JDroidXDesk.Native
                     if (Settings.connection.heartbeatIntervalMs <= 0) Settings.connection.heartbeatIntervalMs = 15000;
                     if (Settings.connection.supervisorIntervalMs <= 0) Settings.connection.supervisorIntervalMs = 8000;
                     if (Settings.access == null) Settings.access = new AccessSettings();
+                    if (Settings.access.trustedViewerIds == null) Settings.access.trustedViewerIds = new List<string>();
                     if (Settings.access.accessTimeout <= 0) Settings.access.accessTimeout = 30;
                     if (Settings.access.keyDedupMs <= 0) Settings.access.keyDedupMs = 25;
                     if (Settings.access.connectTimeoutSeconds <= 0) Settings.access.connectTimeoutSeconds = 45;
@@ -415,7 +416,7 @@ namespace JDroidXDesk.Native
             Settings.general.deletedWorkstations.RemoveAll(x => tokens.Exists(t => string.Equals(x, t, StringComparison.OrdinalIgnoreCase)));
         }
 
-        public bool DeleteWorkstationRecord(string key, string remoteId, string name, string ip)
+        public bool DeleteWorkstationRecord(string key, string remoteId, string name, string ip, bool purgeTrail = false)
         {
             bool modified = false;
             List<string> tokens = CollectWorkstationTokens(key, remoteId, ip);
@@ -445,6 +446,85 @@ namespace JDroidXDesk.Native
                 int removedC = Contacts.RemoveAll(c =>
                     (c != null) && (matchAny(c.id, c.remoteId) || (!string.IsNullOrEmpty(name) && string.Equals(c.name, name, StringComparison.OrdinalIgnoreCase) && (string.IsNullOrEmpty(remoteId) || c.remoteId == remoteId))));
                 if (removedC > 0) modified = true;
+            }
+
+            // Cascade Session & Trail Integrity (sessions, sessions_active, sessions_history, invites, transfers, chat)
+            string nowIso = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
+            if (Sessions != null)
+            {
+                if (purgeTrail)
+                {
+                    int remS = Sessions.RemoveAll(s => s != null && (matchAny(s.targetId, s.sourceIp) || (!string.IsNullOrEmpty(name) && string.Equals(s.targetName, name, StringComparison.OrdinalIgnoreCase))));
+                    if (remS > 0) modified = true;
+                }
+                else
+                {
+                    foreach (SessionItem s in Sessions)
+                    {
+                        if (s != null && string.Equals(s.status, "ACTIVE", StringComparison.OrdinalIgnoreCase) && matchAny(s.targetId, s.sourceIp))
+                        {
+                            s.status = "Closed (Device Removed)";
+                            if (string.IsNullOrEmpty(s.endTime)) s.endTime = nowIso;
+                            modified = true;
+                        }
+                    }
+                }
+            }
+
+            if (_preservedExtraKeys != null)
+            {
+                Func<Dictionary<string, object>, bool> matchDict = (d) => {
+                    if (d == null) return false;
+                    string tId = d.ContainsKey("targetId") ? Convert.ToString(d["targetId"]) : "";
+                    string rId = d.ContainsKey("remoteId") ? Convert.ToString(d["remoteId"]) : "";
+                    string sId = d.ContainsKey("sourceId") ? Convert.ToString(d["sourceId"]) : "";
+                    string devId = d.ContainsKey("deviceId") ? Convert.ToString(d["deviceId"]) : "";
+                    return matchAny(tId, rId) || matchAny(sId, devId);
+                };
+
+                if (_preservedExtraKeys.ContainsKey("sessions_active") && _preservedExtraKeys["sessions_active"] is System.Collections.ArrayList)
+                {
+                    var saList = (System.Collections.ArrayList)_preservedExtraKeys["sessions_active"];
+                    var shList = (_preservedExtraKeys.ContainsKey("sessions_history") && _preservedExtraKeys["sessions_history"] is System.Collections.ArrayList)
+                        ? (System.Collections.ArrayList)_preservedExtraKeys["sessions_history"]
+                        : new System.Collections.ArrayList();
+                    var keepSa = new System.Collections.ArrayList();
+                    foreach (object item in saList)
+                    {
+                        var dictItem = item as Dictionary<string, object>;
+                        if (matchDict(dictItem))
+                        {
+                            modified = true;
+                            if (!purgeTrail && dictItem != null)
+                            {
+                                dictItem["status"] = "Closed (Device Removed)";
+                                if (!dictItem.ContainsKey("endedAt") || dictItem["endedAt"] == null) dictItem["endedAt"] = nowIso;
+                                shList.Add(dictItem);
+                            }
+                        }
+                        else keepSa.Add(item);
+                    }
+                    _preservedExtraKeys["sessions_active"] = keepSa;
+                    _preservedExtraKeys["sessions_history"] = shList;
+                }
+
+                string[] trailKeys = purgeTrail
+                    ? new string[] { "sessions_history", "invites", "file_transfers", "chat_messages" }
+                    : new string[] { };
+                foreach (string tk in trailKeys)
+                {
+                    if (_preservedExtraKeys.ContainsKey(tk) && _preservedExtraKeys[tk] is System.Collections.ArrayList)
+                    {
+                        var list = (System.Collections.ArrayList)_preservedExtraKeys[tk];
+                        var keep = new System.Collections.ArrayList();
+                        foreach (object item in list)
+                        {
+                            if (matchDict(item as Dictionary<string, object>)) modified = true;
+                            else keep.Add(item);
+                        }
+                        _preservedExtraKeys[tk] = keep;
+                    }
+                }
             }
 
             // Cascade Group member count recalculation (Master Group <-> SubMaster Device parity)

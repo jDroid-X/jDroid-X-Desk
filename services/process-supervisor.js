@@ -49,10 +49,19 @@ class ProcessSupervisor {
 
     ensureNativeCompanion(tasklistLower = '') {
         if (tasklistLower.includes('jdroid-x-desk.exe')) return false;
-        // Skip spawning while an EXE build/update replacement is in progress to avoid EBUSY or mutex hijacking
+        // Skip spawning only while a fresh (<10m) EXE build/update replacement is actively in progress
         const updatePath = path.join(this.rootDir, 'jDroid-X-Desk.exe.update');
-        if (fs.existsSync(updatePath)) return false;
         const exePath = path.join(this.rootDir, 'jDroid-X-Desk.exe');
+        if (fs.existsSync(updatePath)) {
+            try {
+                const uStat = fs.statSync(updatePath);
+                const ageMs = Date.now() - uStat.mtimeMs;
+                const exeNewer = fs.existsSync(exePath) && fs.statSync(exePath).mtimeMs >= uStat.mtimeMs;
+                if (!exeNewer && ageMs < 10 * 60 * 1000) return false;
+            } catch (_) {
+                return false;
+            }
+        }
         return this.spawnSilentBinary(exePath, ['--tray']);
     }
 

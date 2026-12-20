@@ -1514,6 +1514,26 @@ namespace JDroidXDesk.Native
                     if (matched != null) connectedTargetDesktop = matched;
                     else
                     {
+                        // Non-blocking human-in-the-loop typo check against known workstations
+                        string cleanEntered = DeskIdentityService.Instance.NormalizeId(targetId);
+                        if (cleanEntered.Length == 9)
+                        {
+                            foreach (var kd in dynamicDesktops)
+                            {
+                                if (kd == null || string.IsNullOrEmpty(kd.RemoteId)) continue;
+                                string cleanKd = DeskIdentityService.Instance.NormalizeId(kd.RemoteId);
+                                if (cleanKd.Length == 9 && cleanKd != cleanEntered)
+                                {
+                                    int diff = 0;
+                                    for (int ci = 0; ci < 9; ci++) if (cleanKd[ci] != cleanEntered[ci]) diff++;
+                                    if (diff <= 2)
+                                    {
+                                        ModernNotificationToast.ShowToast("Possible Desk ID Typo", string.Format("Connecting to {0}. Did you mean {1} ({2})?", targetId, kd.RemoteId, kd.Name), "warning");
+                                        break;
+                                    }
+                                }
+                            }
+                        }
                         connectedTargetDesktop = new SimulatorDesktop {
                             Key = "CUSTOM",
                             Name = "Workstation (" + targetId + ")",
@@ -1739,17 +1759,16 @@ namespace JDroidXDesk.Native
 
             string idDisplay = !string.IsNullOrEmpty(target.RemoteId) ? target.RemoteId : (target.Ip ?? target.Key ?? "Unknown");
             string promptMsg = isTargetActive
-                ? string.Format("Workstation \"{0}\" ({1}) currently has an active remote session.\n\nDo you want to disconnect the active session and remove this workstation from Saved Remote Workstations?", target.Name, idDisplay)
-                : string.Format("Remove \"{0}\" ({1}) from Saved Remote Workstations?\n\nThis deletes its saved device/contact entry cleanly while keeping the remote workstation unaffected.", target.Name, idDisplay);
+                ? string.Format("Workstation \"{0}\" ({1}) has an active remote session. Choose how to handle its relational trail:", target.Name, idDisplay)
+                : string.Format("Remove \"{0}\" ({1}) from Saved Remote Workstations. Choose how to handle its relational trail:", target.Name, idDisplay);
 
-            DialogResult dr = MessageBox.Show(
+            int choice = ModernMultiOptionDialog.Show(
                 this,
+                "Remove Saved Workstation",
                 promptMsg,
-                "Confirm Delete Saved Workstation",
-                MessageBoxButtons.YesNo,
-                MessageBoxIcon.Warning,
-                MessageBoxDefaultButton.Button2);
-            if (dr != DialogResult.Yes) return false;
+                new string[] { "Remove & Archive Trail", "Purge Workstation & Full Trail", "Cancel" });
+            if (choice != 0 && choice != 1) return false;
+            bool purgeTrail = (choice == 1);
 
             if (isTargetActive)
             {
@@ -1758,8 +1777,8 @@ namespace JDroidXDesk.Native
 
             if (db != null)
             {
-                db.DeleteWorkstationRecord(target.Key, target.RemoteId, target.Name, target.Ip);
-                db.AddLog("WORKSTATION_DELETE", "DELETE_PROTOCOL", string.Format("Removed saved workstation '{0}' (ID={1}, IP={2})", target.Name, target.RemoteId, target.Ip));
+                db.DeleteWorkstationRecord(target.Key, target.RemoteId, target.Name, target.Ip, purgeTrail);
+                db.AddLog("WORKSTATION_DELETE", purgeTrail ? "PURGE_PROTOCOL" : "ARCHIVE_PROTOCOL", string.Format("Removed saved workstation '{0}' (ID={1}, IP={2}, purgeTrail={3})", target.Name, target.RemoteId, target.Ip, purgeTrail));
                 db.Save();
             }
 

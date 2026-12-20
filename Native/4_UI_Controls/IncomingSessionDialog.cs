@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -22,15 +22,22 @@ namespace JDroidXDesk.Native
     public class JDroidXIncomingSessionDialog : Form
     {
         private Action<bool, bool, bool, bool> onAccept;
+        private Action<bool, bool, bool, bool, bool> onAcceptWithAuto;
         private Action onDismiss;
 
         public JDroidXIncomingSessionDialog(string endpoint, Action<bool, bool, bool, bool> acceptCallback, Action dismissCallback)
+            : this(endpoint, acceptCallback != null ? new Action<bool, bool, bool, bool, bool>((i, c, f, l, a) => acceptCallback(i, c, f, l)) : null, dismissCallback, true)
         {
-            this.onAccept = acceptCallback;
+        }
+
+        public JDroidXIncomingSessionDialog(string endpoint, Action<bool, bool, bool, bool, bool> acceptCallback, Action dismissCallback, bool defaultAutoAcceptNextTime)
+        {
+            this.onAccept = null;
+            this.onAcceptWithAuto = acceptCallback;
             this.onDismiss = dismissCallback;
 
-            this.Width = 380;
-            this.Height = 250;
+            this.Width = 390;
+            this.Height = 278;
             this.FormBorderStyle = FormBorderStyle.None;
             this.StartPosition = FormStartPosition.Manual;
             this.TopMost = true;
@@ -112,13 +119,15 @@ namespace JDroidXDesk.Native
             CheckBox chkClip = new CheckBox { Text = "Allow Clipboard Synchronization", Checked = true, Location = new Point(16, 60), AutoSize = true, ForeColor = textPrimary, Font = new Font("Segoe UI", 8.2f) };
             CheckBox chkFiles = new CheckBox { Text = "Allow File Transfer", Checked = true, Location = new Point(16, 84), AutoSize = true, ForeColor = textPrimary, Font = new Font("Segoe UI", 8.2f) };
             CheckBox chkLock = new CheckBox { Text = "Lock Local Physical Input", Checked = false, Location = new Point(16, 108), AutoSize = true, ForeColor = Color.FromArgb(220, 38, 38), Font = new Font("Segoe UI", 8.2f) };
+            CheckBox chkAutoAcceptNext = new CheckBox { Text = "Auto-Accept next time (no popup for trusted desk)", Checked = defaultAutoAcceptNextTime, Location = new Point(16, 134), AutoSize = true, ForeColor = Color.FromArgb(16, 185, 129), Font = new Font("Segoe UI", 8.2f, FontStyle.Bold) };
 
             FlowLayoutPanel btnBox = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 46, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 6, 12, 0), BackColor = bgCard };
             ModernButton btnAccept = new ModernButton { Text = "✅ Accept", Size = new Size(110, 32), NormalColor = Color.FromArgb(16, 185, 129), HoverColor = Color.FromArgb(5, 150, 105), Margin = new Padding(8, 0, 0, 0) };
             ModernButton btnDismiss = new ModernButton { Text = "❌ Dismiss", Size = new Size(110, 32), NormalColor = Color.FromArgb(220, 38, 38), HoverColor = Color.FromArgb(185, 28, 28) };
 
             btnAccept.Click += (s, e) => {
-                if (onAccept != null) onAccept(chkInput.Checked, chkClip.Checked, chkFiles.Checked, chkLock.Checked);
+                if (onAcceptWithAuto != null) onAcceptWithAuto(chkInput.Checked, chkClip.Checked, chkFiles.Checked, chkLock.Checked, chkAutoAcceptNext.Checked);
+                else if (onAccept != null) onAccept(chkInput.Checked, chkClip.Checked, chkFiles.Checked, chkLock.Checked);
                 this.Close();
             };
             btnDismiss.Click += (s, e) => {
@@ -134,6 +143,7 @@ namespace JDroidXDesk.Native
             pnlContent.Controls.Add(chkClip);
             pnlContent.Controls.Add(chkFiles);
             pnlContent.Controls.Add(chkLock);
+            pnlContent.Controls.Add(chkAutoAcceptNext);
 
             this.Controls.Add(pnlContent);
             this.Controls.Add(btnBox);

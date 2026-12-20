@@ -82,7 +82,7 @@ app.get(['/api/health', '/health'], (req, res) => {
 });
 
 // Master Ping & Wake-on-Ping Bridge for Desktop Client & Colab Relay Compatibility
-app.get(['/ping', '/api/relay/ping', '/wake', '/api/relay/wake'], (req, res) => {
+app.get(['/ping', '/api/ping', '/api/relay/ping', '/wake', '/api/relay/wake'], (req, res) => {
     const mem = process.memoryUsage();
     const ramStr = `${(mem.heapUsed / (1024 * 1024)).toFixed(1)} / ${(mem.heapTotal / (1024 * 1024)).toFixed(1)} MB`;
     
@@ -225,14 +225,7 @@ app.get('/api/version', (req, res) => {
     const db = (dbContext && dbContext.readDB) ? dbContext.readDB() : {};
     const generalSettings = (db.settings && db.settings.general) ? db.settings.general : {};
     const connectionSettings = (db.settings && db.settings.connection) ? db.settings.connection : {};
-    let manifestVer = null;
-    try {
-        const vjPath = path.join(__dirname, 'version.json');
-        if (fs.existsSync(vjPath)) {
-            manifestVer = JSON.parse(fs.readFileSync(vjPath, 'utf8')).version;
-        }
-    } catch (_) {}
-    const targetVersion = manifestVer || generalSettings.targetReleaseVersion || '2.5.5.23';
+    const targetVersion = (dbContext && dbContext.getAppVersion) ? dbContext.getAppVersion(db) : (generalSettings.targetReleaseVersion || '2.5.5.24');
     const githubUrl = generalSettings.githubDownloadUrl || 'https://github.com/jDroid-X/jDroid-X-Desk/raw/main/jDroid-X-Desk.exe';
     const companionPort = connectionSettings.relayPort || generalSettings.nativeCompanionPort || 8088;
 
