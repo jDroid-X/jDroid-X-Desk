@@ -1122,6 +1122,13 @@ namespace JDroidXDesk.Native
             {
                 this.miniDeskForm.Hide();
             }
+            if (this.isSessionActive)
+            {
+                SwitchWorkspaceView("Console");
+                if (this.panelWelcomeCards != null && this.panelWelcomeCards.Visible) this.panelWelcomeCards.Visible = false;
+                if (this.viewportCanvas != null && !this.viewportCanvas.Visible) this.viewportCanvas.Visible = true;
+                if (this.sessionFloatingToolbar != null && !this.sessionFloatingToolbar.Visible) this.sessionFloatingToolbar.Visible = true;
+            }
             this.ShowInTaskbar = true;
             this.Visible = true;
             this.WindowState = FormWindowState.Normal;

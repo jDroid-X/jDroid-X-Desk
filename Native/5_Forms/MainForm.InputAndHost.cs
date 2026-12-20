@@ -2597,6 +2597,12 @@ namespace JDroidXDesk.Native
             }
 
             Action restoreAction = () => {
+                // When an active viewer session is running on Full Desk viewportCanvas, restore Full Desk directly
+                if (this.isSessionActive && (miniDeskForm == null || miniDeskForm.IsDisposed || !miniDeskForm.Visible))
+                {
+                    ShowFullConsole();
+                    return;
+                }
                 if (miniDeskForm != null && !miniDeskForm.IsDisposed)
                 {
                     miniDeskForm.RestoreFromTray();
