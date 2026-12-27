@@ -33,13 +33,17 @@ class ProcessSupervisor {
         }
     }
 
-    ensureCloudflared(tasklistLower = '') {
+    ensureCloudflared(tasklistLower = '', options = {}) {
+        // Single-service governance: run-services.ps1 (OS mutex) owns cloudflared.exe lifecycle.
+        // Only allow Node supervisor fallback when explicitly opted in or manually triggered via API.
+        if (!(options && options.force === true) && process.env.BRIDGE_SUPERVISE_TUNNEL !== '1') return false;
         if (tasklistLower.includes('cloudflared.exe')) return false;
         const db = (this.dbContext && this.dbContext.readDB) ? this.dbContext.readDB() : {};
         const tunnelCfg = (this.dbContext && this.dbContext.getTunnelConfig)
             ? this.dbContext.getTunnelConfig(db)
             : { tunnelId: 'ad79a58a-f017-49a0-a560-7f654565a482', tunnelPort: 7700 };
 
+        if (!tunnelCfg.tunnelId || !String(tunnelCfg.tunnelId).trim()) return false;
         const cfBin = fs.existsSync(path.join(this.bridgeDir, 'cloudflared.exe'))
             ? path.join(this.bridgeDir, 'cloudflared.exe')
             : path.join(this.rootDir, 'cloudflared.exe');

@@ -17,7 +17,14 @@ Set-Location $ws
 # (dev workspace database.json first when running inside source repo; %LOCALAPPDATA% for end-user installs)
 $tunnelId = "ad79a58a-f017-49a0-a560-7f654565a482"
 $tunnelPort = 7700
-$isDevWorkspace = (Test-Path "$ws\compile_native.bat") -or (Test-Path "$ws\Native\5_Forms\MainForm.cs")
+$appEnv = ([string]$env:APP_ENV).Trim().ToLower()
+$isDevWorkspace = if ($appEnv -eq 'development' -or $appEnv -eq 'dev') {
+    $true
+} elseif ($appEnv -eq 'production' -or $appEnv -eq 'prd') {
+    $false
+} else {
+    (Test-Path "$ws\compile_native.bat") -or (Test-Path "$ws\Native\5_Forms\MainForm.cs")
+}
 $localDbPath = Join-Path $env:LOCALAPPDATA "jDroid-X-Desk\database.json"
 $wsDbPath = "$ws\database.json"
 $dbJsonPath = if ($isDevWorkspace -and (Test-Path $wsDbPath)) { $wsDbPath } elseif (Test-Path $localDbPath) { $localDbPath } elseif (Test-Path $wsDbPath) { $wsDbPath } else { $null }
@@ -55,7 +62,9 @@ Log-Message "Ingress Supervisor Triggered (Silent=$Silent, Restart=$Restart)"
 # 0. Handle Restart Request
 if ($Restart) {
     Log-Message "Restart requested: terminating existing Node, Cloudflare, and Tray processes"
-    Get-CimInstance Win32_Process -Filter "Name='cloudflared.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match $tunnelId } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    if ($tunnelId) {
+    Get-CimInstance Win32_Process -Filter "Name='cloudflared.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match [regex]::Escape($tunnelId) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+}
     Get-NetTCPConnection -LocalPort $tunnelPort -State Listen -ErrorAction SilentlyContinue | ForEach-Object {
         Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue
     }
@@ -109,22 +118,25 @@ Start-Process -FilePath $nodeBin -ArgumentList "`"$serverScript`"" -WorkingDirec
     Log-Message "Node.js Gateway already active on Port $tunnelPort"
 }
 
-# 3. Ensure Cloudflare Edge Tunnel is running (using dynamic $tunnelId and $tunnelPort loaded above)
-$cfProc = Get-CimInstance Win32_Process -Filter "Name='cloudflared.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match $tunnelId } | Select-Object -First 1
-if (-not $cfProc) {
-    Log-Message "Starting Cloudflare Edge Tunnel ($tunnelId -> :$tunnelPort)"
-    $cfBin = if (Test-Path "$bridgeRoot\cloudflared.exe") { "$bridgeRoot\cloudflared.exe" } else { "$ws\cloudflared.exe" }
-    if (-not (Test-Path $cfBin)) { $cfBin = "cloudflared.exe" }
-    $cfgPath = "$env:USERPROFILE\.cloudflared\config.yml"
-    
-    if (Test-Path $cfgPath) {
-        Start-Process -FilePath $cfBin -ArgumentList @("--config", $cfgPath, "tunnel", "run", $tunnelId) -WorkingDirectory $ws -WindowStyle Hidden
-    } else {
-        Start-Process -FilePath $cfBin -ArgumentList @("tunnel", "--protocol", "http2", "--url", "http://127.0.0.1:$tunnelPort") -WorkingDirectory $ws -WindowStyle Hidden
-    }
-    Log-Message "Cloudflare Edge Tunnel launched via Start-Process"
+# 3. Ensure Cloudflare Edge Tunnel is running (ONLY when a dynamic $tunnelId is configured; skip cleanly for offline/LAN-only PRD)
+if ([string]::IsNullOrWhiteSpace($tunnelId)) {
+    Log-Message "Cloudflare Tunnel ID not configured - running in local/LAN-only mode (skipping named tunnel)."
 } else {
-    Log-Message "Cloudflare Tunnel already active (PID: $($cfProc.ProcessId))"
+    $cfProc = Get-CimInstance Win32_Process -Filter "Name='cloudflared.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match [regex]::Escape($tunnelId) } | Select-Object -First 1
+    if (-not $cfProc) {
+        Log-Message "Starting Cloudflare Edge Tunnel ($tunnelId -> :$tunnelPort)"
+        $cfBin = if (Test-Path "$bridgeRoot\cloudflared.exe") { "$bridgeRoot\cloudflared.exe" } else { "$ws\cloudflared.exe" }
+        if (-not (Test-Path $cfBin)) { $cfBin = "cloudflared.exe" }
+        $cfgPath = "$env:USERPROFILE\.cloudflared\config.yml"
+        if (Test-Path $cfgPath) {
+            Start-Process -FilePath $cfBin -ArgumentList @("--config", $cfgPath, "tunnel", "run", $tunnelId) -WorkingDirectory $ws -WindowStyle Hidden
+        } else {
+            Start-Process -FilePath $cfBin -ArgumentList @("tunnel", "--protocol", "http2", "--url", "http://127.0.0.1:$tunnelPort") -WorkingDirectory $ws -WindowStyle Hidden
+        }
+        Log-Message "Cloudflare Edge Tunnel launched via Start-Process"
+    } else {
+        Log-Message "Cloudflare Tunnel already active (PID: $($cfProc.ProcessId))"
+    }
 }
 
 # 4. System Tray Icon is unified inside jDroid-X-Desk.exe; only fall back to tray_icon.ps1 if native exe is completely absent

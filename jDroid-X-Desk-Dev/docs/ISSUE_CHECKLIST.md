@@ -1,6 +1,7 @@
 # jDroid-X-Desk: Master Operational & RCA Issue Checklist
 
-> **Purpose**: A living, comprehensive Root Cause Analysis (RCA) checklist and diagnostic standard for resolving operational bugs, stream freezes, connection drops, and input failures across **jDroid-X-Desk** (Native C# WinForms Client, Node.js Gateway, and Web HTML5 Viewport).
+> **Version**: `v2.5.5.29` (Updated 2026-12-27 for `Dev / Prd / Desk / DeskBridge` segregation, single-service governance, and SHA-256 auto-updater).
+> **Purpose**: A living, comprehensive Root Cause Analysis (RCA) checklist and diagnostic standard for resolving operational bugs, stream freezes, connection drops, and input failures across **jDroid-X-Desk** (Native C# WinForms Client, Node.js `DeskBridge` Gateway, and Web HTML5 Viewport).
 
 ---
 
@@ -167,12 +168,13 @@ When an active session fails or freezes, perform this quick triage first:
 - [ ] **5.1 Listening Port Verification**:
   - [ ] Verify active listeners on the host/relay:
     ```powershell
-    netstat -ano | findstr "12345 8088 7700 7070 21118"
+    netstat -ano | findstr "LISTENING" | findstr "7700 8088 8089 8090 12345"
     ```
-    - Port `12345`: Node.js Express Gateway & Web Console.
-    - Port `7700`: Gateway Relay Port.
-    - Port `8088`: Colab Relay Hub.
-    - Port `7070`: Native WinForms Embedded P2P Listener.
+    - Port `7700`: Primary Node.js Express Gateway (`DeskBridge/server.js`) & Cloudflare Tunnel Ingress.
+    - Port `12345`: Secondary Fallback Express Port.
+    - Port `8088`: Native WinForms Embedded Relay / Colab Relay Hub.
+    - Port `8089`: LAN Discovery UDP Broadcast.
+    - Port `8090`: P2P UDP Hole-Punching Socket.
 - [ ] **5.2 Active Streaming Engine Mode**:
   - [ ] Check configured engine in `database.json`:
     ```powershell
@@ -181,12 +183,12 @@ When an active session fails or freezes, perform this quick triage first:
     - If `activeEngine` is set to `guacd`, `moonlight`, or `colab`, verify that the external engine daemon is actually running on its assigned port.
     - If the external engine is down, switch active engine back to `NodeRelayHub` (in-memory zero-dependency engine).
 - [ ] **5.3 Cloudflare Tunnel / Public Relay Liveness**:
-  - [ ] Check `colab_tunnel.txt` and `windows_rdp.yaml` for active tunnel URL.
-  - [ ] Verify tunnel process is running:
+  - [ ] Check `colab_tunnel.txt` (at `Desk` root) and `DeskBridge/windows_rdp.yaml` for active tunnel config.
+  - [ ] Verify **exactly 1** `cloudflared.exe` process is running from `DeskBridge\cloudflared.exe`:
     ```powershell
-    Get-Process -Name "cloudflared" -ErrorAction SilentlyContinue
+    Get-CimInstance Win32_Process -Filter "Name='cloudflared.exe'" | Select-Object ProcessId, ExecutablePath, CommandLine
     ```
-  - [ ] Probe public domain: `curl.exe -I -m 5 https://desk.jdroid-x.com` (Must return HTTP 200).
+  - [ ] Probe public domain: `curl.exe -s --max-time 4 https://desk.jdroid-x.com/api/version` (Must return HTTP 200).
 - [ ] **5.4 Firewall & Windows Defender Block**:
   - [ ] Ensure Windows Firewall rule exists for inbound connections on the assigned ports:
     ```powershell
@@ -229,10 +231,10 @@ When an active session fails or freezes, perform this quick triage first:
 - [ ] **7.2 Connection Button State Sync**:
   - [ ] When connected, do both Header action bar and Card buttons show `✕ Disconnect` in red?
   - [ ] When disconnected, do buttons revert to `⚡ Connect` without requiring a page refresh?
-- [ ] **7.3 Dual Controller Synchronization**:
-  - [ ] Ensure [app.js](file:///c:/Users/jiten\jAnitGravity\jDroid-X-Desk\app.js) and [controllers/app-controller.js](file:///c:/Users/jiten\jAnitGravity\jDroid-X-Desk\controllers\app-controller.js) remain 100% identical via binary comparison:
+- [ ] **7.3 Canonical Controller Entrypoint Check**:
+  - [ ] Confirm `app.js` is the canonical web console script and `controllers/app-controller.js` is its thin MVC shim (do **not** expect byte-equality):
     ```powershell
-    cmd /c "fc app.js controllers\app-controller.js"
+    Get-Item "jDroid-X-Desk-Dev\app.js","jDroid-X-Desk-Dev\controllers\app-controller.js" | Select-Object Name, Length
     ```
 
 ---
@@ -249,14 +251,11 @@ When an active session fails or freezes, perform this quick triage first:
   - [ ] Does the binary stream reader in `FrameReceiverWorker` detect socket EOF (`hRead < 8`) and tear down the session in <50ms without waiting for a timeout?
   - [ ] If network is abruptly severed or host power is cut, does the 5-second failsafe radar (`DateTime.UtcNow - lastFrameReceivedUtc > 5.0`) cleanly abort the session and prevent indefinite freeze?
 
-- [ ] **9.2 Version & Binary Size Check (Automatic Desk Synchronization)**:
-  - [ ] When Desk 2 connects to Desk 1, does Desk 2 query Desk 1's `/api/version` endpoint (Port 8088 / 12345 / 7700)?
-  - [ ] Does the response contain the exact binary file size: `{ "exeSize": <bytes>, "exeSizeKb": <KB> }`?
-  - [ ] If Desk 1 has a newer/larger build (`remoteExeSize > localExeSize && diff >= 1024 bytes`), does Desk 2 initiate a background download via `/api/download-exe`?
-  - [ ] Is the update downloaded into `jDroid-X-Desk.exe.update` without interrupting the active UI?
-  - [ ] Does the background updater verify PE header validity (first 2 bytes `MZ` `0x4D 0x5A`) and exact byte size matching before prompting the user?
-  - [ ] When ready, does Desk 2 display the non-intrusive prompt: *"jDroid-X-Desk Auto-Update Ready: Restart now to synchronize features and functions with Remote Desk?"*?
-  - [ ] Upon selecting *"⚡ Restart & Sync Now"*, does `apply_update.bat` safely swap `jDroid-X-Desk.exe` and relaunch cleanly?
+- [ ] **9.2 Version, Size & SHA-256 Check (Zero-Cache Auto-Updater)**:
+  - [ ] When Desk 2 checks for updates, does it query GitHub Contents API (`Accept: application/vnd.github.v3.raw`) before `raw.githubusercontent.com` and validate `/api/version`?
+  - [ ] Does `version.json` contain matching `version`, `exeSize`, and `sha256` against `AssemblyInfo.cs` and `jDroid-X-Desk.exe`?
+  - [ ] Does the background updater verify PE header validity (`MZ`), exact `exeSize`, and `sha256` before prompting the user?
+  - [ ] Upon selecting *"⚡ Restart & Sync Now"*, does the updater safely swap `jDroid-X-Desk.exe` and relaunch cleanly?
 
 - [ ] **9.3 Stale Relay Buffer Flushed on Session Teardown**:
   - [ ] When a session is closed or aborted, does the relay delete stale frame buffers (`_binaryFrames.Remove(targetId)` and `relayFrames.delete(targetId)`)?
@@ -271,10 +270,33 @@ When an active session fails or freezes, perform this quick triage first:
   - [x] Upon Desk 2 clicking `[Reject]`, does Desk 1 transition to `CONNECTION DECLINED` and reset cleanly?
 
 - [x] **9.5 Native C# OOPS MVC Modularization & Build Verification**:
-  - [x] Is the native C# codebase decomposed into 15 cohesive modules across 5 architectural layers in `Native/` (`1_Models/`, `2_Services/`, `3_Network/`, `4_UI_Controls/`, `5_Forms/`)?
-  - [x] Does `compile_native.bat` successfully compile all `Native\**\*.cs` files using .NET Framework 4.8 `csc.exe` with zero external dependencies into `jDroid-X-Desk.exe` (~352 KB)?
-  - [x] Does `server.js` enforce Single Source of Truth (SSOT) canonical route mapping for `/controllers/app-controller.js`, `/views/index.html`, `/views/admin.html`, and `/styles/styles.css`?
-  - [x] Does `test.js` automatically snapshot and restore the database state on test completion, keeping the Git working tree 100% clean?
+  - [x] Is the native C# codebase decomposed into **32 `.cs` modules** across 5 architectural layers in `Native/` (`1_Models/`, `2_Services/`, `3_Network/`, `4_UI_Controls/`, `5_Forms/`)?
+  - [x] Does `compile_native.bat` successfully compile all `Native\**\*.cs` files using .NET Framework 4.8 `csc.exe` into `jDroid-X-Desk.exe` (`v2.5.5.29`, Authenticode `Valid`, embedding the real 678-line `DeskBridge\services\colab-relay-service.py`)?
+  - [x] Does `DeskBridge/server.js` enforce Single Source of Truth (SSOT) canonical route mapping from parent `Desk` root and block `/DeskBridge/*` with `HTTP 403`?
+  - [x] Does `test.js` resolve dual-path `DeskBridge/` files and snapshot/restore database state?
+
+---
+
+## 10. Segregated `Dev / Prd / Desk / DeskBridge`, Security & Single-Service Checklist (`v2.5.5.29+`)
+
+- [x] **10.1 Workspace Segregation**:
+  - [x] `jDroid-X-Desk-Dev/` holds development source, tests, docs, `Native/`, and `DeskBridge/` (tracked in git).
+  - [x] `jDroid-X-Desk-Prd/` mirrors the `Desk + DeskBridge/` topology with zero dev leaks (`.gitignore`d).
+- [x] **10.2 Single-Service Governance**:
+  - [x] `DeskBridge/scripts/run-services.ps1` (OS mutex) is the **sole** service owner for `DeskBridge/server.js` and `cloudflared.exe`.
+  - [x] `DeskBridge/services/process-supervisor.js` does not spawn duplicate `cloudflared.exe` processes automatically (requires `BRIDGE_SUPERVISE_TUNNEL=1` or explicit `{ force: true }` API call).
+  - [x] Empty `tunnelId` is safely ignored (no blank `cloudflared tunnel run ""` or wildcard `taskkill`).
+- [x] **10.3 HTTP Security Boundary (`STATIC_DENY_REGEX`)**:
+  - [x] All `/DeskBridge/*` backend files and `/database.json` return **`HTTP 403`**.
+  - [x] App/API routes (`/api/version`, `/api/health`, `/api/health/summary`, `/api/system/tier-features`, `/api/gateway/routes`, `/index.html`) return **`HTTP 200`**.
+- [x] **10.4 PRD Zero-Leak Parity**:
+  - [x] `jDroid-X-Desk-Prd/database.json` and embedded EXE `database.json` have `sessions=0`, `tunnelId=""`, `leak=False`.
+  - [x] `jDroid-X-Desk-Prd/jDroid-X-Desk.exe` passes `--test` self-verification (`dxgiSupported`, `tileCodecReady`, `p2pUdpReady` all `true`).
+- [x] **10.5 Runtime Streaming & Input Invariants**:
+  - [x] `X-Session-Token` parity enforced on `pull_bin`/`pull_frame`.
+  - [x] 1-in-flight cloud frame backpressure (`isCloudFramePushing`, `<= 1280px`, `Quality 45L`).
+  - [x] FIFO sequential input dispatch with `25ms` same-key dedup.
+  - [x] 3-tier Feature Matrix (`Web ⊂ Mini ⊂ Desk`) SSOT at `config/tier-features-registry.json`.
 
 ---
 
@@ -284,17 +306,18 @@ Run these diagnostic commands to gather immediate state across all subsystems:
 
 | Target Domain | Diagnostic One-Liner Command |
 | :--- | :--- |
-| **Both Desks Online?** | `curl.exe -s http://127.0.0.1:12345/api/relay/devices` |
-| **Check App Version & Size** | `curl.exe -s http://127.0.0.1:12345/api/version` |
-| **Probe Embedded Relay (8088)** | `curl.exe -s http://127.0.0.1:8088/api/version` |
-| **LAN Desks Discovered?** | `curl.exe -s http://127.0.0.1:12345/api/discovered-desks` |
-| **Process Status** | `Get-Process -Name "jDroid-X-Desk", "node", "cloudflared" -ErrorAction SilentlyContinue \| Format-Table Id, ProcessName, CPU, WorkingSet64` |
-| **Port Listeners** | `netstat -ano \| findstr "LISTENING" \| findstr "12345 8088 7700 7070"` |
-| **Relay Health** | `curl.exe -s -m 3 http://127.0.0.1:12345/api/relay/status` |
-| **Frame Buffer Probe** | `curl.exe -s -m 3 http://127.0.0.1:12345/api/relay/frame?targetId=DEFAULT` |
-| **Active Engine Probe** | `curl.exe -s -m 3 http://127.0.0.1:12345/api/admin/config` |
-| **Test Suite Run** | `node test.js` |
-| **Compile Modular Native C#** | `cmd.exe /c compile_native.bat` *(or `C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe ...`)* |
+| **Both Desks Online?** | `curl.exe -s --max-time 3 http://127.0.0.1:7700/api/relay/devices` |
+| **Check App Version & Size** | `curl.exe -s --max-time 3 http://127.0.0.1:7700/api/version` |
+| **Probe Embedded Relay (8088)** | `curl.exe -s --max-time 3 http://127.0.0.1:8088/api/version` |
+| **LAN Desks Discovered?** | `curl.exe -s --max-time 3 http://127.0.0.1:7700/api/discovered-desks` |
+| **Verify `/DeskBridge/*` Blocked** | `curl.exe -s -o NUL -w "%{http_code}" --max-time 3 http://127.0.0.1:7700/DeskBridge/services/process-supervisor.js` *(expect `403`)* |
+| **Process Status** | `Get-CimInstance Win32_Process \| Where-Object { $_.Name -in @('jDroid-X-Desk.exe','node.exe','cloudflared.exe') } \| Select-Object ProcessId, Name, CommandLine` |
+| **Port Listeners** | `netstat -ano \| findstr "LISTENING" \| findstr "7700 8088 8089 8090 12345"` |
+| **Relay Health** | `curl.exe -s --max-time 3 http://127.0.0.1:7700/api/relay/status` |
+| **Active Engine Probe** | `curl.exe -s --max-time 3 http://127.0.0.1:7700/api/admin/config` |
+| **Start Single Bridge Service** | `powershell -NoProfile -ExecutionPolicy Bypass -File "jDroid-X-Desk-Dev\DeskBridge\scripts\run-services.ps1"` |
+| **Test Suite Run (from Dev)** | `cd jDroid-X-Desk-Dev; npm test` |
+| **Compile Modular Native C#** | `cd jDroid-X-Desk-Dev; cmd.exe /c compile_native.bat` |
 
 ---
 
@@ -304,7 +327,8 @@ Run these diagnostic commands to gather immediate state across all subsystems:
 
 | Date | Defect Description | Root Cause | Preventive Check Added |
 | :--- | :--- | :--- | :--- |
-| 2026-10-23 | Monolithic native codebase exceeds maintenance bounds | 12k lines in single C# file; duplicate 246KB web controllers and views violating Ponytail rules | Section 9.5 (15 modules in `Native/`, `compile_native.bat`, canonical route mapping in `server.js`, auto-restoring test DB) |
+| 2026-12-27 | Segregation into `Dev / Prd / Desk / DeskBridge` exposed `/DeskBridge/*` over Express static mount, created `:12345` `EmbeddedRelayServer` conflict, duplicate `cloudflared.exe` race, and 19-line stub embed bug | Missing `deskbridge\/` in `STATIC_DENY_REGEX`, single-root path checks, unguarded `process-supervisor.js` spawn, and `compile_native.bat` embedding strangler stub | Section 10.1–10.5 (`STATIC_DENY_REGEX`, single-service `run-services.ps1` owner, dual-path C#/JS/Python, real 678-line relay embed, PRD leak scan) |
+| 2026-10-23 | Monolithic native codebase exceeds maintenance bounds | 12k lines in single C# file; duplicate 246KB web controllers and views violating Ponytail rules | Section 9.5 (32 modules in `Native/`, `compile_native.bat`, canonical route mapping in `DeskBridge/server.js`, auto-restoring test DB) |
 | 2026-10-23 | Desk 1 gets remote control & screen before Desk 2 accepts | Desk 1 immediately connected without waiting for invite acceptance; relays and input executor had no approval gate | Section 9.4 (Invite state polling, 403 Forbidden relay gate, viewer authorization before frame pull/input push) |
 | 2026-10-23 | Screen frozen when one app closes / disconnects | No `session_close` signal was sent on close; `FrameReceiverWorker` looped indefinitely rendering stale bitmap without timeout | Section 9.1 (`SendRemoteDisconnectSignal`, `session_close` event, 5s radar timeout) |
 | 2026-10-23 | Desks out of sync / feature divergence across systems | Endpoints running differing executable versions/sizes without automatic background synchronization | Section 9.2 (Automatic `/api/version` size check, background staged download, `apply_update.bat` restart) |

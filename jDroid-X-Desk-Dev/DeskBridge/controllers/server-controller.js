@@ -2569,8 +2569,8 @@ class ServerController {
 
         app.post('/api/tunnel/start', (req, res) => {
             const { ProcessSupervisor } = require('../services/process-supervisor');
-            const sup = new ProcessSupervisor(ROOT_DIR, dbContext);
-            sup.ensureCloudflared('');
+            const sup = new ProcessSupervisor(ROOT_DIR, dbContext, BRIDGE_ROOT);
+            sup.ensureCloudflared('', { force: true });
             res.status(200).json({
                 success: true,
                 message: 'Cloudflare Tunnel launch command dispatched silently.'

@@ -1,6 +1,6 @@
 {
   "settings": {
-    "theme": "light-theme",
+    "theme": "dark-theme",
     "language": "autoselect",
     "general": {
       "hideLocalTaskbar": false,
@@ -51,7 +51,7 @@
       "colabNotebookUrl": "https://colab.research.google.com/drive/1pQW73zTBEOWPpm0IffnrQrybB8khhLai",
       "githubBackendUrl": "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main",
       "localInstalledFolder": "C:\\Users\\jiten\\jAnitGravity\\jDroid-X-Desk\\jDroid-X-Desk-Dev\\",
-      "localRelayScriptPath": "C:\\Users\\jiten\\jAnitGravity\\jDroid-X-Desk\\jDroid-X-Desk-Dev\\colab_relay_server.py"
+      "localRelayScriptPath": "C:\\Users\\jiten\\jAnitGravity\\jDroid-X-Desk\\jDroid-X-Desk-Dev\\DeskBridge\\services\\colab-relay-service.py"
     },
     "wakeOnLan": {
       "enabled": true,
@@ -102,7 +102,8 @@
       "leaseTtlMs": 60000,
       "leaseRenewIntervalMs": 45000,
       "strictWanLease": false
-    }
+    },
+    "updatedAt": "2026-12-27T08:00:30.767Z"
   },
   "serverConfig": {
     "activeEngine": "jdroidRelay",
@@ -7395,6 +7396,48 @@
   ],
   "logs": [
     {
+      "id": "1798358431130",
+      "level": "SECURITY_AUDIT",
+      "stage": "AUTH_SUCCESS",
+      "msg": "User authenticated: Operator. Console unlocked.",
+      "timestamp": "2026-12-27T08:00:31.130Z"
+    },
+    {
+      "id": "1798358431027",
+      "level": "ERROR",
+      "stage": "FIREBASE_INIT_FAILED",
+      "msg": "Firebase presence init error: FIREBASE FATAL ERROR: Cannot parse Firebase url. Please use https://<YOUR FIREBASE>.firebaseio.com ",
+      "timestamp": "2026-12-27T08:00:31.027Z"
+    },
+    {
+      "id": "1798358430713",
+      "level": "TRACE",
+      "stage": "FRAME_STREAM",
+      "msg": "Remote Desktop stream active (1080p 60FPS, H.265 Codec, 1.8 Mbps)",
+      "timestamp": "2026-12-27T08:00:30.713Z"
+    },
+    {
+      "id": "1798358430677",
+      "level": "INFO",
+      "stage": "SESSION_ACCEPT",
+      "msg": "Secondary System B user accepted connection. Screen sharing & input control granted.",
+      "timestamp": "2026-12-27T08:00:30.677Z"
+    },
+    {
+      "id": "1798358430647",
+      "level": "SECURITY_AUDIT",
+      "stage": "KEY_EXCHANGE",
+      "msg": "Ed25519 Elliptic Curve Key Exchange completed. Tunnel Encrypted.",
+      "timestamp": "2026-12-27T08:00:30.647Z"
+    },
+    {
+      "id": "1798358430613",
+      "level": "INFO",
+      "stage": "STUN_HANDSHAKE",
+      "msg": "Primary System A initiated UDP connection request to Secondary System B (Port 21116)",
+      "timestamp": "2026-12-27T08:00:30.613Z"
+    },
+    {
       "timestamp": "2026-12-25 18:23:06",
       "type": "CLOUD_SYNC",
       "action": "GITHUB_OK",
@@ -7459,6 +7502,270 @@
       "rttMs": 1,
       "msg": "[IN/OUT] GET /api/system/tier-features -> HTTP 200 (1ms) from 127.0.0.1",
       "timestamp": "2026-12-27T05:01:05.001Z"
+    },
+    {
+      "id": "REQ-1798358430806-1",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "PUT",
+      "url": "/api/settings",
+      "ip": "127.0.0.1",
+      "statusCode": 200,
+      "rttMs": 37,
+      "msg": "[IN/OUT] PUT /api/settings -> HTTP 200 (37ms) from 127.0.0.1",
+      "timestamp": "2026-12-27T08:00:30.806Z"
+    },
+    {
+      "id": "REQ-1798358430848-2",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/contacts",
+      "ip": "127.0.0.1",
+      "statusCode": 200,
+      "rttMs": 5,
+      "msg": "[IN/OUT] GET /api/contacts -> HTTP 200 (5ms) from 127.0.0.1",
+      "timestamp": "2026-12-27T08:00:30.848Z"
+    },
+    {
+      "id": "REQ-1798358430887-3",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/hardware-id",
+      "ip": "127.0.0.1",
+      "statusCode": 304,
+      "rttMs": 24,
+      "msg": "[IN/OUT] GET /api/hardware-id -> HTTP 304 (24ms) from 127.0.0.1",
+      "timestamp": "2026-12-27T08:00:30.887Z"
+    },
+    {
+      "id": "REQ-1798358430923-4",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/safe-zones",
+      "ip": "127.0.0.1",
+      "statusCode": 304,
+      "rttMs": 25,
+      "msg": "[IN/OUT] GET /api/safe-zones -> HTTP 304 (25ms) from 127.0.0.1",
+      "timestamp": "2026-12-27T08:00:30.923Z"
+    },
+    {
+      "id": "REQ-1798358430947-5",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/groups",
+      "ip": "127.0.0.1",
+      "statusCode": 200,
+      "rttMs": 16,
+      "msg": "[IN/OUT] GET /api/groups -> HTTP 200 (16ms) from 127.0.0.1",
+      "timestamp": "2026-12-27T08:00:30.947Z"
+    },
+    {
+      "id": "REQ-1798358430968-6",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/guardians",
+      "ip": "127.0.0.1",
+      "statusCode": 304,
+      "rttMs": 13,
+      "msg": "[IN/OUT] GET /api/guardians -> HTTP 304 (13ms) from 127.0.0.1",
+      "timestamp": "2026-12-27T08:00:30.968Z"
+    },
+    {
+      "id": "REQ-1798358430992-7",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/notifications",
+      "ip": "127.0.0.1",
+      "statusCode": 304,
+      "rttMs": 16,
+      "msg": "[IN/OUT] GET /api/notifications -> HTTP 304 (16ms) from 127.0.0.1",
+      "timestamp": "2026-12-27T08:00:30.992Z"
+    },
+    {
+      "id": "REQ-1798358431048-8",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/discovered-desks",
+      "ip": "127.0.0.1",
+      "statusCode": 200,
+      "rttMs": 38,
+      "msg": "[IN/OUT] GET /api/discovered-desks -> HTTP 200 (38ms) from 127.0.0.1",
+      "timestamp": "2026-12-27T08:00:31.048Z"
+    },
+    {
+      "id": "REQ-1798358431077-9",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/system/tier-features",
+      "ip": "127.0.0.1",
+      "statusCode": 200,
+      "rttMs": 21,
+      "msg": "[IN/OUT] GET /api/system/tier-features -> HTTP 200 (21ms) from 127.0.0.1",
+      "timestamp": "2026-12-27T08:00:31.077Z"
+    },
+    {
+      "id": "REQ-1798358431104-10",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/settings",
+      "ip": "127.0.0.1",
+      "statusCode": 200,
+      "rttMs": 17,
+      "msg": "[IN/OUT] GET /api/settings -> HTTP 200 (17ms) from 127.0.0.1",
+      "timestamp": "2026-12-27T08:00:31.104Z"
+    },
+    {
+      "id": "REQ-1798358431152-11",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/devices",
+      "ip": "127.0.0.1",
+      "statusCode": 200,
+      "rttMs": 14,
+      "msg": "[IN/OUT] GET /api/devices -> HTTP 200 (14ms) from 127.0.0.1",
+      "timestamp": "2026-12-27T08:00:31.152Z"
+    },
+    {
+      "id": "REQ-1798358431173-12",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/hardware-id",
+      "ip": "127.0.0.1",
+      "statusCode": 304,
+      "rttMs": 2,
+      "msg": "[IN/OUT] GET /api/hardware-id -> HTTP 304 (2ms) from 127.0.0.1",
+      "timestamp": "2026-12-27T08:00:31.173Z"
+    },
+    {
+      "id": "REQ-1798358431198-13",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/groups",
+      "ip": "127.0.0.1",
+      "statusCode": 304,
+      "rttMs": 2,
+      "msg": "[IN/OUT] GET /api/groups -> HTTP 304 (2ms) from 127.0.0.1",
+      "timestamp": "2026-12-27T08:00:31.198Z"
+    },
+    {
+      "id": "REQ-1798358431441-14",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/system-telemetry",
+      "ip": "127.0.0.1",
+      "statusCode": 200,
+      "rttMs": 20,
+      "msg": "[IN/OUT] GET /api/system-telemetry -> HTTP 200 (20ms) from 127.0.0.1",
+      "timestamp": "2026-12-27T08:00:31.441Z"
+    },
+    {
+      "id": "REQ-1798358431468-15",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/groups",
+      "ip": "127.0.0.1",
+      "statusCode": 304,
+      "rttMs": 19,
+      "msg": "[IN/OUT] GET /api/groups -> HTTP 304 (19ms) from 127.0.0.1",
+      "timestamp": "2026-12-27T08:00:31.468Z"
+    },
+    {
+      "id": "REQ-1798358431493-16",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/devices",
+      "ip": "127.0.0.1",
+      "statusCode": 304,
+      "rttMs": 17,
+      "msg": "[IN/OUT] GET /api/devices -> HTTP 304 (17ms) from 127.0.0.1",
+      "timestamp": "2026-12-27T08:00:31.493Z"
+    },
+    {
+      "id": "REQ-1798358431520-17",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/groups",
+      "ip": "127.0.0.1",
+      "statusCode": 304,
+      "rttMs": 14,
+      "msg": "[IN/OUT] GET /api/groups -> HTTP 304 (14ms) from 127.0.0.1",
+      "timestamp": "2026-12-27T08:00:31.520Z"
+    },
+    {
+      "id": "REQ-1798358431599-18",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/381-422-623",
+      "ip": "127.0.0.1",
+      "statusCode": 304,
+      "rttMs": 3,
+      "msg": "[IN/OUT] GET /api/invites/pending/381-422-623 -> HTTP 304 (3ms) from 127.0.0.1",
+      "timestamp": "2026-12-27T08:00:31.599Z"
+    },
+    {
+      "id": "REQ-1798358432599-19",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/381-422-623",
+      "ip": "127.0.0.1",
+      "statusCode": 304,
+      "rttMs": 2,
+      "msg": "[IN/OUT] GET /api/invites/pending/381-422-623 -> HTTP 304 (2ms) from 127.0.0.1",
+      "timestamp": "2026-12-27T08:00:32.599Z"
+    },
+    {
+      "id": "REQ-1798358433604-20",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/381-422-623",
+      "ip": "127.0.0.1",
+      "statusCode": 304,
+      "rttMs": 4,
+      "msg": "[IN/OUT] GET /api/invites/pending/381-422-623 -> HTTP 304 (4ms) from 127.0.0.1",
+      "timestamp": "2026-12-27T08:00:33.604Z"
+    },
+    {
+      "id": "REQ-1798358434616-21",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/invites/pending/381-422-623",
+      "ip": "127.0.0.1",
+      "statusCode": 304,
+      "rttMs": 4,
+      "msg": "[IN/OUT] GET /api/invites/pending/381-422-623 -> HTTP 304 (4ms) from 127.0.0.1",
+      "timestamp": "2026-12-27T08:00:34.616Z"
+    },
+    {
+      "id": "REQ-1798358434640-22",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/discovered-desks",
+      "ip": "127.0.0.1",
+      "statusCode": 304,
+      "rttMs": 18,
+      "msg": "[IN/OUT] GET /api/discovered-desks -> HTTP 304 (18ms) from 127.0.0.1",
+      "timestamp": "2026-12-27T08:00:34.640Z"
     }
   ],
   "sessions_active": [],

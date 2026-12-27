@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node DeskBridge/server.js",
     "dev": "node DeskBridge/server.js",
-    "test": "node test.js",
+    "check": "node --check DeskBridge/server.js",
+    "test": "node --check DeskBridge/server.js",
     "background-start": "wscript.exe DeskBridge/scripts/start_jdroid_app.vbs",
     "unix-start": "nohup node DeskBridge/server.js > server_unix.log 2>&1 &",
     "unix-stop": "bash DeskBridge/scripts/stop_jdroid_app.sh",

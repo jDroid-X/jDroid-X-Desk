@@ -79,7 +79,11 @@ if "%1"=="--status" (
 
 if "%1"=="--install-startup" (
     echo [*] Installing jDroid-X Silent Background Tunnel to Windows Startup...
+    if exist "!BRIDGE_DIR!\scripts\install-startup.ps1" (
+    powershell -NoProfile -ExecutionPolicy Bypass -File "!BRIDGE_DIR!\scripts\install-startup.ps1"
+) else (
     powershell -NoProfile -ExecutionPolicy Bypass -File "!WORKSPACE!\scripts\install-startup.ps1"
+)
     exit /b 0
 )
 
@@ -94,7 +98,11 @@ echo.
 netstat -ano | findstr :!LOCAL_PORT! | findstr LISTENING >nul 2>&1
 if !ERRORLEVEL! NEQ 0 (
     echo [1/3] Starting jDroid-X Node.js Gateway on Port !LOCAL_PORT! [Silent Background]
+    if exist "!BRIDGE_DIR!\server.js" (
+    powershell -NoProfile -ExecutionPolicy Bypass -Command "Start-Process node -ArgumentList '\"!BRIDGE_DIR!\server.js\"' -WorkingDirectory '!WORKSPACE!' -WindowStyle Hidden"
+) else (
     powershell -NoProfile -ExecutionPolicy Bypass -Command "Start-Process node -ArgumentList 'server.js' -WorkingDirectory '!WORKSPACE!' -WindowStyle Hidden"
+)
     timeout /t 3 /nobreak >nul 2>&1
 ) else (
     echo [1/3] Node.js Gateway already active on Port !LOCAL_PORT! [OK]
