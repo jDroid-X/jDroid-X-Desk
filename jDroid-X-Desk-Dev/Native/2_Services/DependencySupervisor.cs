@@ -1,0 +1,485 @@
+using System;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Diagnostics;
+using System.Threading;
+using System.Collections.Generic;
+using System.Web.Script.Serialization;
+
+namespace JDroidXDesk.Native
+{
+    public class DependencyHealthReport
+    {
+        public bool GatewayPort7700Active { get; set; }
+        public bool LocalRelay8088Active { get; set; }
+        public bool LanDiscovery8089Active { get; set; }
+        public bool CloudflareTunnelActive { get; set; }
+        public bool CloudflareEdgeResponding { get; set; }
+        public bool NodeJsInstalled { get; set; }
+        public string NodeJsPath { get; set; }
+        public string ActiveRelayUrl { get; set; }
+        public List<string> BrokenIntegrations { get; set; }
+        public bool AllHealthy { get { return BrokenIntegrations == null || BrokenIntegrations.Count == 0; } }
+        public DateTime Timestamp { get; set; }
+
+        public DependencyHealthReport()
+        {
+            BrokenIntegrations = new List<string>();
+            Timestamp = DateTime.Now;
+        }
+    }
+
+    /// <summary>
+    /// Autonomous Enterprise Dependency, Port Validation & Self-Healing Engine (OOPS MVC Service)
+    /// Continuously audits Port 7700 (Cloud Gateway), Port 8088 (Local Relay), Port 8089 (Discovery),
+    /// Cloudflare edge tunnel, and external runtime dependencies.
+    /// Provides 0-latency auto-start and non-intrusive operator alerts.
+    /// </summary>
+    public class DependencySupervisor
+    {
+        private static DependencySupervisor _instance;
+        private static readonly object _lock = new object();
+
+        public static DependencySupervisor Instance
+        {
+            get
+            {
+                if (_instance == null)
+                {
+                    lock (_lock)
+                    {
+                        if (_instance == null) _instance = new DependencySupervisor();
+                    }
+                }
+                return _instance;
+            }
+        }
+
+        public const int GATEWAY_PORT = 7700;
+        public const int LOCAL_RELAY_PORT = 8088;
+        public const int LAN_DISCOVERY_PORT = 8089;
+        public const string CLOUDFLARE_CUSTOM_DOMAIN = "https://desk.jdroid-x.com";
+
+        public DependencyHealthReport LastReport { get; private set; }
+        public bool IsMonitoring { get; private set; }
+        public bool AutoStartEnabled { get; set; }
+
+        public event Action<DependencyHealthReport> OnHealthEvaluated;
+        public event Action<string> OnIntegrationBroken;
+        public event Action<string> OnSelfHealed;
+
+        private Timer _monitorTimer;
+        private bool _isEvaluating;
+        private static readonly object _serviceLaunchLock = new object();
+
+        private DependencySupervisor()
+        {
+            AutoStartEnabled = true;
+            LastReport = new DependencyHealthReport();
+        }
+
+        public void Start(int intervalMs = 6000)
+        {
+            if (IsMonitoring) return;
+            IsMonitoring = true;
+            _monitorTimer = new Timer(state => EvaluateHealthAsync(), null, 500, intervalMs);
+        }
+
+        public void Stop()
+        {
+            IsMonitoring = false;
+            if (_monitorTimer != null)
+            {
+                _monitorTimer.Dispose();
+                _monitorTimer = null;
+            }
+        }
+
+        public void EvaluateHealthAsync(Action<DependencyHealthReport> onDone = null)
+        {
+            if (_isEvaluating) return;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                _isEvaluating = true;
+                try
+                {
+                    DependencyHealthReport report = RunHealthAudit();
+                    LastReport = report;
+
+                    if (onDone != null) onDone(report);
+                    if (OnHealthEvaluated != null) OnHealthEvaluated(report);
+
+                    // Self-healing check: if Port 7700 is down and autostart enabled, trigger recovery
+                    if (!report.GatewayPort7700Active && AutoStartEnabled)
+                    {
+                        if (OnIntegrationBroken != null)
+                        {
+                            OnIntegrationBroken("Port 7700 (Central Ingress Gateway) is inactive. Initiating automated recovery...");
+                        }
+                        AutostartGateway();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine("[SUPERVISOR ERROR] Health audit failed: " + ex.Message);
+                }
+                finally
+                {
+                    _isEvaluating = false;
+                }
+            });
+        }
+
+        private void ResolveConnectionPorts(out int gatewayPort, out int localRelayPort, out string customDomain)
+        {
+            string tunnelId;
+            ResolveConnectionPorts(out gatewayPort, out localRelayPort, out customDomain, out tunnelId);
+        }
+
+        private void ResolveConnectionPorts(out int gatewayPort, out int localRelayPort, out string customDomain, out string tunnelId)
+        {
+            gatewayPort = GATEWAY_PORT;
+            localRelayPort = LOCAL_RELAY_PORT;
+            customDomain = CLOUDFLARE_CUSTOM_DOMAIN;
+            tunnelId = "ad79a58a-f017-49a0-a560-7f654565a482";
+
+            try
+            {
+                string userDir = InstallationManager.GetUserDataDirectory();
+                string dbPath = Path.Combine(userDir, "database.json");
+                if (!File.Exists(dbPath))
+                {
+                    dbPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "database.json");
+                }
+                if (File.Exists(dbPath))
+                {
+                    string txt = File.ReadAllText(dbPath);
+                    var dict = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(txt);
+                    if (dict != null && dict.ContainsKey("settings") && dict["settings"] is Dictionary<string, object>)
+                    {
+                        var s = dict["settings"] as Dictionary<string, object>;
+                        if (s.ContainsKey("connection") && s["connection"] is Dictionary<string, object>)
+                        {
+                            var c = s["connection"] as Dictionary<string, object>;
+                            if (c.ContainsKey("localPort") && c["localPort"] != null)
+                            {
+                                int gp;
+                                if (int.TryParse(c["localPort"].ToString(), out gp) && gp > 0) gatewayPort = gp;
+                            }
+                            if (c.ContainsKey("relayPort") && c["relayPort"] != null)
+                            {
+                                int p;
+                                if (int.TryParse(c["relayPort"].ToString(), out p) && p > 0) localRelayPort = p;
+                            }
+                            if (c.ContainsKey("customDomain") && c["customDomain"] != null && !string.IsNullOrEmpty(c["customDomain"].ToString()))
+                            {
+                                customDomain = c["customDomain"].ToString();
+                            }
+                            if (c.ContainsKey("tunnelId") && c["tunnelId"] != null && !string.IsNullOrEmpty(c["tunnelId"].ToString()))
+                            {
+                                tunnelId = c["tunnelId"].ToString().Trim();
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
+        }
+
+        public DependencyHealthReport RunHealthAudit()
+        {
+            DependencyHealthReport r = new DependencyHealthReport();
+
+            int gatewayPort;
+            int localRelayPort;
+            string customDomain;
+            ResolveConnectionPorts(out gatewayPort, out localRelayPort, out customDomain);
+
+            // 1. Audit Ingress Port 7700 (Node.js Gateway)
+            r.GatewayPort7700Active = ProbeTcpPort("127.0.0.1", gatewayPort, 600);
+
+            // 2. Audit Local Embedded Relay Port
+            r.LocalRelay8088Active = ProbeTcpPort("127.0.0.1", localRelayPort, 500);
+
+            // 3. Audit LAN Discovery Port 8089 (UDP)
+            r.LanDiscovery8089Active = LanDiscoveryEngine.Instance != null && LanDiscoveryEngine.Instance.IsRunning;
+
+            // 4. Audit Cloudflare Tunnel Daemon & Edge Ping (sync external state into CloudflareTunnelEngine)
+            r.CloudflareTunnelActive = IsProcessRunning("cloudflared");
+            r.CloudflareEdgeResponding = ProbeHttpEndpoint(customDomain.TrimEnd('/') + "/ping", 1500);
+            CloudflareTunnelEngine.SyncExternalTunnelState(r.CloudflareTunnelActive, r.CloudflareEdgeResponding, customDomain);
+
+            // 5. Audit Node.js Runtime Availability
+            string nodePath;
+            r.NodeJsInstalled = TryFindNodeExecutable(out nodePath);
+            r.NodeJsPath = nodePath;
+
+            // Compile Broken Integrations Ledger
+            if (!r.GatewayPort7700Active)
+            {
+                r.BrokenIntegrations.Add(string.Format("Cloud Ingress Gateway on Port {0} is inactive.", gatewayPort));
+            }
+            if (!r.CloudflareTunnelActive && !r.CloudflareEdgeResponding)
+            {
+                r.BrokenIntegrations.Add("Cloudflare Tunnel is disconnected (Risk of Error 1033).");
+            }
+            if (!r.LocalRelay8088Active)
+            {
+                r.BrokenIntegrations.Add(string.Format("Local Embedded Relay on Port {0} is offline.", localRelayPort));
+            }
+            if (!r.NodeJsInstalled)
+            {
+                r.BrokenIntegrations.Add("Node.js runtime not found on system PATH.");
+            }
+
+            return r;
+        }
+
+        public bool EnsureHostServicesOnce(int waitTimeoutMs = 3500)
+        {
+            Mutex svcMutex = null;
+            bool acquired = false;
+            try
+            {
+                int gatewayPort;
+                int localRelayPort;
+                string customDomain;
+                string tunnelId;
+                ResolveConnectionPorts(out gatewayPort, out localRelayPort, out customDomain, out tunnelId);
+
+                bool nodeUp = ProbeTcpPort("127.0.0.1", gatewayPort, 250);
+                bool cfUp = IsProcessRunning("cloudflared");
+                if (nodeUp && cfUp) return true;
+
+                bool createdNew;
+                svcMutex = new Mutex(false, @"Global\jDroid-X-Desk-ServiceLauncher-Mutex-2026", out createdNew);
+                try
+                {
+                    acquired = svcMutex.WaitOne(150);
+                }
+                catch (AbandonedMutexException)
+                {
+                    acquired = true;
+                }
+
+                if (!acquired)
+                {
+                    // Another launcher instance holds the lock; wait briefly for gateway port instead of double-spawning
+                    int steps = Math.Max(1, waitTimeoutMs / 400);
+                    for (int i = 0; i < steps; i++)
+                    {
+                        Thread.Sleep(400);
+                        if (ProbeTcpPort("127.0.0.1", gatewayPort, 300)) return true;
+                    }
+                    return ProbeTcpPort("127.0.0.1", gatewayPort, 300);
+                }
+
+                lock (_serviceLaunchLock)
+                {
+                    nodeUp = ProbeTcpPort("127.0.0.1", gatewayPort, 250);
+                    cfUp = IsProcessRunning("cloudflared");
+                    if (nodeUp && cfUp) return true;
+
+                    string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+                    string runServicesPs1 = Path.Combine(baseDir, "DeskBridge", "scripts", "run-services.ps1");
+if (!File.Exists(runServicesPs1)) runServicesPs1 = Path.Combine(baseDir, "scripts", "run-services.ps1");
+
+                    // Keep cross-process mutex held while run-services.ps1 runs (-MutexHeld) to eliminate spawn race window
+                    if (File.Exists(runServicesPs1))
+                    {
+                        ProcessStartInfo psiSup = new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + runServicesPs1 + "\" -Silent -MutexHeld")
+                        {
+                            WorkingDirectory = baseDir,
+                            WindowStyle = ProcessWindowStyle.Hidden,
+                            CreateNoWindow = true,
+                            UseShellExecute = false
+                        };
+                        Process p = Process.Start(psiSup);
+                        if (p != null)
+                        {
+                            p.WaitForExit(Math.Max(1500, waitTimeoutMs));
+                        }
+                        if (ProbeTcpPort("127.0.0.1", gatewayPort, 400))
+                        {
+                            if (OnSelfHealed != null)
+                            {
+                                OnSelfHealed(string.Format("🟢 Ingress Port {0} & Tunnel verified via single-flight supervisor.", gatewayPort));
+                            }
+                            return true;
+                        }
+                        return ProbeTcpPort("127.0.0.1", gatewayPort, 400);
+                    }
+
+                    // Fallback direct node/cloudflared start when scripts/run-services.ps1 is absent
+                    if (!nodeUp)
+                    {
+                        string nodeExe;
+                        string serverJs = Path.Combine(baseDir, "DeskBridge", "server.js");
+if (!File.Exists(serverJs)) serverJs = Path.Combine(baseDir, "server.js");
+                        if (File.Exists(serverJs) && TryFindNodeExecutable(out nodeExe))
+                        {
+                            ProcessStartInfo psi = new ProcessStartInfo
+                            {
+                                FileName = nodeExe,
+                                Arguments = string.Format("\"{0}\"", serverJs),
+                                WorkingDirectory = baseDir,
+                                CreateNoWindow = true,
+                                UseShellExecute = false
+                            };
+                            Process.Start(psi);
+                        }
+                    }
+
+                    if (!cfUp)
+                    {
+                        string cfBin = Path.Combine(baseDir, "DeskBridge", "cloudflared.exe");
+if (!File.Exists(cfBin)) cfBin = Path.Combine(baseDir, "cloudflared.exe");
+                        if (!File.Exists(cfBin)) cfBin = "cloudflared.exe";
+                        string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                        string configPath = Path.Combine(userProfile, ".cloudflared", "config.yml");
+                        if (File.Exists(cfBin) || File.Exists(configPath))
+                        {
+                            string tunnelArgs = File.Exists(configPath)
+                                ? string.Format("--config \"{0}\" tunnel run {1}", configPath, tunnelId)
+                                : string.Format("tunnel --protocol http2 --url http://127.0.0.1:{0}", gatewayPort);
+                            ProcessStartInfo psiCf = new ProcessStartInfo
+                            {
+                                FileName = cfBin,
+                                Arguments = tunnelArgs,
+                                WorkingDirectory = baseDir,
+                                WindowStyle = ProcessWindowStyle.Hidden,
+                                CreateNoWindow = true,
+                                UseShellExecute = false
+                            };
+                            try { Process.Start(psiCf); } catch { }
+                        }
+                    }
+
+                    if (waitTimeoutMs > 0)
+                    {
+                        int steps = Math.Max(1, waitTimeoutMs / 500);
+                        for (int i = 0; i < steps; i++)
+                        {
+                            Thread.Sleep(500);
+                            if (ProbeTcpPort("127.0.0.1", gatewayPort, 400)) return true;
+                        }
+                    }
+                    return ProbeTcpPort("127.0.0.1", gatewayPort, 500);
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine("[SUPERVISOR RECOVERY ERROR] " + ex.Message);
+                return false;
+            }
+            finally
+            {
+                if (acquired && svcMutex != null)
+                {
+                    try { svcMutex.ReleaseMutex(); } catch { }
+                }
+                if (svcMutex != null)
+                {
+                    try { svcMutex.Dispose(); } catch { }
+                }
+            }
+        }
+
+        public bool AutostartGateway()
+        {
+            return EnsureHostServicesOnce(3500);
+        }
+
+        public static bool ProbeTcpPort(string host, int port, int timeoutMs = 600)
+        {
+            try
+            {
+                using (TcpClient client = new TcpClient())
+                {
+                    IAsyncResult ar = client.BeginConnect(host, port, null, null);
+                    bool success = ar.AsyncWaitHandle.WaitOne(timeoutMs);
+                    if (!success) return false;
+                    client.EndConnect(ar);
+                    return true;
+                }
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public static bool ProbeHttpEndpoint(string url, int timeoutMs = 1200)
+        {
+            try
+            {
+                HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
+                req.Method = "GET";
+                req.Timeout = timeoutMs;
+                req.ReadWriteTimeout = timeoutMs;
+                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                {
+                    return resp.StatusCode == HttpStatusCode.OK;
+                }
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public static bool IsProcessRunning(string processName)
+        {
+            try
+            {
+                Process[] procs = Process.GetProcessesByName(processName);
+                return procs != null && procs.Length > 0;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public static bool TryFindNodeExecutable(out string foundPath)
+        {
+            foundPath = null;
+            try
+            {
+                string pathEnv = Environment.GetEnvironmentVariable("PATH") ?? "";
+                string[] paths = pathEnv.Split(';');
+                foreach (string p in paths)
+                {
+                    if (string.IsNullOrEmpty(p)) continue;
+                    string cand = Path.Combine(p.Trim(), "node.exe");
+                    if (File.Exists(cand))
+                    {
+                        foundPath = cand;
+                        return true;
+                    }
+                }
+
+                // Check common standard installation locations
+                string[] standardPaths = new string[]
+                {
+                    @"C:\jDroid-X-AI-Tools\NodeJS\node.exe",
+                    @"C:\Program Files\nodejs\node.exe",
+                    @"C:\Program Files (x86)\nodejs\node.exe",
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\nodejs\node.exe")
+                };
+
+                foreach (string sp in standardPaths)
+                {
+                    if (File.Exists(sp))
+                    {
+                        foundPath = sp;
+                        return true;
+                    }
+                }
+            }
+            catch { }
+            return false;
+        }
+    }
+}

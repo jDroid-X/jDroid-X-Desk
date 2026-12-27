@@ -1,0 +1,73 @@
+# Screen-Action-Affordance Contract: Connection History & Audit Logs
+# File: requirement/history-logs.txt
+# Standard: Screen-First Outside-In OOPS-based MVC Governance (Tier P4 & P5)
+
+[SCREEN_IDENTIFIER]
+ViewId: location-history & system-monitor
+Route: localhost:12345/#location-history
+Title: Session History & Traceability Audit Log
+
+[LAYOUT_HIERARCHY]
+History View:
+  - #btn-generate-audit-report (Printable PDF / HTML audit report generator)
+  - Table: Timestamp, Target Device, Remote IP, Duration, Status
+Monitor View:
+  - #system-monitor-content (Live event stream: handshake, virtual inputs, disconnects)
+  - Telemetry HUD: CPU load, RAM usage, Network ping, UAC status
+
+[CONTROLLER_HANDLERS]
+- AppController.bindSystemMonitorEvents()
+- AppController.startJarvisTelemetryLoop()
+- TraceModel.addLog(level, category, message)
+
+[MODEL_CONTRACTS]
+- TraceModel: GET /api/logs, POST /api/logs
+- TelemetryModel: GET /api/system-telemetry, GET /api/health/summary
+
+[COORDINATE TREE: 2026-12-20 — Web (Lite) Telemetry HUD & Session Teardown Audit (`ROOT ⊃ BR ⊃ EL ⊃ FE ⊃ BE ⊃ DB`)]
+```text
+ROOT: HISTORY, TELEMETRY & AUDIT LOGS — WEB (LITE) PLAN
+│
+├── 💼 [BR]₂: Display Telemetry Accuracy
+│    └── 🖱️ [EL]₂․₄: Latency / Telemetry HUD (`#ribbon-btn-latency`, `#footer-rtt`, `#footer-fps`)
+│         └── 🖥️ [FE]₂․₄․₁: Live `systemModel.telemetry` Binding (FR1: remove hardcoded `'12 ms RTT'` / `'60 FPS'` fallbacks; FR2: show `'— ms'` / `'— FPS'` when idle; FR3: guard divide-by-zero on bandwidth calc; Pass: matches active stream stats; Fail: idle placeholder, never fake metrics)
+│              └── ⚙️ [BE]₂․₄․₁․₁: `GET /api/health/summary` + frame header timing (BFR1: return real uptime/port/latency status; Pass: HTTP 200; Fail: degraded indicator)
+│                   └── 🗄️ [Master DB [Online/Offline]]₂․₄․₁․₁․₁: `systemModel.telemetry` (runtime state)
+│                        └── 🗄️ [Sub Master/Fact DB]₂․₄․₁․₁․₁․₂: `database.json` (`sessions_history[].stats`)
+│                             └── 🗄️ [Transaction DB]₂․₄․₁․₁․₁․₁․₂: `database.json` (`logs[]` `TELEMETRY`, capped 500 / 7-day purge)
+└── 💼 [BR]₄: Clean Disconnect Audit & Closed-Loop Sync (`End → Start`)
+     └── 🖱️ [EL]₄․₁: Session Termination Log & Privacy Masking (`SEC-10`)
+          └── 🖥️ [FE]₄․₁․₁: `disconnectSession()` (`_isDisconnecting` guard; stop input/modifiers/whiteboard/chat/stream before async audit; non-blocking comment option; Pass: 1 clean `SESSION_TERMINATED` record; Fail: no duplicate records or stuck state)
+               └── ⚙️ [BE]₄․₁․₁․₁: `PUT /api/sessions/:id` + `POST /api/signaling/terminate` + `POST /api/logs` (BFR1: move `sessions_active` → `sessions_history`; BFR2: mask clipboard/token/password payloads per `SEC-10`)
+                    └── 🗄️ [Master DB [Online/Offline]]₄․₁․₁․₁․₁: `database.json` (`sessions[]`, `sessions_active[]`)
+                         └── 🗄️ [Sub Master/Fact DB]₄․₁․₁․₁․₁․₂: `database.json` (`sessions_history[]`)
+                              └── 🗄️ [Transaction DB]₄․₁․₁․₁․₁․₁․₂: `database.json` (`logs[]` `SESSION_TERMINATED`)
+```
+
+
+[COORDINATE TREE: 2026-12-20 — Mini Desk (Standard) + Web Parity Recording, Consent & Disconnect Audit (`ROOT ⊃ BR ⊃ EL ⊃ FE ⊃ BE ⊃ DB`)]
+```text
+ROOT: HISTORY, TELEMETRY & AUDIT LOGS — MINI DESK (STANDARD) + WEB PARITY PLAN (`MINI-03`, `MINI-07`, `MINI-08`, `MINI-13`, `MINI-14`)
+│
+├── 💼 [BR]₁: Host Status & Session Record Hygiene (`MINI-07`, `MINI-13`)
+│    └── 🖱️ [EL]₁․₁: Disconnect Reset & Single LRU History Write
+│         └── 🖥️ [FE]₁․₁․₁: `MiniDeskForm.lblMyDeskStatus` + `lblFooterStatus` (FR1: reset `"Active"` → `"Ready"` when session ends; FR2: record recent Desk ID ONCE on connect, not twice across `TriggerConnect()` + `InitiateRemoteConnection()`; Pass: clean idle state & single history row | Fail: stuck `"Active"` state flagged by `MINI-13`)
+│              └── ⚙️ [BE]₁․₁․₁․₁: `DatabaseContext.RecordRecentDeskId()` + `Sessions.Add()` on disconnect (BFR1: log actual transport route type instead of hardcoded `"Direct P2P"`; Pass: accurate audit entry | Fail: route mislabeled)
+│                   └── 🗄️ [Master DB [Online/Offline]]₁․₁․₁․₁․₁: `database.json` (`sessions_active[]`)
+│                        └── 🗄️ [Sub Master/Fact DB]₁․₁․₁․₁․₁․₂: `database.json` (`sessions_history[]`)
+│                             └── 🗄️ [Transaction DB]₁․₁․₁․₁․₁․₁․₂: `logs[]` (`SESSION_ENDED`, capped)
+├── 💼 [BR]₃: Session Recording Artifact & Audit Trail (`MINI-03`)
+│    └── 🖱️ [EL]₃․₄: Record Session Video (`📹 PRO` / `🔴 REC`)
+│         └── 🖥️ [FE]₃․₄․₁: `MiniDeskForm.btnRecord` / `MainForm.ToggleSessionRecording()` (FR1: write throttled frame sequence + `manifest.json` metadata to `activeRecordingFolder`; FR2: mark `partial_stub` in `config/tier-features-registry.json` until frame writer is wired; Pass: playable/viewable artifacts | Fail: empty folder stub flagged by `MINI-03`)
+│              └── ⚙️ [BE]₃․₄․₁․₁: Frame receive loop recording hook gated by `isRecordingSession && !string.IsNullOrEmpty(activeRecordingFolder)` (BFR1: flush `manifest.json` with duration, frame count, and target ID on stop; Pass: non-empty recording folder | Fail: caught IO error with toast)
+│                   └── 🗄️ [Master DB [Online/Offline]]₃․₄․₁․₁․₁: `Videos\jDroid-X-Desk\Recordings\Session_*` + `manifest.json`
+│                        └── 🗄️ [Sub Master/Fact DB]₃․₄․₁․₁․₁․₂: `database.json` (`settings.recording`)
+│                             └── 🗄️ [Transaction DB]₃․₄․₁․₁․₁․₁․₂: `logs[]` (`RECORDING_START/STOP`)
+└── 💼 [BR]₄: Incoming Viewer Consent & Event Audit (`MINI-08`)
+     └── 🖱️ [EL]₄․₁: Tray-Safe Consent Prompt & Delegate Cleanup
+          └── 🖥️ [FE]₄․₁․₁: `MainForm.HandleIncomingViewerActivity(owner, onAccepted)` → `JDroidXIncomingSessionDialog` (FR1: unsubscribe `EmbeddedRelayServer.OnViewerActivity` on `FormClosed`; FR2: surface `TopMost` consent dialog even when Mini is hidden to tray; FR3: remove dead `activeMiniIncomingDialog`; Pass: every untrusted viewer logged & prompted once | Fail: silent drop in tray flagged by `MINI-08`)
+               └── ⚙️ [BE]₄․₁․₁․₁: `EmbeddedRelayServer.AuthorizeViewer()` / `RejectViewer()` / `DisconnectAllViewers()` (BFR1: audit decision, peer ID, and granted 5 permissions; Pass: consistent authorization state | Fail: leaked duplicate handler)
+                    └── 🗄️ [Master DB [Online/Offline]]₄․₁․₁․₁․₁: `database.json` (`settings.access.trustedViewerIds`, `autoAcceptTrustedPeers`)
+                         └── 🗄️ [Sub Master/Fact DB]₄․₁․₁․₁․₁․₂: `database.json` (`sessions_active[]`)
+                              └── 🗄️ [Transaction DB]₄․₁․₁․₁․₁․₁․₂: `logs[]` (`INCOMING_CONSENT_AUDIT`)
+```

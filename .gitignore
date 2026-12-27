@@ -48,3 +48,13 @@ test_native_summary.json
 
 Archive Rough/
 *.zip
+
+# Stray shortcuts, stale updater artifacts, logs & screenshots
+*.lnk
+*.stale
+*.pyc
+logs/
+setting screen shots/
+
+# Generated sanitized production output (rebuilt from jDroid-X-Desk-Dev/)
+jDroid-X-Desk-Prd/

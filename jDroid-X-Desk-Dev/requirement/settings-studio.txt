@@ -1,0 +1,184 @@
+# Screen-Action-Affordance Contract: AnyDesk Settings Studio
+# File: requirement/settings-studio.txt
+# Standard: Screen-First Outside-In OOPS-based MVC Governance (Tier P4 & P5)
+
+[SCREEN_IDENTIFIER]
+ViewId: system-settings
+Route: localhost:12345/#system-settings
+Title: Settings Studio | AnyDesk Enterprise Control Center
+Theme: Light-First (AnyDesk Crisp White Palette)
+
+[LAYOUT_HIERARCHY]
+Left Vertical Menu:
+  - #ad-tab-general (General: Updates, language, screenshots, chat logs, Wake-On-LAN)
+  - #ad-tab-security (Security: Unattended password, ACL, timeout, profiles)
+  - #ad-tab-privacy (Privacy: Screen obscure, custom alias, avatar)
+  - #ad-tab-display (Display: Renderer Direct3D/OpenGL/Software, 60 FPS, multi-monitor)
+  - #ad-tab-audio (Audio: Transmission modes, device selection)
+  - #ad-tab-connection (Connection: Port 7070, proxy, Colab Relay Server)
+  - #ad-tab-recording (Recording: Session auto-record, target path)
+  - #ad-tab-printer (Printer: Virtual print spooler driver)
+  - #ad-tab-account (Account: License tier, login, registration, SAML SSO)
+  - #ad-tab-about (About: Version, architecture, licensing)
+
+Sub-Panel Action Buttons:
+  - #btn-save-all-settings (Persist all sub-panel preferences to /api/settings)
+  - #btn-browse-ss-path (Select screenshot directory)
+  - #btn-browse-chat-path (Select chat logs directory)
+  - #btn-wol-add / #btn-wol-rem (Wake-On-LAN client whitelist manager)
+  - #btn-ad-set-password (Set unattended access security password)
+  - #btn-ad-clear-tokens (Revoke authorized client tokens)
+  - #btn-acl-add / #btn-acl-rem (Access Control List wildcard manager)
+  - #btn-apply-timeout (Inactivity auto-disconnect timer)
+  - #btn-add-profile (Custom permission profile creator)
+  - #btn-rec-path-browse (Session recording archive directory)
+  - #btn-install-printer (Virtual printer driver spooler initialization)
+  - #btn-ad-account-login / #btn-ad-account-register / #btn-ad-account-sso
+
+[CONTROLLER_HANDLERS]
+- AppController.setupSettingsTabs()
+- AppController.bindSettingsEvents()
+- AppController.bindPathBrowse()
+- AppController.saveSettings()
+
+[MODEL_CONTRACTS]
+- SettingsModel: GET /api/settings, PUT /api/settings
+- LocalStorage: jdx_theme, jdx_settings_cache
+
+[2026-12-18] v2.5.5.6 — User Data Folder, Silent Tray Auto-Start & License/Disclaimer Parity:
+- InstallationManager.GetUserDataDirectory(): Provisions %LocalAppData%\jDroid-X-Desk (logs, transfers, database.json, version.json, assets, scripts) on end-user systems; RuntimeLogger & DatabaseContext bound to it.
+- InstallationManager.EnsureDefaultAutoStart() / SetAutoStartEnabled(): Enables HKCU\...\Run ("jDroid-X Desk" = "<exe> --tray") by default on first run and persists manual tray checkmark opt-out/opt-in in autostart.state.
+- MainForm.Main(): Added --tray / /tray silent tray startup mode (skipSplash=true, trayIcon.Visible=true, relay & discovery active).
+- Added License Agreement & Disclaimer dialog (MainForm.ShowLicenseAndDisclaimerDialog) wired into Tray Menu, MiniDeskForm hamburger menu, and Settings Studio License view.
+
+[2026-12-18] v2.5.5.16–v2.5.5.18 — Zero-Hardcode Grouped Settings Studio & End-to-End Backend Wiring:
+- Eliminated Cloudflared Master vs Quick-Tunnel conflict in scripts/run-services.ps1 (dynamic $PSScriptRoot, %LocalAppData%\jDroid-X-Desk\database.json lookup, and $tunnelId loaded before -Restart) and MainForm.cs.
+- Added 21 grouped, editable, database-persisted Settings items across General (4), Connection (6), Security (5), Display (3), and Account + Relational Device/Group Assignment (3), each with unified Save & Apply persistence:
+  * General: hideLocalTaskbar, requestComment, updateChannel, githubDownloadUrl
+  * Connection: localPort/tunnelPort, tunnelId, bootGraceSeconds, relayCooldownSeconds, heartbeatIntervalMs, supervisorIntervalMs
+  * Security: hostSupremacyEnabled, autoClipboardSync, p2pAutoReconnect, accessTimeout (wired), keyDedupMs, connectTimeoutSeconds
+  * Display: targetFps (wired), cloudMaxWidthPx, cloudJpegQuality
+  * Account (Relational): username, enterpriseTenant, licenseType, plus current DeviceItem name/accessLevel/groupId bound dynamically to db.Groups
+- End-to-End Runtime Wiring: targetFps drives CaptureAndPushLoop frame delay, keyDedupMs drives DispatchRemoteKey dedup guard, connectTimeoutSeconds drives ConnectionTimeoutSeconds property, bootGraceSeconds/relayCooldownSeconds drive RelaySessionController & DependencySupervisor, and DatabaseContext.Load() backfills defaults for legacy database.json files.
+- Source Control Hygiene: Removed stale autostart.state and added autostart.state to .gitignore.
+
+[2026-12-18] v2.5.5.19–v2.5.5.20 — Cross-Layer Database Parity, Zero-Hardcode Relay/Splash & 42-Item Grouped Settings Studio:
+- DependencySupervisor.cs: Added ResolveConnectionPorts() reading InstallationManager.GetUserDataDirectory()\database.json first (with BaseDirectory fallback), wiring dynamic localPort, relayPort, and customDomain into RunHealthAudit() and AutostartGateway().
+- Models/db-context.js: Aligned DB_PATH resolution with C# InstallationManager.GetUserDataDirectory() (%LOCALAPPDATA%\jDroid-X-Desk\database.json on non-dev machines; workspace database.json in dev workspaces).
+- MainForm.InputAndHost.cs: Extracted shared OOPS helpers GetConfiguredRelayPort() and IsLocalRelayUrl(string url), replacing hardcoded :8088 checks across SendRemoteInputEvent, viewerLanUrl, and session lease creation.
+- SplashScreenForm.cs: Replaced hardcoded desk.jdroid-x.com status/footer strings with dynamic customDomain from DatabaseContext.
+- MainForm.Subviews.cs: btnSaveConn now pushes customDomain, bootGraceSeconds, and relayCooldownSeconds directly to the active relayController on Save & Apply.
+- Verified Settings Studio Total: 42 editable items across 5 categories (General: 6, Connection: 17, Security: 8, Display: 5, Account & Relational DeviceItem<->GroupItem: 6).
+
+[2026-12-18] v2.5.5.21–v2.5.5.22 — Multi-Instance Lock Unification, Port 12345 Collision Removal & Interdependent Objective Hardening:
+- Eliminated ProcessSupervisor headless race (services/process-supervisor.js): removed automatic 15s jDroid-X-Desk.exe --headless spawn that hijacked SingleInstance-Mutex, hid TrayIcon, and caused spawn EBUSY locks during rebuilds/updates.
+- Unified Gateway/Tunnel Single-Flight Launcher: added OS Mutex (Global\jDroid-X-Desk-ServiceLauncher-Mutex-2026) and DependencySupervisor.EnsureHostServicesOnce() called by MainForm, SplashScreenForm, and scripts/run-services.ps1; fixed run-services.ps1 dynamic $tunnelPort probe, $cfProc.ProcessId lookup, duplicate tray_icon.ps1 skip when native exe exists, and broken Launch-Desk.bat forwarder.
+- Eliminated Dual Port 12345 Binding Conflict: EmbeddedRelayServer no longer steals :12345 when server.js exists in BaseDirectory, keeping Express Web Console owner of :7700/:12345.
+- Fixed CLI Wake & Desktop Shortcut Parity: /api/window/show?mode=<tray|mini|desk> preserves silent tray mode without GUI popup and promotes headless->tray cleanly; AutoUpdateManager.ApplyUpdateAndRestart waits on PID exit & preserves --tray; InstallationManager.EnsureDesktopShortcut keeps Desktop shortcut synced with dev workspace binary.
+- Fixed customDomain Overwrite Bug & Split-Brain Input Poll: PingColabServer/CheckClipboardForColabUrl/DatabaseContext.Load protect customDomain from loopback overwrites; PollInputLoop uses dedicated cloudInputPollCounter to cycle LAN/gateway/cloud even while idle; GeneralSettings hideLocalTaskbar & requestComment wired into active session lifecycle and SessionItem.notes.
+
+[2026-12-18] v2.5.5.23 — HTTP/1.1 Keep-Alive Socket Reuse, Cross-Layer Zero-Hardcode Purge & Web Settings Parity:
+- Eliminated Port 8088 TIME_WAIT Ephemeral Port Exhaustion (1,806 sockets @ +37.5/s during active Desk2 LAN streaming): Upgraded EmbeddedRelayServer.ProcessClient to persistent HTTP/1.1 Keep-Alive framing loop (preserving pipelined leftover bytes, Connection: keep-alive headers, and forcing close only on stream_bin/download-exe); added shared nativeKeepAliveAgent (keepAlive: true, maxSockets: 16) in Controllers/server-controller.js.
+- Eliminated Autostart & Script Conflicts: Unified POST /api/system/autostart, scripts/tray_icon.ps1, and scripts/install-startup.ps1 to prefer jDroid-X-Desk.exe --tray (matching InstallationManager.cs); bound scripts/tray_icon.ps1 & scripts/jdroid-x-desk-tunnel.bat dynamically to %LocalAppData%\jDroid-X-Desk\database.json (non-dev) / workspace database.json & local_desk_identity.json.
+- Fixed Web UI & Node Split-Brain Bugs: Fixed app.js probeEngineStatus reading data.isListening instead of data.isRunning; fixed server.js GET /api/version returning hardcoded '2.0.0' instead of version.json manifest; prevented Web saveAllSettings from clobbering account.licenseType; fixed Models/db-context.js first-run production split-brain so Node seeds & uses %LocalAppData%\jDroid-X-Desk\database.json immediately.
+- Zero-Hardcode & Settings Studio Parity (43 Native / +23 New Web Sub-Items): Added p2pUdpPort (8090) across ConnectionSettings, DatabaseContext, MainForm.Subviews.cs, index.html, and app.js; exposed 23 grouped controls in Web Settings Studio under General (+2), Connection (+8), Access (+6), Display (+3), and Account/Relational DeviceGroup (+4); purged legacy 7070/12345/117 KB/v2.0.0/381-422-623/984-102-391 hardcodes from UI & API fallbacks.
+
+[COORDINATE TREE: 2026-12-20 — Web (Lite) Theme, Recent Desk ID Memory & Model SSOT (`ROOT ⊃ BR ⊃ EL ⊃ FE ⊃ BE ⊃ DB`)]
+```text
+ROOT: SETTINGS STUDIO — WEB (LITE) PERSISTENCE & SSOT PLAN
+│
+├── 💼 [BR]₁: Recent 9-Digit Desk ID Memory (LRU Sync)
+│    └── 🖱️ [EL]₁․₃: `lastConnectedDeskId` & `recentDeskIds` (max 15)
+│         └── 🖥️ [FE]₁․₃․₁: `#target-id-input` LRU Dropdown (FR1: dedupe, move latest to index 0, cap 15; FR2: `localStorage` `jdx_recent_desk_ids` + `/api/settings` sync; Pass: persists across reload; Fail: corrupt JSON resets to `[]`)
+│              └── ⚙️ [BE]₁․₃․₁․₁: `GET/PUT /api/settings` (BFR1: validate string array max 15 & sanitize; Pass: HTTP 200; Fail: HTTP 400)
+│                   └── 🗄️ [Master DB [Online/Offline]]₁․₃․₁․₁․₁: `database.json` (`settings.general`) + `localStorage`
+│                        └── 🗄️ [Sub Master/Fact DB]₁․₃․₁․₁․₁․₂: `database.json` (`sessions_history[]`)
+│                             └── 🗄️ [Transaction DB]₁․₃․₁․₁․₁․₁․₂: `database.json` (`logs[]` `SETTINGS_UPDATE`)
+├── 💼 [BR]₂: Universal Theme Token Synchronization
+│    └── 🖱️ [EL]₂․₁: Light / Dark & Accent Theme Switch (`#ribbon-btn-theme`)
+│         └── 🖥️ [FE]₂․₁․₁: `applyTheme(mode, accent, persist)` (FR1: propagate CSS tokens to portal, console, chat, inline modals & whiteboard ink; Pass: instant switch + persisted; Fail: fallback `light`)
+│              └── ⚙️ [BE]₂․₁․₁․₁: `PUT /api/settings` (`theme`)
+│                   └── 🗄️ [Master DB [Online/Offline]]₂․₁․₁․₁․₁: `database.json` (`settings.theme`) + `localStorage`
+│                        └── 🗄️ [Sub Master/Fact DB]₂․₁․₁․₁․₁․₂: `models/database.json` (sync mirror)
+│                             └── 🗄️ [Transaction DB]₂․₁․₁․₁․₁․₁․₂: `database.json` (`logs[]` `THEME_CHANGE`)
+└── 💼 [BR]₄: Frontend Settings Model SSOT (Conflict `C1` Guard)
+     └── 🖱️ [EL]₄․₂: Unify `SystemSettingsModel` vs `SettingsModel`
+          └── 🖥️ [FE]₄․₂․₁: Keep `SystemSettingsModel` (`models/frontend-models.js`) as superset SSOT; proxy `SettingsModel` by reference (FR1: preserve `fetchFromAPI()`, `saveToAPI()`, `savePermissionProfile()`, batch limits; FR2: single unified `iceServers` list; Pass: zero boot `TypeError`; Fail: missing method error)
+               └── ⚙️ [BE]₄․₂․₁․₁: `GET/PUT /api/settings` (`connection.stunServers`)
+                    └── 🗄️ [Master DB [Online/Offline]]₄․₂․₁․₁․₁: `database.json` (`settings.connection`)
+                         └── 🗄️ [Sub Master/Fact DB]₄․₂․₁․₁․₁․₂: `models/database.json`
+                              └── 🗄️ [Transaction DB]₄․₂․₁․₁․₁․₁․₂: `logs[]` (`SETTINGS_UPDATE`)
+```
+
+
+[COORDINATE TREE: 2026-12-20 — Mini Desk (Standard) + Web Parity Theme, Schema & Registry SSOT (`ROOT ⊃ BR ⊃ EL ⊃ FE ⊃ BE ⊃ DB`)]
+```text
+ROOT: SETTINGS STUDIO — MINI DESK (STANDARD) + WEB PARITY SCHEMA & THEME PLAN (`MINI-06`, `MINI-10`, `MINI-13`, `MINI-14`)
+│
+├── 💼 [BR]₂: Responsive Breakpoints & Universal Theme Parity (`MINI-13`)
+│    ├── 🖱️ [EL]₂․₁: Dynamic Breakpoints & Toolbar Reflow
+│    │    └── 🖥️ [FE]₂․₁․₁: `MiniDeskForm.ApplyResponsiveLayout()` (FR1: consume `settings.display.mobileBreakpointPx`/`tabletBreakpointPx`; FR2: calculate wrapped `pnlActionIcons.Height` from live icon count; Pass: zero clipping at `360–1440px` | Fail: hardcoded 14-icon height clips 17 icons)
+│    │         └── ⚙️ [BE]₂․₁․₁․₁: `DatabaseContext.Settings.display` + `models/db-context.js` mirror
+│    │              └── 🗄️ [Master DB [Online/Offline]]₂․₁․₁․₁․₁: `database.json` (`settings.display`)
+│    │                   └── 🗄️ [Sub Master/Fact DB]₂․₁․₁․₁․₁․₂: `models/database.json`
+│    │                        └── 🗄️ [Transaction DB]₂․₁․₁․₁․₁․₁․₂: `logs[]` (`LAYOUT_RESIZE_DIAG`)
+│    └── 🖱️ [EL]₂․₂: Light/Dark & 6-Swatch Accent Rail Repaint
+│         └── 🖥️ [FE]₂․₂․₁: `MiniDeskForm.ApplyTheme()` + `pnlCenterThemeRail` (FR1: theme ALL controls including `btnRecentDeskIds`, `lblMyPassBadge`, toolbar icons; Pass: contrast ≥ 4.5:1 across all 6 themes | Fail: un-themed control flagged by `MINI-13`)
+│              └── ⚙️ [BE]₂․₂․₁․₁: `MainForm.SetAndPersistTheme()` → `ThemePalette.SetTheme()` + `PUT /api/settings`
+│                   └── 🗄️ [Master DB [Online/Offline]]₂․₂․₁․₁․₁: `database.json` (`settings.theme`)
+│                        └── 🗄️ [Sub Master/Fact DB]₂․₂․₁․₁․₁․₂: `models/database.json`
+│                             └── 🗄️ [Transaction DB]₂․₂․₁․₁․₁․₁․₂: `logs[]` (`THEME_CHANGE`)
+└── 💼 [BR]₄: Canonical OOPS/MVC Toolbar, Schema Alignment & Registry Truth (`MINI-06`, `MINI-10`, `MINI-14`)
+     ├── 🖱️ [EL]₄․₁: Shared `DeskSessionToolbarBuilder` & ID Validator SSOT
+     │    └── 🖥️ [FE]₄․₁․₁: Drive both `MiniDeskForm` (`MinTier <= Mini`) and `MainForm` (`MinTier <= Desk`) from `GetCanonicalActions()` (FR1: add `refresh_keyframe` `🔄` `MinTier = Web`; FR2: unify validation/anti-mirror/loopback on `ValidateAndNormalizeTargetDeskId()`; Pass: zero hand-coded drift | Fail: duplicate button arrays flagged by `MINI-06`/`MINI-10`)
+     │         └── ⚙️ [BE]₄․₁․₁․₁: `DeskSessionToolbarBuilder.cs` (`TierCapability`: `Web=1, Mini=2, Desk=3`)
+     │              └── 🗄️ [Master DB [Online/Offline]]₄․₁․₁․₁․₁: `config/tier-features-registry.json` (`webStatus`, `miniStatus`, `deskStatus`)
+     │                   └── 🗄️ [Sub Master/Fact DB]₄․₁․₁․₁․₁․₂: `requirement/PRODUCT_LAUNCH_3TIER_MATRIX.md` §7
+     │                        └── 🗄️ [Transaction DB]₄․₁․₁․₁․₁․₁․₂: `requirement/remote_access_master_issue_registry.md` (`MINI-01..14`)
+     └── 🖱️ [EL]₄․₂: C# ↔ Node.js Schema Alignment (`MINI-14`)
+          └── 🖥️ [FE]₄․₂․₁: Truthful per-tier status badges + live `recentDeskIds` merge (FR1: split stub/bug/verified honestly; Pass: zero false-green badges | Fail: stale `"verified"` flagged by `MINI-14`)
+               └── ⚙️ [BE]₄․₂․₁․₁: Align `models/db-context.js` defaults (`lastConnectedDeskId`, `recentDeskIds`, `deletedWorkstations`, `unattendedAccess`, `autoAcceptTrustedPeers`, `trustedViewerIds`, `keyDedupMs`, `connectTimeoutSeconds`, `cloudMaxWidthPx`, `cloudJpegQuality`) with `Native/1_Models/NativeDataModels.cs`
+                    └── 🗄️ [Master DB [Online/Offline]]₄․₂․₁․₁․₁: `database.json` (`settings` SSOT)
+                         └── 🗄️ [Sub Master/Fact DB]₄․₂․₁․₁․₁․₂: `models/database.json` (sync mirror)
+                              └── 🗄️ [Transaction DB]₄․₂․₁․₁․₁․₁․₂: `logs[]` (`SETTINGS_SYNC`, `REGISTRY_AUDIT`)
+```
+
+
+[COORDINATE TREE: 2026-12-21 — Multi-Device SmartFit Settings Studio, Orientation Draft Protection & Reference Parity (`ROOT ⊃ BR ⊃ EL ⊃ FE ⊃ BE ⊃ DB`)]
+```text
+ROOT: SETTINGS STUDIO — MULTI-DEVICE SMARTFIT, ORIENTATION SAFETY & REFERENCE PARITY (`SET-01` -> `SET-06`)
+│
+├── 💼 [BR]₅: Multi-Device SmartFit Settings Layout & Theme Tokens (`SET-01`, `SET-02`, `SET-03`, `SET-06`)
+│    ├── 🖱️ [EL]₅․₁: Web Settings Responsive Grid & Theme Polarity (`styles.css:1582–1795`)
+│    │    └── 🖥️ [FE]₅․₁․₁: `.anydesk-settings-container` / `.jdroid-settings-container` (FR1: `clamp(200px, 18vw, 320px) minmax(0, 1fr)` on Laptop/Desktop, stacked horizontal scrollable strip `<=768px`, 2-col compact scroll on landscape `<=520px` height, `clamp(260px, 16vw, 380px)` on 4K/TV `>=1921px`; FR2: replace hardcoded `#ffffff`/`#fbfbfb`/`#333333` with CSS tokens; Pass: zero clipping or dark-mode clash across 360px–3840px | Fail: crushed 120px content panel flagged by `SET-01`)
+│    │         └── ⚙️ [BE]₅․₁․₁․₁: CSS Design Token SSOT (`styles/themes/themes.css`, `settings.theme`)
+│    │              └── 🗄️ [Master DB [Online/Offline]]₅․₁․₁․₁․₁: `database.json` (`settings.theme`, `settings.display`)
+│    │                   └── 🗄️ [Sub Master/Fact DB]₅․₁․₁․₁․₁․₂: `models/database.json`
+│    │                        └── 🗄️ [Transaction DB]₅․₁․₁․₁․₁․₁․₂: `logs[]` (`THEME_CHANGE`)
+│    └── 🖱️ [EL]₅․₂: Native Settings Studio Responsive `SplitContainer` (`MainForm.Subviews.cs`)
+│         └── 🖥️ [FE]₅․₂․₁: `settingsSplit` + dynamic `fieldW` / `cardW` + `AnchorStyles.Left | Right` (FR1: collapse `Panel1` below `640px`, scale `SplitterDistance` `180–260px` above `640px`; FR2: zero fixed `380px`/`580px` clipping; Pass: readable across narrow/wide/high-DPI windows | Fail: clipped absolute-positioned inputs flagged by `SET-06`)
+│              └── ⚙️ [BE]₅․₂․₁․₁: `DatabaseContext.Settings.display` (`mobileBreakpointPx`, `tabletBreakpointPx`)
+│                   └── 🗄️ [Master DB [Online/Offline]]₅․₂․₁․₁․₁: `database.json` (`settings.display`)
+│                        └── 🗄️ [Sub Master/Fact DB]₅․₂․₁․₁․₁․₂: `models/db-context.js`
+│                             └── 🗄️ [Transaction DB]₅․₂․₁․₁․₁․₁․₂: `logs[]` (`LAYOUT_RESIZE_DIAG`)
+├── 💼 [BR]₆: Orientation Change & Tab-Switch Data-Loss Prevention (`SET-04`, `SET-05`)
+│    ├── 🖱️ [EL]₆․₁: Web Dirty-Draft Guard & `orientationchange` Recovery (`app.js`)
+│    │    └── 🖥️ [FE]₆․₁․₁: `_bindSettingsDraftGuard()` + `_restoreSettingsDraftFromSession()` (FR1: write edits into `sessionStorage['jdx_settings_draft']`; FR2: skip overwriting dirty DOM inputs during `hydrateSettingsStudio()` re-entry; FR3: clear draft on successful `Save & Apply`; Pass: zero lost edits on portrait↔landscape rotation | Fail: silent overwrite flagged by `SET-05`)
+│    │         └── ⚙️ [BE]₆․₁․₁․₁: `PUT /api/settings` (atomic save + validation)
+│    │              └── 🗄️ [Master DB [Online/Offline]]₆․₁․₁․₁․₁: `database.json` (`settings.*`) + `sessionStorage['jdx_settings_draft']`
+│    │                   └── 🗄️ [Sub Master/Fact DB]₆․₁․₁․₁․₁․₂: `models/database.json`
+│    │                        └── 🗄️ [Transaction DB]₆․₁․₁․₁․₁․₁․₂: `logs[]` (`SETTINGS_SAVED`)
+│    └── 🖱️ [EL]₆․₂: Native Unsaved-Changes Prompt & Save Dirty Reset (`MainForm.Subviews.cs`)
+│         └── 🖥️ [FE]₆․₂․₁: `settingsFormDirty` + `settingsTree.AfterSelect` Save/Discard/Cancel prompt + `btnSaveSub` dirty reset (FR1: track `CheckedChanged` & `TextChanged`; FR2: reset `settingsFormDirty = false` on BOTH header Save and category Save; Pass: zero silent loss or false dirty alert | Fail: un-reset flag after Save)
+│              └── ⚙️ [BE]₆․₂․₁․₁: `DatabaseContext.Save()` (atomic disk write)
+│                   └── 🗄️ [Master DB [Online/Offline]]₆․₂․₁․₁․₁: `%LocalAppData%\jDroid-X-Desk\database.json`
+│                        └── 🗄️ [Sub Master/Fact DB]₆․₂․₁․₁․₁․₂: Workspace `database.json` (dev mirror)
+│                             └── 🗄️ [Transaction DB]₆․₂․₁․₁․₁․₁․₂: `logs[]` (`SETTINGS_SAVED`)
+└── 💼 [BR]₇: Settings Functional Truth & AnyDesk/UltraViewer Reference Parity
+     └── 🖱️ [EL]₇․₁: Verify Every Toggle Executes What Its Label Promises
+          └── 🖥️ [FE]₇․₁․₁: General / Connection / Security / Display / Account Controls (FR1: `hideLocalTaskbar` & `requestComment` VERIFIED active; FR2: `openAddressBookOnStartup` & `autoUpdate` flagged save-only pending startup hook; FR3: `Chat Settings` & `Short-Clipboard Filter` queued for parity wave; Pass: zero misleading no-op toggles | Fail: dead toggle disclosed in registry)
+               └── ⚙️ [BE]₇․₁․₁․₁: `GeneralSettings` (`NativeDataModels.cs`) ↔ `settings.general` (`models/db-context.js`)
+                    └── 🗄️ [Master DB [Online/Offline]]₇․₁․₁․₁․₁: `database.json` (`settings.general`)
+                         └── 🗄️ [Sub Master/Fact DB]₇․₁․₁․₁․₁․₂: `setting screen shots\` (28 reference PNGs)
+                              └── 🗄️ [Transaction DB]₇․₁․₁․₁․₁․₁․₂: `requirement/remote_access_master_issue_registry.md`
+```

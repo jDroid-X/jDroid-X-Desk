@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>jDroid-X-Desk — Live Tier Features Matrix (Web ⊂ Mini ⊂ Desk)</title>
+  <style>
+    :root {
+      --hdr-bg: #5a5a5a;
+      --hdr-border: #767676;
+      --bg-page: #f4f6f9;
+      --bg-card: #ffffff;
+      --bg-footer: #f8fafc;
+      --text-main: #334155;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --check-green: #16a34a;
+      --cta-blue: #1ea7e1;
+      --cta-blue-hover: #0284c7;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg-page);
+      color: var(--text-main);
+    }
+    .wrap {
+      max-width: 1120px;
+      margin: 0 auto;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+      overflow: hidden;
+    }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 18px;
+      background: #ffffff;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand { font-size: 15px; font-weight: 700; color: #0f172a; }
+    .brand span { color: #0284c7; }
+    .filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .pill {
+      padding: 5px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      color: #334155;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .pill.active { background: #0284c7; border-color: #0284c7; color: #fff; }
+    .matrix-scroll { overflow-x: auto; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 720px;
+    }
+    thead th {
+      background: var(--hdr-bg);
+      color: #fff;
+      padding: 16px 14px;
+      border-right: 1px solid var(--hdr-border);
+      font-weight: 600;
+      text-align: center;
+      vertical-align: middle;
+    }
+    thead th:first-child {
+      text-align: left;
+      font-size: 18px;
+      letter-spacing: 0.4px;
+      width: 46%;
+      padding-left: 20px;
+    }
+    thead th .sub {
+      display: block;
+      font-size: 11px;
+      font-weight: 400;
+      color: #e5e7eb;
+      margin-top: 3px;
+    }
+    tbody tr.group-row td {
+      background: #eef2f6;
+      color: #0f172a;
+      font-weight: 700;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      padding: 8px 20px;
+      border-top: 1px solid #cbd5e1;
+      border-bottom: 1px solid #cbd5e1;
+    }
+    tbody tr.feat-row td {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      border-right: 1px solid #f1f5f9;
+      font-size: 13px;
+      text-align: center;
+    }
+    tbody tr.feat-row:hover td { background: #f8fafc; }
+    tbody tr.feat-row td.feat-name {
+      text-align: left;
+      padding-left: 20px;
+      font-weight: 500;
+    }
+    .icon { display: inline-block; width: 22px; text-align: center; margin-right: 6px; }
+    .coverage-badge {
+      display: inline-block;
+      margin-left: 8px;
+      padding: 1px 6px;
+      font-size: 10px;
+      font-weight: 700;
+      border-radius: 999px;
+      background: #e2e8f0;
+      color: #334155;
+    }
+    .coverage-3 { background: #dcfce7; color: #166534; }
+    .coverage-2 { background: #fef3c7; color: #92400e; }
+    .coverage-1 { background: #dbeafe; color: #1e40af; }
+    .chk-box {
+      width: 17px;
+      height: 17px;
+      accent-color: var(--check-green);
+      cursor: default;
+      vertical-align: middle;
+    }
+    .mit-note {
+      display: block;
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 2px;
+      padding-left: 28px;
+    }
+    tfoot td {
+      background: var(--bg-footer);
+      padding: 18px 14px;
+      text-align: center;
+      border-top: 2px solid var(--border);
+      border-right: 1px solid #eef2f6;
+      vertical-align: middle;
+    }
+    tfoot td:first-child { text-align: left; padding-left: 20px; }
+    .count-big { font-size: 26px; font-weight: 400; color: #0ea5e9; line-height: 1.1; }
+    .count-sub { font-size: 11px; color: var(--text-muted); margin-bottom: 10px; }
+    .cta-btn {
+      display: inline-block;
+      padding: 9px 20px;
+      background: var(--cta-blue);
+      color: #fff;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 13px;
+      border-radius: 3px;
+      box-shadow: 0 2px 0 #0284c7;
+    }
+    .cta-btn:hover { background: var(--cta-blue-hover); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <div class="brand">⚡ <span>jDroid-X-Desk</span> — Live Code-Driven Tier Features Matrix</div>
+      <div class="filters" id="filterBar">
+        <button class="pill active" data-filter="all">All Features</button>
+        <button class="pill" data-filter="3">3/3 (Web + Mini + Desk)</button>
+        <button class="pill" data-filter="2">2/3 (Mini + Desk)</button>
+        <button class="pill" data-filter="1">1/3 (Desk Only)</button>
+      </div>
+    </div>
+    <div class="matrix-scroll">
+      <table>
+        <thead>
+          <tr id="theadRow">
+            <th>FEATURES / EDITION</th>
+          </tr>
+        </thead>
+        <tbody id="matrixBody">
+          <tr><td colspan="4" style="padding:24px;text-align:center;">Loading live tier registry...</td></tr>
+        </tbody>
+        <tfoot id="matrixFoot"></tfoot>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    let registryData = null;
+    let currentFilter = 'all';
+
+    async function loadRegistry() {
+      try {
+        const res = await fetch('/api/system/tier-features', { cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        registryData = await res.json();
+      } catch (e) {
+        const res = await fetch('./config/tier-features-registry.json', { cache: 'no-store' });
+        registryData = await res.json();
+      }
+      renderMatrix();
+    }
+
+    function renderMatrix() {
+      if (!registryData || !registryData.features) return;
+      const tiers = registryData.tiers || [];
+      const features = registryData.features || [];
+
+      const theadRow = document.getElementById('theadRow');
+      theadRow.innerHTML = '<th>FEATURES / EDITION<span class="sub">Single Source of Truth: config/tier-features-registry.json</span></th>' +
+        tiers.map(t => `<th>${t.title}<span class="sub">${t.subtitle}</span></th>`).join('');
+
+      const filtered = features.filter(f => {
+        const count = (f.web ? 1 : 0) + (f.mini ? 1 : 0) + (f.desk ? 1 : 0);
+        if (currentFilter === 'all') return true;
+        return String(count) === currentFilter;
+      });
+
+      const groups = [];
+      const groupMap = {};
+      filtered.forEach(f => {
+        if (!groupMap[f.group]) {
+          groupMap[f.group] = [];
+          groups.push(f.group);
+        }
+        groupMap[f.group].push(f);
+      });
+
+      const tbody = document.getElementById('matrixBody');
+      tbody.innerHTML = groups.map(g => {
+        const rows = groupMap[g].map(f => {
+          const origIdx = features.indexOf(f);
+          const count = (f.web ? 1 : 0) + (f.mini ? 1 : 0) + (f.desk ? 1 : 0);
+          return `<tr class="feat-row">
+            <td class="feat-name">
+              <span class="icon">${f.icon || '•'}</span>${f.name}
+              <span class="coverage-badge coverage-${count}">${count}/3</span>
+              ${f.mitigation ? `<span class="mit-note">${f.mitigation}</span>` : ''}
+            </td>
+            <td><input type="checkbox" class="chk-box tier-toggle" data-idx="${origIdx}" data-tier="web" ${f.web ? 'checked' : ''} aria-label="Enable ${f.name} in Web" /></td>
+            <td><input type="checkbox" class="chk-box tier-toggle" data-idx="${origIdx}" data-tier="mini" ${f.mini ? 'checked' : ''} aria-label="Enable ${f.name} in Mini" /></td>
+            <td><input type="checkbox" class="chk-box tier-toggle" data-idx="${origIdx}" data-tier="desk" ${f.desk ? 'checked' : ''} aria-label="Enable ${f.name} in Desk" /></td>
+          </tr>`;
+        }).join('');
+        return `<tr class="group-row"><td colspan="4">${g}</td></tr>${rows}`;
+      }).join('');
+
+      tbody.querySelectorAll('.tier-toggle').forEach(chk => {
+        chk.addEventListener('change', async (ev) => {
+          const idx = parseInt(ev.target.dataset.idx, 10);
+          const tier = ev.target.dataset.tier;
+          if (!Number.isInteger(idx) || !features[idx]) return;
+          const val = !!ev.target.checked;
+          features[idx][tier] = val;
+          // Enforce strict subset cascade: Web ⊂ Mini ⊂ Desk
+          if (tier === 'web' && val) { features[idx].mini = true; features[idx].desk = true; }
+          else if (tier === 'mini' && val) { features[idx].desk = true; }
+          else if (tier === 'desk' && !val) { features[idx].mini = false; features[idx].web = false; }
+          else if (tier === 'mini' && !val) { features[idx].web = false; }
+          try {
+            const resp = await fetch('/api/system/tier-features', {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ features: registryData.features })
+            });
+            if (!resp.ok) throw new Error('HTTP ' + resp.status);
+            registryData = await resp.json();
+            renderMatrix();
+          } catch (err) {
+            alert('Failed to save feature matrix change: ' + err.message);
+          }
+        });
+      });
+
+      const counts = {
+        web: features.filter(f => f.web).length,
+        mini: features.filter(f => f.mini).length,
+        desk: features.filter(f => f.desk).length
+      };
+      const tfoot = document.getElementById('matrixFoot');
+      tfoot.innerHTML = `<tr>
+        <td>
+          <div style="font-size:14px;font-weight:700;color:#0284c7;">TIER CAPABILITY SUMMARY</div>
+          <div style="font-size:11px;color:#64748b;margin-top:4px;">Total audited features: ${features.length} (Live checkboxes driven by code registry)</div>
+        </td>
+        ${tiers.map(t => `<td>
+          <div class="count-big">${counts[t.id] || 0} / ${features.length}</div>
+          <div class="count-sub">${t.footprint}</div>
+          <a class="cta-btn" href="${t.href}">${t.cta}</a>
+        </td>`).join('')}
+      </tr>`;
+    }
+
+    document.getElementById('filterBar').addEventListener('click', (e) => {
+      if (!e.target.matches('.pill')) return;
+      document.querySelectorAll('.pill').forEach(p => p.classList.remove('active'));
+      e.target.classList.add('active');
+      currentFilter = e.target.dataset.filter;
+      renderMatrix();
+    });
+
+    loadRegistry();
+  </script>
+</body>
+</html>

@@ -1,0 +1,143 @@
+# SCREEN REQUIREMENT & CHANGELOG: Server Administration & Open-Source Engine Switcher
+Screen ID: server-admin
+Route URL: /admin & /#server-admin
+Date: 2026-10-18
+Author: jDroid-X / JEET
+Version: 1.0.0
+
+==============================================================================
+1. SCREEN PURPOSE & OBJECTIVES
+==============================================================================
+Provides central administrator supervision, open-source model switching, processing limits management, and live log auditing across:
+1. RustDesk (rustdesk/rustdesk) - Direct Match P2P Engine
+2. Sunshine & Moonlight (LizardByte/Sunshine) - Lowest Latency In The World
+3. Apache Guacamole + FreeRDP (apache/guacamole-server) - Clientless HTML5 Web Gateway
+4. jDroid-X Async Binary Relay - Multi-Threaded Colab Cloud Streaming Bridge
+
+==============================================================================
+2. USER AFFORDANCE MATRIX
+==============================================================================
+- [Actively Switch Engine]: 1-click active engine toggle between Sunshine, RustDesk, Guacamole, and jDroid-X Relay.
+- [Engine Quick Launchers]: Direct external links to Sunshine Web UI (https://localhost:47990), RustDesk rendezvous, and Guacamole.
+- [Hardware Telemetry Gauges]: Real-time live CPU Cores + %, RAM Total / Free / Usage %, Uptime, Active Sessions count.
+- [Processing Limits Controls]:
+  * Max Concurrent Sessions (1-50)
+  * Bandwidth Ceilings (Mbps)
+  * Maximum Target FPS (30 / 60 / 120 FPS)
+  * Idle Disconnect Timeout (Minutes)
+  * 7-Day Log Retention & Auto Purging
+  * Hardware Acceleration Mode Selector (NVENC + CUDA / Direct3D / Software)
+- [Live Log Audit Stream]:
+  * Live-updating table with Packet ID, UTC Timestamp, Level, Stage/Method, RTT (ms), Client IP, and Message.
+  * Filters: ALL, INFO, WARN, ERROR, AUDIT, HTTP_TRAFFIC, ENGINE_SWITCH.
+  * Real-time text search by IP, route, or keyword.
+  * 1-Click JSON export and purge actions.
+
+==============================================================================
+3. API CONTRACTS
+==============================================================================
+- GET    /admin or /admin.html    -> Serves responsive standalone Admin Page
+- GET    /api/admin/config        -> Returns serverConfig & processing limits
+- PUT    /api/admin/config        -> Updates limits, engines, or active engine
+- POST   /api/admin/engine/switch -> Switches active engine & records audit log
+- GET    /api/admin/metrics       -> Real-time hardware telemetry and session metrics
+- GET    /api/admin/logs          -> Filtered server processing and request logs
+- DELETE /api/admin/logs          -> Purges old logs
+
+==============================================================================
+4. VERIFICATION EVIDENCE & DUAL DEPLOYMENT SYNCHRONIZATION
+==============================================================================
+- Pure Windows Native Application (Primary):
+  * Source: JDroidXDeskNative.cs (C# .NET 4.0/4.8 WinForms with zero external dependencies)
+  * Binary: jDroid-X-Desk.exe (Compiled cleanly via csc.exe, 222,720 bytes)
+  * Views: SUBVIEW 6 (viewServerAdmin), Activity Bar ribbon icon ("🛡️"), Main Tab Bar ("🛡️ Server & Engines"), Primary Collapsible Drawer shortcuts.
+  * OOPS Models: ServerConfigModel, OpenSourceEngineModel, ProcessingLimitsModel integrated into DatabaseContext.
+  * Real-Time Telemetry: 2000ms timer tracking live App RAM, uptime, CPU, and session limits.
+  * Real-Time Logs: DataGridView with level filter, search text, JSON export, and instant purge.
+- Web & Gateway Application (Backup):
+  * Source: server.js, app.js, admin.html, index.html
+  * Sync: Shared database.json Single Source of Truth (SSOT), accessible via http://localhost:12345/admin.html
+  * API: /api/admin/config, /api/admin/engine/switch, /api/admin/metrics, /api/admin/logs (HTTP 200 pass)
+- Dual Sync Verification:
+  * Native 1-click button "🌐 Open Web Backup" connects Windows app to browser dashboard.
+  * Native 1-click button "🔄 Sync database.json" reloads active configurations instantly.
+
+==============================================================================
+5. TOP HEADER ENGINE SWITCHER & DYNAMIC TELEMETRY SYNCHRONIZATION
+==============================================================================
+- [Top Header Engine Selector]:
+  * Positioned permanently immediately before the "System RAM" box in the application header.
+  * Dropdown selector with 1-click instant switching between:
+    - ⚡ Sunshine (Low-Latency RTSP)
+    - ⚡ RustDesk (P2P NaCl Mesh)
+    - ⚡ Apache Guacamole (Web RDP)
+    - ⚡ jDroid-X Relay (Cloudflare Tunnel)
+  * Accessible globally across all tabs (Remote Desktop, File Transfer, Fleet, History, Settings, Server & Engines).
+- [Dynamic Telemetry Box Reconfiguration]:
+  * RAM Box: Dynamically reflects engine memory footprint (e.g. ~120M VRAM for Sunshine, ~42M for RustDesk, ~85M for Guacamole).
+  * GPU Box: Dynamically reflects active hardware pipeline (NVENC CUDA 120fps, VP9/AV1 CPU, Server RDP/WebGL).
+  * Disk / Port Box: Dynamically reflects active port & protocol (47990/RTSP, 21116/NaCl, 4822/8080 RDP, 8088/Tunnel).
+  * Status Box: Dynamically reflects engine health (NVStream Ready, P2P Mesh Ready, Docker RDP Ready, Online).
+  * Heartbeat Box: Dynamically reflects latency target (<5ms NVStream, ~18ms P2P, ~25ms Web RDP).
+  * Synchronized theme accent borders (Emerald for Sunshine, Cyan for RustDesk, Purple for Guacamole).
+- [Open-Source Engines Manual Setup & Update Guide Dialog]:
+  * Dedicated interactive native WinForms dialog accessible from header icon ("📖"), welcome cards, and engine cards.
+  * Step-by-step manual setup walkthrough for mandatory 1-time configurations:
+    - Sunshine: Admin credentials on https://localhost:47990 and 4-digit Moonlight PIN pairing.
+    - RustDesk: Public rendezvous servers vs private self-hosted hbbs/hbbr with encryption keys and ports 21115-21119.
+    - Guacamole: Windows RDP enablement and 1-click Docker run commands for guacd (4822) and web client (8080).
+    - jDroid-X Relay: Colab notebook setup and Cloudflare tunnel URL binding.
+  * 1-Click Clipboard copy for PowerShell firewall rules (`New-NetFirewallRule`).
+  * 1-Click launcher buttons: Open Web UI, Open Repository Folder, and Switch Engine Now.
+
+
+==============================================================================
+6. LIVE ADMIN FEATURES MATRIX GATING COORDINATE TREE (2026-12-21)
+==============================================================================
+```text
+ROOT: SERVER ADMIN & LIVE 3-TIER FEATURE MATRIX GATING (`Web ⊂ Mini ⊂ Desk`)
+│
+└── 💼 [BR]₈: Authoritative Feature-Tick Gating (`Desk -> Admin -> Features`)
+     ├── 🖱️ [EL]₈․₁: Editable 3-Tier Feature Matrix UI (`features.html`)
+     │    └── 🖥️ [FE]₈․₁․₁: Live Checkbox Table (`.tier-toggle` per `web`, `mini`, `desk`) (FR1: replace disabled display-only checkboxes with editable toggles; FR2: persist immediately via `PUT /api/system/tier-features` and re-render summary counts; Pass: ticks survive reload & propagate across tiers | Fail: error alert preserves state)
+     │         └── ⚙️ [BE]₈․₁․₁․₁: `GET/PUT /api/system/tier-features` (`routes/system-health-routes.js`) (BFR1: validate `features` array, update booleans cleanly by name, recompute `summary`; Pass: HTTP 200 persisted | Fail: HTTP 400/500)
+     │              └── 🗄️ [Master DB [Online/Offline]]₈․₁․₁․₁․₁: `config/tier-features-registry.json` (SSOT)
+     │                   └── 🗄️ [Sub Master/Fact DB]₈․₁․₁․₁․₁․₂: `requirement/PRODUCT_LAUNCH_3TIER_MATRIX.md`
+     │                        └── 🗄️ [Transaction DB]₈․₁․₁․₁․₁․₁․₂: `requirement/remote_access_master_issue_registry.md`
+     ├── 🖱️ [EL]₈․₂: Web Runtime Feature Enforcement (`app.js`)
+     │    └── 🖥️ [FE]₈․₂․₁: `loadAndApplyTierFeatureGates()` (FR1: fetch `/api/system/tier-features` on boot; FR2: hide/disable any Web control whose `web` flag is `false` and mark `data-tier-gated="1"`; Pass: unticked feature hidden cleanly | Fail: fail-open gracefully when offline)
+     │         └── ⚙️ [BE]₈․₂․₁․₁: `GET /api/system/tier-features`
+     │              └── 🗄️ [Master DB [Online/Offline]]₈․₂․₁․₁․₁: `config/tier-features-registry.json`
+     │                   └── 🗄️ [Sub Master/Fact DB]₈․₂․₁․₁․₁․₂: Runtime `this._tierFeatureFlags` Map
+     │                        └── 🗄️ [Transaction DB]₈․₂․₁․₁․₁․₁․₂: `logs[]` (`FEATURE_GATE_SYNC`)
+     └── 🖱️ [EL]₈․₃: Native Mini & Full Desk Runtime Feature Enforcement (`DeskSessionToolbarBuilder.cs`)
+          └── 🖥️ [FE]₈․₃․₁: `BuildToolbarButtonsForTier()` (FR1: call `IsActionEnabledForTier()` checking live `mini`/`desk` ticks; FR2: fall back to `MinTier` default only when registry file absent; Pass: unticked icon omitted from toolbar | Fail: zero crash on corrupt JSON)
+               └── ⚙️ [BE]₈․₃․₁․₁: `EnsureRegistryLoaded()` (mtime-cached read of `config/tier-features-registry.json` — zero per-call disk overhead)
+                    └── 🗄️ [Master DB [Online/Offline]]₈․₃․₁․₁․₁: `config/tier-features-registry.json`
+                         └── 🗄️ [Sub Master/Fact DB]₈․₃․₁․₁․₁․₂: Static `_registryCache` keyed by feature name
+                              └── 🗄️ [Transaction DB]₈․₃․₁․₁․₁․₁․₂: `logs[]` (`FEATURE_GATE_SYNC`)
+```
+
+- Complete Full Desk (`v2.5.5.31`) Coordinate Tree (`BR₁..BR₆`, including `ServerAdmin`, `Settings Studio`, and live `Feature Matrix` with subset cascade & anti-lockout guard): [PRODUCT_LAUNCH_3TIER_MATRIX.md](file:///c:/Users/jiten/jAnitGravity/jDroid-X-Desk/requirement/PRODUCT_LAUNCH_3TIER_MATRIX.md) §9.
+
+
+==============================================================================
+7. SYSTEM TRAY & SERVER ACTIVITY LIVE STATUS COORDINATE TREE (2026-12-21)
+==============================================================================
+```text
+ROOT: SYSTEM TRAY & SERVER ACTIVITY LIVE STATUS MONITOR (`MainForm.InputAndHost.cs`)
+│
+└── 💼 [BR]₉: Native System Tray Menu (`trayMenu` — Single Instance Supervisor)
+     ├── 🖱️ [EL]₉․₁: Live Status Balls (`🔴 Stopped` / `🟠 In Progress & Partial` / `🟢 Active`) & Metadata
+     │    └── 🖥️ [FE]₉․₁․₁: `serverActivityMenu` (`<ball> Server Activity • <state>`) + 3 read-only status rows (`Gateway :7700`, `Relay :8088`, `Tunnel cloudflared`) refreshed on `trayMenu.Popup` (FR1: zero UI freeze — `120ms` TCP connect timeout; FR2: show `🟠 In Progress` during Start/Restart/Stop transitions; Pass: matches live port & process state; Fail: timeout safely reports `🔴 Stopped`)
+     │         └── ⚙️ [BE]₉․₁․₁․₁: `IsLocalTcpPortOpen(port, 120)` + `EmbeddedRelayServer.Instance.IsRunning` + `Process.GetProcessesByName("cloudflared")`
+     │              └── 🗄️ [Master DB [Online/Offline]]₉․₁․₁․₁․₁: `database.json` (`settings.connection.localPort`, `relayPort`, `customDomain`)
+     │                   └── 🗄️ [Sub Master/Fact DB]₉․₁․₁․₁․₁․₂: `autostart.state` + `HKCU\...\Run`
+     │                        └── 🗄️ [Transaction DB]₉․₁․₁․₁․₁․₁․₂: `logs[]` (`SERVICE_CONTROL`, `TRAY_STATUS`)
+     └── 🖱️ [EL]₉․₂: Service Lifecycle Controls & Quick Links
+          └── 🖥️ [FE]₉․₂․₁: `Open Web Portal`, `Open Feature Matrix`, `Copy Public URL`, `Start All Services`, `Restart All Services`, `Start with Windows (24/7 Host)`, `Stop All Services`, `Copy My Desk ID` (null-safe + toast), `Check for Updates (v<live>)` (FR1: deprecate standalone `scripts/tray_icon.ps1` duplicate icon when native exe owns tray; Pass: single authoritative tray icon reflecting live `version.json`; Fail: stale `v2.5.5.5` old exe warning)
+               └── ⚙️ [BE]₉․₂․₁․₁: `DependencySupervisor.EnsureHostServicesOnce()` + `scripts/run-services.ps1 -Restart` + `InstallationManager.SetAutoStartEnabled()`
+                    └── 🗄️ [Master DB [Online/Offline]]₉․₂․₁․₁․₁: `database.json` (`settings.connection`) + `version.json`
+                         └── 🗄️ [Sub Master/Fact DB]₉․₂․₁․₁․₁․₂: `config/tier-features-registry.json`
+                              └── 🗄️ [Transaction DB]₉․₂․₁․₁․₁․₁․₂: `logs[]` (`SERVICE_START/RESTART/STOP`)
+```

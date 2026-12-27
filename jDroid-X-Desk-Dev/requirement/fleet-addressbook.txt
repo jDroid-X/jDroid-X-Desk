@@ -1,0 +1,72 @@
+# Screen-Action-Affordance Contract: Fleet & Address Book
+# File: requirement/fleet-addressbook.txt
+# Standard: Screen-First Outside-In OOPS-based MVC Governance (Tier P4 & P5)
+
+[SCREEN_IDENTIFIER]
+ViewId: device-fleet
+Route: localhost:12345/#device-fleet
+Title: Address Book & Device Fleet | AnyDesk Parity
+
+[LAYOUT_HIERARCHY]
+Action Bar:
+  - #fleet-filter-all (Reset filter to all endpoints)
+  - #fleet-group-filter (Dropdown for permission groups)
+  - #btn-open-add-device (Modal trigger for registering new machine)
+Body:
+  - #device-list-ul (Dynamic device registry grid)
+  - Card Action Items:
+    * .connect-btn (Instant 1-click connect to remote partner)
+    * .edit-btn (Modify workstation alias, group, and access level)
+    * .delete-btn (Remove machine with confirmation dialog)
+
+[CONTROLLER_HANDLERS]
+- DeviceController.renderList()
+- DeviceController.openAddModal()
+- DeviceController.openEditModal(device)
+- DeviceController.saveDevice()
+- DeviceController.deleteDevice(id, name)
+
+[MODEL_CONTRACTS]
+- DeviceModel: GET /api/devices, POST /api/devices, PUT /api/devices/:id, DELETE /api/devices/:id
+- GroupModel: GET /api/groups
+- ContactModel: GET /api/contacts, POST /api/contacts, PUT /api/contacts/:id, DELETE /api/contacts/:id
+
+[COORDINATE TREE: 2026-12-20 — Web (Lite) Add to Favorites Integration (`ROOT ⊃ BR ⊃ EL ⊃ FE ⊃ BE ⊃ DB`)]
+```text
+ROOT: FLEET & ADDRESS BOOK — WEB (LITE) FAVORITES PLAN
+│
+└── 💼 [BR]₃: Collaboration, Permissions & Favorites
+     └── 🖱️ [EL]₃․₄: Add to Favorites Affordance (`#ribbon-btn-favorite`)
+          └── 🖥️ [FE]₃․₄․₁: Inline Non-Blocking Favorite Modal (FR1: replace blocking `window.prompt()` so Fullscreen stays intact; FR2: validate non-empty `name` & `remoteId`; FR3: surface `!res.ok` error inside modal; FR4: check existing `remoteId` duplicate before submit; Pass: saved with zero fullscreen exit; Fail: inline error preserved)
+               └── ⚙️ [BE]₃․₄․₁․₁: `GET/POST /api/contacts` (`controllers/server-controller.js:338,343`) (BFR1: `validateBody(['name', 'remoteId'])`; BFR2: detect duplicate `remoteId` and return HTTP 409 or merge update; Pass: HTTP 200 persisted; Fail: HTTP 400/409)
+                    └── 🗄️ [Master DB [Online/Offline]]₃․₄․₁․₁․₁: `database.json` (`contacts[]`)
+                         └── 🗄️ [Sub Master/Fact DB]₃․₄․₁․₁․₁․₂: `database.json` (`groups[]` member count sync)
+                              └── 🗄️ [Transaction DB]₃․₄․₁․₁․₁․₁․₂: `database.json` (`logs[]` `CONTACT_SAVED`)
+```
+
+
+[COORDINATE TREE: 2026-12-20 — Mini Desk (Standard) + Web Parity Fleet, Favorites & LAN Discovery (`ROOT ⊃ BR ⊃ EL ⊃ FE ⊃ BE ⊃ DB`)]
+```text
+ROOT: FLEET & ADDRESS BOOK — MINI DESK (STANDARD) + WEB PARITY PLAN (`MINI-07`, `MINI-10`, `MINI-14`)
+│
+├── 💼 [BR]₁: Recent Workstations, LRU Desk ID Memory & LAN Discovery
+│    ├── 🖱️ [EL]₁․₂: LAN Presence & Hamming Near-Match Suggestion (`MINI-10`)
+│    │    └── 🖥️ [FE]₁․₂․₁: `MiniDeskForm.txtRemoteDeskCode` + `lblFooterStatus` (FR1: highlight online LAN peer in green; FR2: validate via `DeskSessionToolbarBuilder.ValidateAndNormalizeTargetDeskId()` blocking self/loopback; Pass: valid online peer highlighted | Fail: self/loopback/invalid blocked before connect)
+│    │         └── ⚙️ [BE]₁․₂․₁․₁: `LanDiscoveryEngine` (UDP `8089`) + `MainForm.IsPartnerOnlineOnLan()` / `FindNearMatchOnlineDesk()` (BFR1: Hamming distance ≤ 2 typo warning; Pass: returns online match | Fail: waiting hint, zero crash)
+│    │              └── 🗄️ [Master DB [Online/Offline]]₁․₂․₁․₁․₁: Runtime `discoveredDesks` cache + `database.json` (`devices[]`)
+│    │                   └── 🗄️ [Sub Master/Fact DB]₁․₂․₁․₁․₁․₂: `database.json` (`contacts[]`)
+│    │                        └── 🗄️ [Transaction DB]₁․₂․₁․₁․₁․₁․₂: `logs[]` (`LAN_DISCOVERY_SCAN`)
+│    └── 🖱️ [EL]₁․₃: 9-Digit Desk ID LRU History Dropdown (`MINI-07`, `MINI-14`)
+│         └── 🖥️ [FE]₁․₃․₁: `MiniDeskForm.btnRecentDeskIds` + Web `#target-id-input` datalist (FR1: read from shared `mainForm.db`, NOT `new DatabaseContext()`; FR2: call `RecordRecentDeskId()` once per connect; FR3: Web merges server + `localStorage` `jdx_recent_desk_ids` deduped max 15; Pass: immediate post-connect visibility | Fail: stale 2.5s debounce read flagged by `MINI-07`)
+│              └── ⚙️ [BE]₁․₃․₁․₁: `DatabaseContext.RecordRecentDeskId()` / `GetRecentDeskIds()` + `GET/PUT /api/settings` (BFR1: dedupe normalized 9-digit ID, prepend index `0`, cap `15`; Pass: persisted atomically | Fail: malformed entry ignored)
+│                   └── 🗄️ [Master DB [Online/Offline]]₁․₃․₁․₁․₁: `database.json` (`settings.general.lastConnectedDeskId`, `recentDeskIds[]`) + Web `localStorage`
+│                        └── 🗄️ [Sub Master/Fact DB]₁․₃․₁․₁․₁․₂: `database.json` (`sessions_history[]` fallback)
+│                             └── 🗄️ [Transaction DB]₁․₃․₁․₁․₁․₁․₂: `logs[]` (`RECENT_DESK_RECORDED`)
+└── 💼 [BR]₃: Add to Favorites (`★`) & Cross-Tier Contact Sync
+     └── 🖱️ [EL]₃․₃: Mini `btnFavorite` (`★`) + Full Desk Fleet Integration (`MINI-06`, `MINI-11`)
+          └── 🖥️ [FE]₃․₃․₁: `DeskSessionToolbarBuilder` canonical `favorites` action + `MiniDeskForm.btnFiles` (FR1: hide `MiniDeskForm` cleanly when opening Full Desk File Manager/Fleet; FR2: keep compact icon text on `<=44px` buttons; Pass: zero dual overlapping windows | Fail: dual window flagged by `MINI-11`)
+               └── ⚙️ [BE]₃․₃․₁․₁: `MainForm.AddCurrentTargetToFavorites()` + `GET/POST /api/contacts` (BFR1: deduplicate by normalized `remoteId`; Pass: synced to `database.json` | Fail: warning toast on empty target)
+                    └── 🗄️ [Master DB [Online/Offline]]₃․₃․₁․₁․₁: `database.json` (`contacts[]`, `devices[]`)
+                         └── 🗄️ [Sub Master/Fact DB]₃․₃․₁․₁․₁․₂: `database.json` (`groups[]`, `deletedWorkstations[]`)
+                              └── 🗄️ [Transaction DB]₃․₃․₁․₁․₁․₁․₂: `logs[]` (`CONTACT_SAVED`)
+```

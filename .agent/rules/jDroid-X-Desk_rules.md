@@ -12,3 +12,8 @@ description: Engineering guardrails for jDroid-X-Desk (independent server.js lif
 5. **FIFO Input & Key Deduplication:** Never spawn racing `ThreadPool` `Sleep` threads for key-up events; dispatch `down`/`up` sequentially with a `25ms` same-key dedup guard.
 6. **Hard-Timeout Probes:** Never probe `/api/relay/stream_bin/*` without a byte/time cap, and always use `curl.exe --max-time 3` instead of unbounded PowerShell `Invoke-WebRequest`.
 7. **Zero-Cache Auto-Update:** Query GitHub Contents API (`Accept: application/vnd.github.v3.raw`) before `raw.githubusercontent.com` and validate `exeSize` + `sha256` against `AssemblyInfo.cs`.
+8. **3-Tier Master Hierarchy & Feature Matrix Rule (`Web ⊂ Mini ⊂ Desk`):**
+   - **Full Desk (`Desk`)** is the master application (Windows/Mac installable, multi-device). **All new features and fixes are built in Full Desk first** via shared OOPS/MVC and propagated downward.
+   - **Mini Desk (`Mini`)** is a strict subset of Full Desk, inheriting all Web functions plus selected Full Desk features strictly controlled by the **Feature Matrix tickboxes in Full Desk → Settings Studio**.
+   - **Web Desk (`Web`)** is a strict subset of Mini Desk, inheriting basic functions strictly controlled by the same **Feature Matrix tickboxes**.
+   - **Subset Cascade Invariant:** Ticking `Web` auto-ticks `Mini` & `Desk`; ticking `Mini` auto-ticks `Desk`; unticking `Desk` auto-unticks `Mini` & `Web`; unticking `Mini` auto-unticks `Web`. SSOT: `config/tier-features-registry.json`.
