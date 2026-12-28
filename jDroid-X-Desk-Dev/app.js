@@ -3272,18 +3272,19 @@ class AppController {
                 const inputPass = document.getElementById('target-pass-input').value.trim();
 
                 let formattedId = '';
-                const newStructureRegex = /^JDX-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
-                const cleanOldId = inputId.replace(/\D/g, '');
+                const newStructureRegex = /^(JXD|JDX)-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
+                const cleanOldId = inputId.replace(/^(JXD|JDX)-/i, '').replace(/\D/g, '');
                 const isDirectEndpoint = inputId.includes('.') || inputId.includes(':') || inputId.startsWith('HTTP') || inputId.includes('LOCALHOST');
 
                 if (isDirectEndpoint) {
                     formattedId = inputId;
+                } else if (cleanOldId.length === 9) {
+                    // Canonical wire format (9-digit XXX-XXX-XXX) ensures backward compatibility with v2.5.5.24+ peers
+                    formattedId = `${cleanOldId.slice(0,3)}-${cleanOldId.slice(3,6)}-${cleanOldId.slice(6,9)}`;
                 } else if (newStructureRegex.test(inputId)) {
                     formattedId = inputId;
-                } else if (cleanOldId.length === 9) {
-                    formattedId = `${cleanOldId.slice(0,3)}-${cleanOldId.slice(3,6)}-${cleanOldId.slice(6,9)}`;
                 } else {
-                    this.view.showToast('error', 'Invalid Address', 'Please enter a valid Device Address (e.g. 520-310-884, IP Address, or JDX-ABCD-1234).');
+                    this.view.showToast('error', 'Invalid Address', 'Please enter a valid Device Address (e.g. JXD-381-422-623, 520-310-884, IP, or JXD-ABCD-1234).');
                     return;
                 }
 

@@ -7921,6 +7921,18 @@
       "rttMs": 18,
       "msg": "[IN/OUT] GET /api/devices -> HTTP 304 (18ms) from 127.0.0.1",
       "timestamp": "2026-12-28T07:43:33.444Z"
+    },
+    {
+      "id": "REQ-1798444453106-1",
+      "level": "INFO",
+      "stage": "HTTP_TRAFFIC",
+      "method": "GET",
+      "url": "/api/hardware-id",
+      "ip": "127.0.0.1",
+      "statusCode": 200,
+      "rttMs": 26,
+      "msg": "[IN/OUT] GET /api/hardware-id -> HTTP 200 (26ms) from 127.0.0.1",
+      "timestamp": "2026-12-28T07:54:13.106Z"
     }
   ],
   "sessions_active": [],

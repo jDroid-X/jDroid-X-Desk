@@ -2624,19 +2624,32 @@ class ServerController {
         });
 
         app.get('/api/hardware-id', (req, res) => {
+            const brandDeskId = (raw) => {
+                const s = String(raw || '').trim();
+                if (!s) return '';
+                if (/^(JXD|JDX)-/i.test(s)) return s.replace(/^JDX-/i, 'JXD-').toUpperCase();
+                return 'JXD-' + s.toUpperCase();
+            };
             try {
-                // SSOT: Read Canonical Workstation Identity from local_desk_identity.json
-                const idPath = path.join(ROOT_DIR, 'local_desk_identity.json');
-                if (fs.existsSync(idPath)) {
+                // SSOT: Read Canonical Workstation Identity from ROOT_DIR or %LOCALAPPDATA%\jDroid-X-Desk\
+                const localAppData = process.env.LOCALAPPDATA || '';
+                const idCandidates = [
+                    path.join(ROOT_DIR, 'local_desk_identity.json'),
+                    localAppData ? path.join(localAppData, 'jDroid-X-Desk', 'local_desk_identity.json') : ''
+                ].filter(Boolean);
+                for (const idPath of idCandidates) {
+                    if (!fs.existsSync(idPath)) continue;
                     try {
                         const idData = JSON.parse(fs.readFileSync(idPath, 'utf8'));
                         if (idData && idData.deskId) {
+                            const branded = brandDeskId(idData.deskId);
                             return res.json({
                                 success: true,
-                                deskId: idData.deskId,
-                                deviceId: idData.deskId,
-                                hardwareId: idData.deskId,
-                                passcode: idData.passcode || '859-542',
+                                deskId: branded,
+                                rawDeskId: idData.deskId,
+                                deviceId: branded,
+                                hardwareId: branded,
+                                passcode: idData.passcode || '',
                                 machineName: idData.machineName || os.hostname()
                             });
                         }
@@ -2655,12 +2668,12 @@ class ServerController {
                     if (mac !== '00:00:00:00:00:00') break;
                 }
                 const hash = crypto.createHash('md5').update(os.hostname() + '-' + mac).digest('hex').toUpperCase();
-                const devId = 'JDX-' + hash.substring(0, 4) + '-' + hash.substring(4, 8);
-                res.json({ success: true, deviceId: devId, hardwareId: devId });
+                const devId = 'JXD-' + hash.substring(0, 4) + '-' + hash.substring(4, 8);
+                res.json({ success: true, deskId: devId, deviceId: devId, hardwareId: devId });
             } catch (err) {
                 const hash = crypto.createHash('md5').update(os.hostname()).digest('hex').toUpperCase();
-                const devId = 'JDX-' + hash.substring(0, 4) + '-' + hash.substring(4, 8);
-                res.json({ success: true, deviceId: devId, hardwareId: devId });
+                const devId = 'JXD-' + hash.substring(0, 4) + '-' + hash.substring(4, 8);
+                res.json({ success: true, deskId: devId, deviceId: devId, hardwareId: devId });
             }
         });
 

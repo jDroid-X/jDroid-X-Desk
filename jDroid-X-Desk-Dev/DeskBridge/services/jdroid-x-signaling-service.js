@@ -17,8 +17,8 @@ const crypto = require('crypto');
 const { EventEmitter } = require('events');
 const dbContext = require('../../models/db-context');
 
-// 9-Digit Desk ID Regex: Matches XXX-XXX-XXX or 9 digits
-const DESK_ID_REGEX = /^(?:\d{3}-\d{3}-\d{3}|\d{9})$/;
+// Desk ID Regex: Matches XXX-XXX-XXX, 9 digits, JXD-XXX-XXX-XXX, or JXD/JDX-XXXX-XXXX
+const DESK_ID_REGEX = /^(?:(?:JXD|JDX)-)?(?:\d{3}-\d{3}-\d{3}|\d{9}|[A-Z0-9]{4}-[A-Z0-9]{4})$/i;
 
 class JDroidXSignalingService extends EventEmitter {
     constructor(config = {}) {

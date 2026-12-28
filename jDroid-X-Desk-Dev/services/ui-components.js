@@ -12,7 +12,7 @@
         constructor() {
             this._validators = {
                 required: (v) => String(v || '').trim().length > 0 || 'This field is required.',
-                deskId: (v) => /^\d{3}[-\s]?\d{3}[-\s]?\d{3}$|^JDX-[A-Z0-9-]{4,}$/i.test(String(v || '').trim()) || 'Enter a valid 9-digit Desk ID or JDX code.',
+                deskId: (v) => /^(?:(?:JXD|JDX)-)?\d{3}[-\s]?\d{3}[-\s]?\d{3}$|^(?:JXD|JDX)-[A-Z0-9-]{4,}$/i.test(String(v || '').trim()) || 'Enter a valid 9-digit Desk ID or JXD code.',
                 email: (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v || '').trim()) || 'Enter a valid email address.',
                 mac: (v) => /^([0-9A-F]{2}[:-]){5}([0-9A-F]{2})$/i.test(String(v || '').trim()) || 'Enter a valid MAC address (AA:BB:CC:DD:EE:FF).',
                 port: (v) => {
