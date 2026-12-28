@@ -14,7 +14,9 @@ const BRIDGE_ROOT = __dirname;
 const DESK_ROOT = path.resolve(__dirname, '..');
 const dbContext = require('../models/db-context');
 const { ProcessSupervisor } = require('./services/process-supervisor');
+const { EdgeBridgeClient } = require('./services/edge-bridge-client');
 const processSupervisor = new ProcessSupervisor(DESK_ROOT, dbContext, BRIDGE_ROOT);
+const edgeBridgeClient = new EdgeBridgeClient();
 const ServerController = require('./controllers/server-controller');
 
 const app = express();
@@ -139,6 +141,22 @@ app.get(['/ping', '/api/ping', '/api/relay/ping', '/wake', '/api/relay/wake'], (
         disk: 'Standard NVMe',
         timestamp: new Date().toISOString(),
         message: `jDroid-X Gateway Port ${PORT} active and operational.`
+    });
+});
+
+// 24/7 Option A Cloudflare Edge Bridge Status Proxy (reuses EdgeBridgeClient; never leaks secrets)
+app.get('/api/bridge/status', async (req, res) => {
+    const edgeStatus = await edgeBridgeClient.getStatus();
+    const httpCode = edgeStatus.ok ? 200 : 502;
+    res.status(httpCode).json({
+        success: edgeStatus.ok,
+        env: edgeBridgeClient.appEnv,
+        edgeUrl: edgeBridgeClient.baseUrl,
+        wsUrl: edgeBridgeClient.getWsUrl(),
+        authConfigured: Boolean(edgeBridgeClient.bearerToken || edgeBridgeClient.hmacSecret),
+        serverTimeOffsetMs: edgeBridgeClient.serverTimeOffsetMs,
+        edge: edgeStatus.ok ? edgeStatus.data : { error: edgeStatus.error || `HTTP ${edgeStatus.status}` },
+        timestamp: new Date().toISOString()
     });
 });
 
@@ -288,6 +306,15 @@ function startBackgroundWatchdogs() {
     setInterval(() => {
         processSupervisor.reconcileAll();
     }, 15000);
+
+    // Optional 24/7 Cloudflare Edge Heartbeat (active only when auth secrets are configured)
+    if (process.env.ENABLE_EDGE_HEARTBEAT !== '0' && (edgeBridgeClient.bearerToken || edgeBridgeClient.hmacSecret)) {
+        edgeBridgeClient.startHeartbeat(() => ({
+            deskId: process.env.DESK_ID || 'desk-gateway',
+            provider: 'native_p2p_tunnel',
+            port: Number(PORT)
+        }), { active: false });
+    }
 }
 
 // IN/OUT Request Logger Middleware for API Endpoints
@@ -296,6 +323,7 @@ app.use((req, res, next) => {
     if (
         req.url.match(/\.(html|css|js|png|jpg|ico|svg|vbs|bat|sh)$/i) ||
         req.url.startsWith('/api/relay/') ||
+        req.url.startsWith('/api/bridge/') ||
         req.url.startsWith('/api/signaling/') ||
         req.url.startsWith('/api/logs') ||
         req.url === '/ping' ||
@@ -371,6 +399,7 @@ if (String(PORT) !== String(FALLBACK_PORT) && !process.env.NO_DUAL_PORT) {
 // E-14: Graceful SIGINT/SIGTERM shutdown handler
 function gracefulShutdown(signal) {
     console.log(`[SHUTDOWN] Received ${signal}, closing listeners cleanly...`);
+    edgeBridgeClient.stopHeartbeat();
     appendAuditAsync(`[SHUTDOWN] signal=${signal} at ${new Date().toISOString()}\n`);
     try { server.close(() => process.exit(0)); } catch (_) { process.exit(0); }
     try { if (legacyServer) legacyServer.close(); } catch (_) {}

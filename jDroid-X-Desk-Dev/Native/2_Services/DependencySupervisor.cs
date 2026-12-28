@@ -236,6 +236,57 @@ namespace JDroidXDesk.Native
             return r;
         }
 
+        /// <summary>
+        /// Single SSOT resolver for DeskBridge assets (run-services.ps1, server.js, cloudflared.exe).
+        /// Priority: (1) JDROID_DESKBRIDGE_DIR env override, (2) exeDir\DeskBridge\..., (3) legacy exeDir\... (guarded against missing node_modules).
+        /// </summary>
+        public string ResolveDeskBridgeFile(params string[] relativeParts)
+        {
+            if (relativeParts == null || relativeParts.Length == 0) return null;
+            string relPath = Path.Combine(relativeParts);
+            bool needsNodeModules = relPath.EndsWith("server.js", StringComparison.OrdinalIgnoreCase) ||
+                                    relPath.EndsWith("run-services.ps1", StringComparison.OrdinalIgnoreCase);
+
+            // 1. Explicit env override (e.g. pointing installed exe at segregated DeskBridge folder)
+            string envBridge = Environment.GetEnvironmentVariable("JDROID_DESKBRIDGE_DIR");
+            if (!string.IsNullOrWhiteSpace(envBridge))
+            {
+                string envCandidate = Path.Combine(envBridge.Trim(), relPath);
+                if (File.Exists(envCandidate)) return envCandidate;
+            }
+
+            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+
+            // 2. Segregated DeskBridge\ folder alongside exe
+            string segregated = Path.Combine(baseDir, "DeskBridge", relPath);
+            if (File.Exists(segregated))
+            {
+                if (!needsNodeModules ||
+                    Directory.Exists(Path.Combine(baseDir, "node_modules")) ||
+                    Directory.Exists(Path.Combine(baseDir, "DeskBridge", "node_modules")))
+                {
+                    return segregated;
+                }
+            }
+
+            // 3. Legacy root layout (only if node_modules exists when launching Node Gateway)
+            string legacy = Path.Combine(baseDir, relPath);
+            if (File.Exists(legacy))
+            {
+                if (!needsNodeModules || Directory.Exists(Path.Combine(baseDir, "node_modules")))
+                {
+                    return legacy;
+                }
+            }
+
+            return null;
+        }
+
+        public string ResolveRunServicesScript()
+        {
+            return ResolveDeskBridgeFile("scripts", "run-services.ps1");
+        }
+
         public bool EnsureHostServicesOnce(int waitTimeoutMs = 3500)
         {
             Mutex svcMutex = null;
@@ -282,15 +333,20 @@ namespace JDroidXDesk.Native
                     if (nodeUp && cfUp) return true;
 
                     string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-                    string runServicesPs1 = Path.Combine(baseDir, "DeskBridge", "scripts", "run-services.ps1");
-if (!File.Exists(runServicesPs1)) runServicesPs1 = Path.Combine(baseDir, "scripts", "run-services.ps1");
+                    string runServicesPs1 = ResolveRunServicesScript();
 
                     // Keep cross-process mutex held while run-services.ps1 runs (-MutexHeld) to eliminate spawn race window
-                    if (File.Exists(runServicesPs1))
+                    if (!string.IsNullOrEmpty(runServicesPs1) && File.Exists(runServicesPs1))
                     {
+                        string psWorkDir = Path.GetDirectoryName(Path.GetDirectoryName(runServicesPs1)) ?? baseDir;
+                        if (string.Equals(Path.GetFileName(psWorkDir), "DeskBridge", StringComparison.OrdinalIgnoreCase))
+                        {
+                            DirectoryInfo parent = Directory.GetParent(psWorkDir);
+                            if (parent != null) psWorkDir = parent.FullName;
+                        }
                         ProcessStartInfo psiSup = new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + runServicesPs1 + "\" -Silent -MutexHeld")
                         {
-                            WorkingDirectory = baseDir,
+                            WorkingDirectory = psWorkDir,
                             WindowStyle = ProcessWindowStyle.Hidden,
                             CreateNoWindow = true,
                             UseShellExecute = false
@@ -315,15 +371,20 @@ if (!File.Exists(runServicesPs1)) runServicesPs1 = Path.Combine(baseDir, "script
                     if (!nodeUp)
                     {
                         string nodeExe;
-                        string serverJs = Path.Combine(baseDir, "DeskBridge", "server.js");
-if (!File.Exists(serverJs)) serverJs = Path.Combine(baseDir, "server.js");
-                        if (File.Exists(serverJs) && TryFindNodeExecutable(out nodeExe))
+                        string serverJs = ResolveDeskBridgeFile("server.js");
+                        if (!string.IsNullOrEmpty(serverJs) && File.Exists(serverJs) && TryFindNodeExecutable(out nodeExe))
                         {
+                            string srvWorkDir = Path.GetDirectoryName(serverJs) ?? baseDir;
+                            if (string.Equals(Path.GetFileName(srvWorkDir), "DeskBridge", StringComparison.OrdinalIgnoreCase))
+                            {
+                                DirectoryInfo parent = Directory.GetParent(srvWorkDir);
+                                if (parent != null) srvWorkDir = parent.FullName;
+                            }
                             ProcessStartInfo psi = new ProcessStartInfo
                             {
                                 FileName = nodeExe,
                                 Arguments = string.Format("\"{0}\"", serverJs),
-                                WorkingDirectory = baseDir,
+                                WorkingDirectory = srvWorkDir,
                                 CreateNoWindow = true,
                                 UseShellExecute = false
                             };
@@ -333,9 +394,7 @@ if (!File.Exists(serverJs)) serverJs = Path.Combine(baseDir, "server.js");
 
                     if (!cfUp)
                     {
-                        string cfBin = Path.Combine(baseDir, "DeskBridge", "cloudflared.exe");
-if (!File.Exists(cfBin)) cfBin = Path.Combine(baseDir, "cloudflared.exe");
-                        if (!File.Exists(cfBin)) cfBin = "cloudflared.exe";
+                        string cfBin = ResolveDeskBridgeFile("cloudflared.exe") ?? "cloudflared.exe";
                         string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
                         string configPath = Path.Combine(userProfile, ".cloudflared", "config.yml");
                         if (File.Exists(cfBin) || File.Exists(configPath))

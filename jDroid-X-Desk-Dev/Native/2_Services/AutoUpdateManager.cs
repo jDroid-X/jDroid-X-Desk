@@ -24,8 +24,8 @@ namespace JDroidXDesk.Native
 
     public static class AutoUpdateManager
     {
-        private const string DEFAULT_SSOT_URL = "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main";
-        private const string DEFAULT_EXE_URL = "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main/jDroid-X-Desk.exe";
+        private const string DEFAULT_SSOT_URL = "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main/jDroid-X-Desk-Dev";
+        private const string DEFAULT_EXE_URL = "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main/jDroid-X-Desk-Dev/jDroid-X-Desk.exe";
 
         public static string GetCurrentVersionString()
         {
@@ -85,12 +85,12 @@ namespace JDroidXDesk.Native
                             apiWc.Headers[HttpRequestHeader.Accept] = "application/vnd.github.v3.raw";
                             try
                             {
-                                json = apiWc.DownloadString("https://api.github.com/repos/jDroid-X/jDroid-X-Desk/contents/" + manifestFile + cacheBust);
+                                json = apiWc.DownloadString("https://api.github.com/repos/jDroid-X/jDroid-X-Desk/contents/jDroid-X-Desk-Dev/" + manifestFile + cacheBust);
                             }
                             catch
                             {
                                 if (manifestFile != "version.json")
-                                    json = apiWc.DownloadString("https://api.github.com/repos/jDroid-X/jDroid-X-Desk/contents/version.json" + cacheBust);
+                                    json = apiWc.DownloadString("https://api.github.com/repos/jDroid-X/jDroid-X-Desk/contents/jDroid-X-Desk-Dev/version.json" + cacheBust);
                                 else throw;
                             }
                         }
@@ -109,7 +109,11 @@ namespace JDroidXDesk.Native
                             catch
                             {
                                 if (manifestFile != "version.json") json = wc.DownloadString(fallbackManifestUrl);
-                                else throw;
+                                else
+                                {
+                                    // Fallback to live Desk Edge /api/version when GitHub returns 404 or is unreachable
+                                    json = wc.DownloadString("https://desk.jdroid-x.com/api/version" + cacheBust);
+                                }
                             }
                         }
                     }

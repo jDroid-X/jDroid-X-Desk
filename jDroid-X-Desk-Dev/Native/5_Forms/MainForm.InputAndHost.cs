@@ -2551,14 +2551,8 @@ namespace JDroidXDesk.Native
                 {
                     trayServicesTransitioning = true;
                     serverActivityMenu.Text = "🟠 Server Activity • Restarting...";
-                    string psPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "DeskBridge", "scripts", "run-services.ps1");
-if (!File.Exists(psPath)) psPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "scripts", "run-services.ps1");
-                    if (!File.Exists(psPath))
-                    {
-                        string installScripts = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "jDroid-X-Desk", "scripts", "run-services.ps1");
-                        if (File.Exists(installScripts)) psPath = installScripts;
-                    }
-                    if (File.Exists(psPath))
+                    string psPath = DependencySupervisor.Instance.ResolveRunServicesScript();
+                    if (!string.IsNullOrEmpty(psPath) && File.Exists(psPath))
                     {
                         Process.Start(new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + psPath + "\" -Restart")
                         {

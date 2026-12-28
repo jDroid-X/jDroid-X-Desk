@@ -46,7 +46,25 @@
     }
     .brand { font-size: 15px; font-weight: 700; color: #0f172a; }
     .brand span { color: #0284c7; }
+    .ver-pill {
+      display: inline-block;
+      margin-left: 8px;
+      padding: 2px 7px;
+      font-size: 11px;
+      font-weight: 600;
+      border-radius: 999px;
+      background: #e0f2fe;
+      color: #0369a1;
+    }
     .filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .search-box {
+      padding: 5px 10px;
+      font-size: 12px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      min-width: 190px;
+      color: var(--text-main);
+    }
     .pill {
       padding: 5px 11px;
       font-size: 12px;
@@ -125,11 +143,24 @@
     .coverage-3 { background: #dcfce7; color: #166534; }
     .coverage-2 { background: #fef3c7; color: #92400e; }
     .coverage-1 { background: #dbeafe; color: #1e40af; }
+    .coverage-0 { background: #fee2e2; color: #991b1b; }
+    .status-badge {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 1px 6px;
+      font-size: 10px;
+      font-weight: 700;
+      border-radius: 999px;
+      background: #dcfce7;
+      color: #166534;
+      text-transform: uppercase;
+    }
+    .status-badge.pending { background: #fef3c7; color: #92400e; }
     .chk-box {
       width: 17px;
       height: 17px;
       accent-color: var(--check-green);
-      cursor: default;
+      cursor: pointer;
       vertical-align: middle;
     }
     .mit-note {
@@ -167,12 +198,14 @@
 <body>
   <div class="wrap">
     <div class="topbar">
-      <div class="brand">⚡ <span>jDroid-X-Desk</span> — Live Code-Driven Tier Features Matrix</div>
+      <div class="brand">⚡ <span>jDroid-X-Desk</span> — Live Code-Driven Tier Features Matrix <span id="verPill" class="ver-pill" style="display:none;"></span></div>
       <div class="filters" id="filterBar">
+        <input type="search" id="searchInput" class="search-box" placeholder="Search features..." aria-label="Search features" />
         <button class="pill active" data-filter="all">All Features</button>
         <button class="pill" data-filter="3">3/3 (Web + Mini + Desk)</button>
         <button class="pill" data-filter="2">2/3 (Mini + Desk)</button>
         <button class="pill" data-filter="1">1/3 (Desk Only)</button>
+        <button class="pill" data-filter="0">0/3 (Disabled)</button>
       </div>
     </div>
     <div class="matrix-scroll">
@@ -193,8 +226,33 @@
   <script>
     let registryData = null;
     let currentFilter = 'all';
+    let currentQuery = '';
+
+    function escapeHtml(value) {
+      return String(value == null ? '' : value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    async function loadVersion() {
+      try {
+        const r = await fetch('/api/version', { cache: 'no-store' });
+        if (!r.ok) return;
+        const v = await r.json();
+        const ver = v.version || (v.data && v.data.version);
+        if (ver) {
+          const el = document.getElementById('verPill');
+          el.textContent = 'v' + String(ver).replace(/^v/i, '');
+          el.style.display = 'inline-block';
+        }
+      } catch (_) {}
+    }
 
     async function loadRegistry() {
+      loadVersion();
       try {
         const res = await fetch('/api/system/tier-features', { cache: 'no-store' });
         if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -213,12 +271,17 @@
 
       const theadRow = document.getElementById('theadRow');
       theadRow.innerHTML = '<th>FEATURES / EDITION<span class="sub">Single Source of Truth: config/tier-features-registry.json</span></th>' +
-        tiers.map(t => `<th>${t.title}<span class="sub">${t.subtitle}</span></th>`).join('');
+        tiers.map(t => `<th>${escapeHtml(t.title)}<span class="sub">${escapeHtml(t.subtitle)}</span></th>`).join('');
 
+      const q = currentQuery.trim().toLowerCase();
       const filtered = features.filter(f => {
         const count = (f.web ? 1 : 0) + (f.mini ? 1 : 0) + (f.desk ? 1 : 0);
-        if (currentFilter === 'all') return true;
-        return String(count) === currentFilter;
+        if (currentFilter !== 'all' && String(count) !== currentFilter) return false;
+        if (q) {
+          const hay = `${f.group || ''} ${f.name || ''} ${f.mitigation || ''} ${f.webNote || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
       });
 
       const groups = [];
@@ -232,29 +295,38 @@
       });
 
       const tbody = document.getElementById('matrixBody');
-      tbody.innerHTML = groups.map(g => {
-        const rows = groupMap[g].map(f => {
-          const origIdx = features.indexOf(f);
-          const count = (f.web ? 1 : 0) + (f.mini ? 1 : 0) + (f.desk ? 1 : 0);
-          return `<tr class="feat-row">
-            <td class="feat-name">
-              <span class="icon">${f.icon || '•'}</span>${f.name}
-              <span class="coverage-badge coverage-${count}">${count}/3</span>
-              ${f.mitigation ? `<span class="mit-note">${f.mitigation}</span>` : ''}
-            </td>
-            <td><input type="checkbox" class="chk-box tier-toggle" data-idx="${origIdx}" data-tier="web" ${f.web ? 'checked' : ''} aria-label="Enable ${f.name} in Web" /></td>
-            <td><input type="checkbox" class="chk-box tier-toggle" data-idx="${origIdx}" data-tier="mini" ${f.mini ? 'checked' : ''} aria-label="Enable ${f.name} in Mini" /></td>
-            <td><input type="checkbox" class="chk-box tier-toggle" data-idx="${origIdx}" data-tier="desk" ${f.desk ? 'checked' : ''} aria-label="Enable ${f.name} in Desk" /></td>
-          </tr>`;
+      if (groups.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" style="padding:20px;text-align:center;color:#64748b;">No features match the current filter.</td></tr>';
+      } else {
+        tbody.innerHTML = groups.map(g => {
+          const rows = groupMap[g].map(f => {
+            const origIdx = features.indexOf(f);
+            const count = (f.web ? 1 : 0) + (f.mini ? 1 : 0) + (f.desk ? 1 : 0);
+            const st = String(f.status || 'verified').toLowerCase();
+            const stClass = st === 'verified' ? '' : ' pending';
+            const noteText = [f.mitigation, f.webNote].filter(Boolean).join(' • ');
+            return `<tr class="feat-row">
+              <td class="feat-name">
+                <span class="icon">${escapeHtml(f.icon || '•')}</span>${escapeHtml(f.name)}
+                <span class="coverage-badge coverage-${count}">${count}/3</span>
+                <span class="status-badge${stClass}">${escapeHtml(st)}</span>
+                ${noteText ? `<span class="mit-note">${escapeHtml(noteText)}</span>` : ''}
+              </td>
+              <td><input type="checkbox" class="chk-box tier-toggle" data-idx="${origIdx}" data-tier="web" ${f.web ? 'checked' : ''} aria-label="Enable ${escapeHtml(f.name)} in Web" /></td>
+              <td><input type="checkbox" class="chk-box tier-toggle" data-idx="${origIdx}" data-tier="mini" ${f.mini ? 'checked' : ''} aria-label="Enable ${escapeHtml(f.name)} in Mini" /></td>
+              <td><input type="checkbox" class="chk-box tier-toggle" data-idx="${origIdx}" data-tier="desk" ${f.desk ? 'checked' : ''} aria-label="Enable ${escapeHtml(f.name)} in Desk" /></td>
+            </tr>`;
+          }).join('');
+          return `<tr class="group-row"><td colspan="4">${escapeHtml(g)}</td></tr>${rows}`;
         }).join('');
-        return `<tr class="group-row"><td colspan="4">${g}</td></tr>${rows}`;
-      }).join('');
+      }
 
       tbody.querySelectorAll('.tier-toggle').forEach(chk => {
         chk.addEventListener('change', async (ev) => {
           const idx = parseInt(ev.target.dataset.idx, 10);
           const tier = ev.target.dataset.tier;
           if (!Number.isInteger(idx) || !features[idx]) return;
+          const prev = { web: features[idx].web, mini: features[idx].mini, desk: features[idx].desk };
           const val = !!ev.target.checked;
           features[idx][tier] = val;
           // Enforce strict subset cascade: Web ⊂ Mini ⊂ Desk
@@ -272,6 +344,10 @@
             registryData = await resp.json();
             renderMatrix();
           } catch (err) {
+            features[idx].web = prev.web;
+            features[idx].mini = prev.mini;
+            features[idx].desk = prev.desk;
+            renderMatrix();
             alert('Failed to save feature matrix change: ' + err.message);
           }
         });
@@ -286,12 +362,12 @@
       tfoot.innerHTML = `<tr>
         <td>
           <div style="font-size:14px;font-weight:700;color:#0284c7;">TIER CAPABILITY SUMMARY</div>
-          <div style="font-size:11px;color:#64748b;margin-top:4px;">Total audited features: ${features.length} (Live checkboxes driven by code registry)</div>
+          <div style="font-size:11px;color:#64748b;margin-top:4px;">Showing ${filtered.length} of ${features.length} audited features (Live checkboxes driven by code registry)</div>
         </td>
         ${tiers.map(t => `<td>
           <div class="count-big">${counts[t.id] || 0} / ${features.length}</div>
-          <div class="count-sub">${t.footprint}</div>
-          <a class="cta-btn" href="${t.href}">${t.cta}</a>
+          <div class="count-sub">${escapeHtml(t.footprint)}</div>
+          <a class="cta-btn" href="${escapeHtml(t.href)}">${escapeHtml(t.cta)}</a>
         </td>`).join('')}
       </tr>`;
     }
@@ -301,6 +377,11 @@
       document.querySelectorAll('.pill').forEach(p => p.classList.remove('active'));
       e.target.classList.add('active');
       currentFilter = e.target.dataset.filter;
+      renderMatrix();
+    });
+
+    document.getElementById('searchInput').addEventListener('input', (e) => {
+      currentQuery = e.target.value || '';
       renderMatrix();
     });
 
