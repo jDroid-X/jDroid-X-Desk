@@ -393,6 +393,19 @@ namespace JDroidXDesk.Native
                             string pollBaseUrl = pollTargets.Count > 0
                                 ? pollTargets[(pollSeq & 0x7FFFFFFF) % pollTargets.Count]
                                 : cfgDomain;
+                            RelayWebSocketClient.EnsureHostChannel(pollBaseUrl, myIdForPoll, delegate(string wsJson) {
+                                try
+                                {
+                                    JavaScriptSerializer wsSer = new JavaScriptSerializer();
+                                    Dictionary<string, object> wsDict = wsSer.Deserialize<Dictionary<string, object>>(wsJson);
+                                    if (wsDict != null && wsDict.ContainsKey("type") && Convert.ToString(wsDict["type"]) == "input" && wsDict.ContainsKey("event"))
+                                    {
+                                        Dictionary<string, object> ev = wsDict["event"] as Dictionary<string, object>;
+                                        if (ev != null) ExecuteRemoteInputEvent(ev);
+                                    }
+                                }
+                                catch { }
+                            });
                             ThreadPool.QueueUserWorkItem(delegate {
                                 try
                                 {
@@ -583,6 +596,15 @@ namespace JDroidXDesk.Native
                             foreach (string rUrl in pushUrls)
                             {
                                 if (pushUrls.Count > 1 && IsRelayInCooldown(rUrl)) continue;
+                                // 0. Persistent WebSocket binary push (zero TLS handshake overhead; falls back to HTTP push_bin)
+                                if (RelayWebSocketClient.TrySendBinaryFrame(rUrl, targetId, localRawBytes))
+                                {
+                                    ClearRelayCooldown(rUrl);
+                                    cachedWinningRelayUrl = rUrl;
+                                    lastWinningCheckTime = DateTime.Now;
+                                    bytesTransferred += localRawBytes.Length;
+                                    break;
+                                }
                                 // 1. Fast binary push first
                                 try
                                 {
@@ -1267,6 +1289,11 @@ namespace JDroidXDesk.Native
                     {
                         if (!targetIsLoopback && IsLocalRelayUrl(rUrl)) continue;
                         if (candidateUrls.Count > 1 && IsRelayInCooldown(rUrl)) continue;
+                        if (RelayWebSocketClient.TrySendInputJson(rUrl, srcId, activeReceiverTargetId, json))
+                        {
+                            ClearRelayCooldown(rUrl);
+                            break;
+                        }
                         try
                         {
                             HttpWebRequest req = (HttpWebRequest)WebRequest.Create(rUrl + "/api/relay/push_input");
@@ -2247,9 +2274,12 @@ namespace JDroidXDesk.Native
 
                                 Stopwatch sw = Stopwatch.StartNew();
                                 byte[] imgBytes = null;
+                                string viewerSelfId = currentHostDesktop != null ? currentHostDesktop.RemoteId : "";
+                                RelayWebSocketClient.EnsureViewerChannel(rUrl, viewerSelfId, activeReceiverTargetId);
+                                imgBytes = RelayWebSocketClient.TryConsumeViewerFrame(rUrl, activeReceiverTargetId);
 
                                 // 1. Try High-Speed RAW Binary Stream Pull (0 Base64, 0 JSON overhead - 60 FPS)
-                                try {
+                                if (imgBytes == null || imgBytes.Length == 0) try {
                                     HttpWebRequest reqBin = (HttpWebRequest)WebRequest.Create(rUrl + "/api/relay/pull_bin/" + activeReceiverTargetId);
                                     reqBin.Method = "GET";
                                     reqBin.Timeout = 1200;
@@ -2514,9 +2544,24 @@ namespace JDroidXDesk.Native
             MenuItem miStatusGw = new MenuItem("🟠 Gateway (:" + trayGwPort + "): Checking...") { Enabled = false };
             MenuItem miStatusRelay = new MenuItem("🟠 Relay (:" + trayRelayPort + "): Checking...") { Enabled = false };
             MenuItem miStatusTunnel = new MenuItem("🟠 Tunnel (cloudflared): Checking...") { Enabled = false };
+            MenuItem miStatusKaggle = new MenuItem("🔴 Kaggle Service (DeskBridge): Inactive") { Enabled = false };
+            MenuItem miStatusLocalAi = new MenuItem("🟢 Local AI/Offload: Active") { Enabled = false };
             serverActivityMenu.MenuItems.Add(miStatusGw);
             serverActivityMenu.MenuItems.Add(miStatusRelay);
             serverActivityMenu.MenuItems.Add(miStatusTunnel);
+            serverActivityMenu.MenuItems.Add(miStatusKaggle);
+            serverActivityMenu.MenuItems.Add(miStatusLocalAi);
+            serverActivityMenu.MenuItems.Add("-");
+            serverActivityMenu.MenuItems.Add("🟢 Start Kaggle Service (3h CPU)", (s, e) => {
+                int port = GetConfiguredLocalGatewayPort();
+                ThreadPool.QueueUserWorkItem(delegate { DependencySupervisor.Instance.StartKaggleService(port); });
+                ShowToast("Kaggle Service (DeskBridge)", "Signaled Edge wake & opened Kaggle Draft Session (3h CPU cap).", "info");
+            });
+            serverActivityMenu.MenuItems.Add("🔴 Stop Kaggle Service", (s, e) => {
+                int port = GetConfiguredLocalGatewayPort();
+                ThreadPool.QueueUserWorkItem(delegate { DependencySupervisor.Instance.StopKaggleService(port); });
+                ShowToast("Kaggle Service (DeskBridge)", "Marked Edge SLEEP & opened Kaggle to stop session.", "info");
+            });
             serverActivityMenu.MenuItems.Add("-");
 
             serverActivityMenu.MenuItems.Add("🌐 Open Web Portal (Port " + trayGwPort + ")", (s, e) => {
@@ -2616,6 +2661,12 @@ namespace JDroidXDesk.Native
                 miStatusRelay.Text = (relUp ? "🟢" : "🔴") + " Relay (:" + relP + "): " + (relUp ? "Active" : "Stopped");
                 miStatusTunnel.Text = (tunUp ? "🟢" : "🔴") + " Tunnel (cloudflared): " + (tunUp ? "Active" : "Stopped");
 
+                string kMode = DependencySupervisor.Instance.CachedEdgeMode ?? "SLEEP";
+                bool kActive = DependencySupervisor.Instance.CachedKaggleActive;
+                bool kWaking = string.Equals(kMode, "WAKING_REQUESTED", StringComparison.OrdinalIgnoreCase);
+                miStatusKaggle.Text = (kActive ? "🟢" : (kWaking ? "🟠" : "🔴")) + " Kaggle Service (DeskBridge): " + (kActive ? "Active" : (kWaking ? "Waking..." : "Inactive"));
+                miStatusLocalAi.Text = (DependencySupervisor.Instance.CachedLocalAiPaused ? "🟠" : "🟢") + " Local AI/Offload: " + (DependencySupervisor.Instance.CachedLocalAiPaused ? "Paused (Kaggle Handover)" : "Active");
+
                 int upCount = (gwUp ? 1 : 0) + (relUp ? 1 : 0) + (tunUp ? 1 : 0);
                 string ball;
                 string label;
@@ -2626,7 +2677,37 @@ namespace JDroidXDesk.Native
 
                 serverActivityMenu.Text = ball + " Server Activity • " + label;
                 autoStartItem.Checked = InstallationManager.IsAutoStartEnabled();
+
+                bool localAllUp = (upCount == 3);
+                ThreadPool.QueueUserWorkItem(delegate {
+                    bool wakeReq, handoverTrig;
+                    DependencySupervisor.Instance.RefreshKaggleBridgeState(gwP, localAllUp, out wakeReq, out handoverTrig);
+                });
             };
+
+            System.Windows.Forms.Timer kaggleSyncTimer = new System.Windows.Forms.Timer { Interval = 30000 };
+            kaggleSyncTimer.Tick += (s, e) => {
+                int gwP = GetConfiguredLocalGatewayPort();
+                int relP = GetConfiguredRelayPort();
+                ThreadPool.QueueUserWorkItem(delegate {
+                    bool gwUp = IsLocalTcpPortOpen(gwP, 120);
+                    bool relUp = EmbeddedRelayServer.Instance.IsRunning || IsLocalTcpPortOpen(relP, 120);
+                    bool tunUp = false;
+                    try { tunUp = Process.GetProcessesByName("cloudflared").Length > 0; } catch { }
+                    bool wakeReq, handoverTrig;
+                    if (DependencySupervisor.Instance.RefreshKaggleBridgeState(gwP, gwUp && relUp && tunUp, out wakeReq, out handoverTrig))
+                    {
+                        if (handoverTrig)
+                            ShowToast("Kaggle 3m Handover", "Local AI/Offload paused; :8088/:7700/Tunnel remain UP.", "info");
+                        if (wakeReq)
+                        {
+                            ShowToast("Web Wake Request", "desk.jdroid-x.com requested Kaggle wake — opening Kaggle Draft Session.", "info");
+                            DependencySupervisor.Instance.OpenKaggleSessionPage();
+                        }
+                    }
+                });
+            };
+            kaggleSyncTimer.Start();
 
             trayMenu.MenuItems.Add(serverActivityMenu);
             trayMenu.MenuItems.Add("⚖️ License & Disclaimer", (s, e) => {

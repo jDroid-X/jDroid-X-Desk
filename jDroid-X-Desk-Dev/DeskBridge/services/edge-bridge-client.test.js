@@ -8,7 +8,7 @@ const {
     DEFAULT_USER_AGENT
 } = require('./edge-bridge-client');
 
-function run() {
+async function run() {
     // 1. Environment URL resolution
     assert.strictEqual(resolveEdgeBaseUrl({ appEnv: 'development' }), DEFAULT_DEV_EDGE_URL);
     assert.strictEqual(resolveEdgeBaseUrl({ appEnv: 'production' }), DEFAULT_PRD_EDGE_URL);
@@ -46,12 +46,17 @@ function run() {
             text: async () => JSON.stringify({ success: true, mode: 'ACTIVE' })
         })
     });
-    return mockClient.getStatus().then((res) => {
-        assert.strictEqual(res.ok, true);
-        assert.strictEqual(res.status, 200);
-        assert.ok(res.serverTimeOffsetMs > 45000 && res.serverTimeOffsetMs < 75000);
-        console.log('EDGE_BRIDGE_CLIENT_TESTS_PASS (4/4)');
-    });
+    const res = await mockClient.getStatus();
+    assert.strictEqual(res.ok, true);
+    assert.strictEqual(res.status, 200);
+    assert.ok(res.serverTimeOffsetMs > 45000 && res.serverTimeOffsetMs < 75000);
+
+    // 5. Explicit wake() and sleep() signed lifecycle methods
+    const wakeRes = await mockClient.wake({ deskId: 'desk-web-portal' });
+    assert.strictEqual(wakeRes.ok, true);
+    const sleepRes = await mockClient.sleep({ deskId: 'kaggle-worker', force: true });
+    assert.strictEqual(sleepRes.ok, true);
+    console.log('EDGE_BRIDGE_CLIENT_TESTS_PASS (5/5)');
 }
 
 run().catch((err) => {

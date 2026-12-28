@@ -540,5 +540,160 @@ namespace JDroidXDesk.Native
             catch { }
             return false;
         }
+
+        // =========================================================================
+        // KAGGLE SERVICE (DESKBRIDGE) LIFECYCLE & 3-MINUTE OVERLAP HANDOVER
+        // =========================================================================
+        public const string KaggleNotebookUrl = "https://www.kaggle.com/code/jdroidx/jdroid-x-deskbridgenb/edit";
+        public const int OverlapHandoverSeconds = 180;
+
+        private readonly object _kaggleLock = new object();
+        private DateTime? _overlapStartUtc = null;
+        private DateTime _lastWakeLaunchUtc = DateTime.MinValue;
+        private string _cachedEdgeMode = "SLEEP";
+        private bool _cachedKaggleActive = false;
+        private bool _cachedLocalAiPaused = false;
+        private int _cachedActiveNodes = 0;
+        public string CachedEdgeMode { get { return _cachedEdgeMode; } }
+        public bool CachedKaggleActive { get { return _cachedKaggleActive; } }
+        public bool CachedLocalAiPaused { get { return _cachedLocalAiPaused; } }
+        public int CachedActiveNodes { get { return _cachedActiveNodes; } }
+
+        private static string HttpJsonRequest(string url, string method, string jsonBody, int timeoutMs = 1500)
+        {
+            HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
+            req.Method = method;
+            req.Timeout = timeoutMs;
+            req.ReadWriteTimeout = timeoutMs;
+            req.ContentType = "application/json";
+            req.UserAgent = "jDroid-X-Desk-Tray/1.0";
+            if (!string.IsNullOrEmpty(jsonBody))
+            {
+                byte[] bytes = System.Text.Encoding.UTF8.GetBytes(jsonBody);
+                req.ContentLength = bytes.Length;
+                using (Stream reqStream = req.GetRequestStream())
+                {
+                    reqStream.Write(bytes, 0, bytes.Length);
+                }
+            }
+            using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+            using (StreamReader reader = new StreamReader(resp.GetResponseStream()))
+            {
+                return reader.ReadToEnd();
+            }
+        }
+
+        public bool PostBridgeAction(int gwPort, string routePath, string jsonBody)
+        {
+            try
+            {
+                string url = "http://127.0.0.1:" + gwPort + routePath;
+                HttpJsonRequest(url, "POST", jsonBody, 2500);
+                return true;
+            }
+            catch { return false; }
+        }
+
+        public bool RefreshKaggleBridgeState(int gwPort, bool localAllUp, out bool wakeRequestedTrigger, out bool handoverTriggered)
+        {
+            wakeRequestedTrigger = false;
+            handoverTriggered = false;
+            try
+            {
+                string raw = HttpJsonRequest("http://127.0.0.1:" + gwPort + "/api/bridge/status", "GET", null, 1500);
+                JavaScriptSerializer js = new JavaScriptSerializer();
+                var root = js.Deserialize<Dictionary<string, object>>(raw);
+                if (root == null) return false;
+
+                string edgeMode = "SLEEP";
+                int activeNodes = 0;
+                if (root.ContainsKey("edge") && root["edge"] is Dictionary<string, object>)
+                {
+                    var edge = (Dictionary<string, object>)root["edge"];
+                    if (edge.ContainsKey("mode") && edge["mode"] != null) edgeMode = edge["mode"].ToString();
+                    if (edge.ContainsKey("activeNodes") && edge["activeNodes"] != null)
+                        int.TryParse(edge["activeNodes"].ToString(), out activeNodes);
+                }
+
+                bool localAiPaused = false;
+                if (root.ContainsKey("localAiOffload") && root["localAiOffload"] is Dictionary<string, object>)
+                {
+                    var ai = (Dictionary<string, object>)root["localAiOffload"];
+                    if (ai.ContainsKey("paused") && ai["paused"] != null)
+                        bool.TryParse(ai["paused"].ToString(), out localAiPaused);
+                }
+
+                bool kaggleActive = string.Equals(edgeMode, "ACTIVE", StringComparison.OrdinalIgnoreCase);
+
+                lock (_kaggleLock)
+                {
+                    _cachedEdgeMode = edgeMode;
+                    _cachedKaggleActive = kaggleActive;
+                    _cachedActiveNodes = activeNodes;
+                    _cachedLocalAiPaused = localAiPaused;
+
+                    // 3-Minute Overlap Handover: pause ONLY redundant local AI/offload, keep :8088/:7700/cloudflared UP
+                    if (localAllUp && kaggleActive)
+                    {
+                        if (_overlapStartUtc == null) _overlapStartUtc = DateTime.UtcNow;
+                        else if (!localAiPaused && (DateTime.UtcNow - _overlapStartUtc.Value).TotalSeconds >= OverlapHandoverSeconds)
+                        {
+                            if (PostBridgeAction(gwPort, "/api/bridge/local-ai-pause", "{\"paused\":true,\"reason\":\"kaggle_3min_handover\"}"))
+                            {
+                                _cachedLocalAiPaused = true;
+                                handoverTriggered = true;
+                            }
+                        }
+                    }
+                    else
+                    {
+                        _overlapStartUtc = null;
+                        if (localAiPaused && !kaggleActive)
+                        {
+                            if (PostBridgeAction(gwPort, "/api/bridge/local-ai-pause", "{\"paused\":false,\"reason\":\"kaggle_inactive\"}"))
+                            {
+                                _cachedLocalAiPaused = false;
+                            }
+                        }
+                    }
+
+                    // Tray-assisted wake when desk.jdroid-x.com sets WAKING_REQUESTED (single-flight 180s cooldown)
+                    if (string.Equals(edgeMode, "WAKING_REQUESTED", StringComparison.OrdinalIgnoreCase)
+                        && (DateTime.UtcNow - _lastWakeLaunchUtc).TotalSeconds >= OverlapHandoverSeconds)
+                    {
+                        _lastWakeLaunchUtc = DateTime.UtcNow;
+                        wakeRequestedTrigger = true;
+                    }
+                }
+                return true;
+            }
+            catch { return false; }
+        }
+
+        public void OpenKaggleSessionPage()
+        {
+            try { Process.Start(new ProcessStartInfo(KaggleNotebookUrl) { UseShellExecute = true }); } catch { }
+        }
+
+        public void StartKaggleService(int gwPort)
+        {
+            PostBridgeAction(gwPort, "/api/bridge/wake", "{\"deskId\":\"tray-manual\",\"source\":\"tray_start\"}");
+            lock (_kaggleLock) { _lastWakeLaunchUtc = DateTime.UtcNow; }
+            OpenKaggleSessionPage();
+        }
+
+        public void StopKaggleService(int gwPort)
+        {
+            PostBridgeAction(gwPort, "/api/bridge/sleep", "{\"deskId\":\"kaggle-worker\",\"force\":true}");
+            PostBridgeAction(gwPort, "/api/bridge/local-ai-pause", "{\"paused\":false,\"reason\":\"kaggle_stopped\"}");
+            lock (_kaggleLock)
+            {
+                _overlapStartUtc = null;
+                _cachedEdgeMode = "SLEEP";
+                _cachedKaggleActive = false;
+                _cachedLocalAiPaused = false;
+            }
+            OpenKaggleSessionPage();
+        }
     }
 }

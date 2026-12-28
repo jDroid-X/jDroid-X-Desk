@@ -26,11 +26,14 @@ const { registerSystemHealthRoutes } = require('../routes/system-health-routes')
 const { SecurityGuardService } = require('../services/security-guard-service');
 const securityGuard = new SecurityGuardService();
 
+const { WsRelayHub } = require('../services/ws-relay-hub');
+
 // Autonomous In-Memory High-Speed Cloud Relay Hub (Desk 1 <--> Desk 2 AnyDesk Parity)
 const relayFrames = new Map();     // targetId -> { b64, rawBytes, timestamp }
 const relayInputs = new Map();     // targetId -> Array of queued input events
 const lastSessionStartSignal = new Map(); // targetId -> timestamp of last session_start wake
 const relayDevices = new Map();    // targetId -> { id, name, ip, lastSeen, os }
+const wsRelayHub = new WsRelayHub({ relayFrames, relayInputs, relayDevices });
 const relayClipboard = new Map();  // targetId -> { text, format, hash, timestamp, source }
 const relayMonitors = new Map();   // targetId -> activeMonitorIndex
 const relayCurtains = new Map();   // targetId -> boolean (privacy screen curtain)
@@ -2357,17 +2360,27 @@ class ServerController {
             const db = readDB();
             const nativePort = dbContext.getNativePort(db);
             const now = Date.now();
-            let activeCount = 0;
+            const uniqueActive = new Set();
             for (const dev of relayDevices.values()) {
-                if (now - dev.lastSeen < 60000) activeCount++;
+                if (now - dev.lastSeen < 60000) {
+                    const norm = String(dev.id || '').replace(/[^a-z0-9]/gi, '').toLowerCase();
+                    if (norm) uniqueActive.add(norm);
+                }
+            }
+            const uniqueFrames = new Set();
+            for (const k of relayFrames.keys()) {
+                const norm = String(k || '').replace(/[^a-z0-9]/gi, '').toLowerCase();
+                if (norm) uniqueFrames.add(norm);
             }
             res.status(200).json({
                 success: true,
                 status: 'ONLINE',
                 engine: 'NodeRelayHub',
                 hubMode: 'AUTONOMOUS_IN_MEMORY',
-                activeDevices: activeCount,
-                cachedFrames: relayFrames.size,
+                activeDevices: uniqueActive.size,
+                cachedFrames: uniqueFrames.size,
+                wsHosts: wsRelayHub.hosts.size,
+                wsViewers: wsRelayHub.viewers.size,
                 nativePort,
                 timestamp: new Date().toISOString()
             });
@@ -2977,6 +2990,9 @@ class ServerController {
             const metrics = HardwareMonitorService.getAdminMetrics(db, DEFAULT_SERVER_CONFIG.processingLimits);
             res.json({ success: true, data: metrics });
         });
+    }
+    static attachWebSocket(httpServer) {
+        wsRelayHub.attach(httpServer);
     }
 }
 

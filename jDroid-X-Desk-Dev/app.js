@@ -8557,6 +8557,29 @@ class ServerAdminController {
             };
         }
 
+        const wakeKaggleBtn = document.getElementById('web-header-wake-kaggle-btn');
+        if (wakeKaggleBtn) {
+            wakeKaggleBtn.onclick = async () => {
+                const labelEl = document.getElementById('web-header-wake-kaggle-text');
+                wakeKaggleBtn.disabled = true;
+                if (labelEl) labelEl.textContent = 'Waking...';
+                try {
+                    const res = await fetch('/api/bridge/wake', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ deskId: 'desk-web-portal', source: 'explicit_button' })
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    const mode = data && data.edge && data.edge.mode ? data.edge.mode : (res.ok ? 'WAKING_REQUESTED' : 'FAILED');
+                    if (labelEl) labelEl.textContent = res.ok ? `Kaggle: ${mode}` : `Wake Failed (${res.status})`;
+                } catch (err) {
+                    if (labelEl) labelEl.textContent = 'Wake Error';
+                } finally {
+                    setTimeout(() => { wakeKaggleBtn.disabled = false; }, 3000);
+                }
+            };
+        }
+
         const consoleRunBtn = document.getElementById('console-run-script-btn');
         if (consoleRunBtn) {
             consoleRunBtn.onclick = async () => {

@@ -144,8 +144,10 @@ app.get(['/ping', '/api/ping', '/api/relay/ping', '/wake', '/api/relay/wake'], (
     });
 });
 
-// 24/7 Option A Cloudflare Edge Bridge Status Proxy (reuses EdgeBridgeClient; never leaks secrets)
-app.get('/api/bridge/status', async (req, res) => {
+// 24/7 Option A Cloudflare Edge Bridge Status & Lifecycle Proxy (reuses EdgeBridgeClient; includes C-11 legacy alias)
+let localAiOffloadState = { paused: false, reason: '', updatedAt: null };
+
+app.get(['/api/bridge/status', '/api/relay/bridge/status'], async (req, res) => {
     const edgeStatus = await edgeBridgeClient.getStatus();
     const httpCode = edgeStatus.ok ? 200 : 502;
     res.status(httpCode).json({
@@ -155,9 +157,39 @@ app.get('/api/bridge/status', async (req, res) => {
         wsUrl: edgeBridgeClient.getWsUrl(),
         authConfigured: Boolean(edgeBridgeClient.bearerToken || edgeBridgeClient.hmacSecret),
         serverTimeOffsetMs: edgeBridgeClient.serverTimeOffsetMs,
+        localAiOffload: localAiOffloadState,
         edge: edgeStatus.ok ? edgeStatus.data : { error: edgeStatus.error || `HTTP ${edgeStatus.status}` },
         timestamp: new Date().toISOString()
     });
+});
+
+app.post(['/api/bridge/wake', '/api/relay/bridge/wake'], async (req, res) => {
+    const result = await edgeBridgeClient.wake({
+        deskId: (req.body && req.body.deskId) ? String(req.body.deskId) : 'desk-web-portal',
+        source: (req.body && req.body.source) ? String(req.body.source) : 'explicit_button'
+    });
+    res.status(result.ok ? 200 : (result.status || 502)).json({
+        success: result.ok,
+        edge: result.data || { error: result.error || `HTTP ${result.status}` }
+    });
+});
+
+app.post(['/api/bridge/sleep', '/api/relay/bridge/sleep'], async (req, res) => {
+    const result = await edgeBridgeClient.sleep({
+        deskId: (req.body && req.body.deskId) ? String(req.body.deskId) : 'kaggle-worker',
+        force: req.body ? Boolean(req.body.force) : true
+    });
+    res.status(result.ok ? 200 : (result.status || 502)).json({
+        success: result.ok,
+        edge: result.data || { error: result.error || `HTTP ${result.status}` }
+    });
+});
+
+app.post(['/api/bridge/local-ai-pause', '/api/relay/bridge/local-ai-pause'], (req, res) => {
+    const paused = Boolean(req.body && req.body.paused);
+    const reason = (req.body && req.body.reason) ? String(req.body.reason) : (paused ? 'kaggle_3min_handover' : 'manual_or_kaggle_inactive');
+    localAiOffloadState = { paused, reason, updatedAt: new Date().toISOString() };
+    res.json({ success: true, localAiOffload: localAiOffloadState });
 });
 
 // End-to-End System Dependencies & Integration Diagnostics API
@@ -372,6 +404,7 @@ const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(`[GATEWAY] Unified Gateway route mounted at http://localhost:${PORT}/jdroid-x-desk/index.html#remote-console`);
     startBackgroundWatchdogs();
 });
+ServerController.attachWebSocket(server);
 server.on('error', (err) => {
     if (err.code === 'EADDRINUSE') {
         console.log(`[INFO] Port ${PORT} already in use. Exiting duplicate gateway instance cleanly.`);
@@ -388,6 +421,7 @@ if (String(PORT) !== String(FALLBACK_PORT) && !process.env.NO_DUAL_PORT) {
         legacyServer = app.listen(FALLBACK_PORT, '0.0.0.0', () => {
             console.log(`[COMPAT] Backward-compatible legacy listener active on http://localhost:${FALLBACK_PORT}`);
         });
+        ServerController.attachWebSocket(legacyServer);
         legacyServer.on('error', (err) => {
             if (err.code === 'EADDRINUSE') {
                 console.log(`[INFO] Legacy port ${FALLBACK_PORT} already bound or in use by another instance.`);

@@ -139,6 +139,22 @@ class EdgeBridgeClient {
         }, { signed: true });
     }
 
+    wake(wakeInfo = {}) {
+        return this._request('POST', '/api/bridge/wake', {
+            env: this.appEnv,
+            requestedAt: this.nowMs(),
+            ...wakeInfo
+        }, { signed: true });
+    }
+
+    sleep(sleepInfo = {}) {
+        return this._request('POST', '/api/bridge/sleep', {
+            env: this.appEnv,
+            force: Boolean(sleepInfo.force),
+            ...sleepInfo
+        }, { signed: true });
+    }
+
     startHeartbeat(nodeInfoFn, { active = false } = {}) {
         this.stopHeartbeat();
         const intervalMs = Math.max(5, active ? this.activeHeartbeatSec : this.idleHeartbeatSec) * 1000;

@@ -25,6 +25,9 @@ $isDevWorkspace = if ($appEnv -eq 'development' -or $appEnv -eq 'dev') {
 } else {
     (Test-Path "$ws\compile_native.bat") -or (Test-Path "$ws\Native\5_Forms\MainForm.cs")
 }
+if ([string]::IsNullOrWhiteSpace($env:APP_ENV)) {
+    $env:APP_ENV = if ($isDevWorkspace) { 'development' } else { 'production' }
+}
 $localDbPath = Join-Path $env:LOCALAPPDATA "jDroid-X-Desk\database.json"
 $wsDbPath = "$ws\database.json"
 $dbJsonPath = if ($isDevWorkspace -and (Test-Path $wsDbPath)) { $wsDbPath } elseif (Test-Path $localDbPath) { $localDbPath } elseif (Test-Path $wsDbPath) { $wsDbPath } else { $null }
