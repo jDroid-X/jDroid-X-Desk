@@ -87,8 +87,8 @@ namespace JDroidXDesk.Native
 
         public static string GetCloudflaredBinaryPath()
         {
-            string local = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "DeskBridge", "cloudflared.exe");
-if (!File.Exists(local)) local = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "cloudflared.exe");
+            string local = DependencySupervisor.Instance.ResolveGatewayFile("cloudflared.exe")
+                ?? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "cloudflared.exe");
             if (File.Exists(local)) return local;
             string alt = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "cloudflared-windows-amd64.exe");
             if (File.Exists(alt)) return alt;

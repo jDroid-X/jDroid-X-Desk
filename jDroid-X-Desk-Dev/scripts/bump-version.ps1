@@ -33,8 +33,8 @@ if (-not (Test-Path $versionJsonPath)) {
     throw "version.json not found at $versionJsonPath"
 }
 
-$asmText = Get-Content -Path $assemblyInfoPath -Raw -Encoding UTF8
-$verText = Get-Content -Path $versionJsonPath -Raw -Encoding UTF8
+$asmText = [System.IO.File]::ReadAllText($assemblyInfoPath, [System.Text.Encoding]::UTF8)
+$verText = [System.IO.File]::ReadAllText($versionJsonPath, [System.Text.Encoding]::UTF8)
 $verMatch = [regex]::Match($asmText, '\[assembly:\s*AssemblyVersion\("(\d+)\.(\d+)\.(\d+)\.(\d+)"\)\]')
 if (-not $verMatch.Success) {
     throw "Could not parse AssemblyVersion from $assemblyInfoPath"

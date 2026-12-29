@@ -4,6 +4,6 @@ cd /d "%~dp0"
 if exist "%~dp0jDroid-X-Desk.exe" (
     start "" "%~dp0jDroid-X-Desk.exe" --mini %*
 ) else (
-    powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%~dp0DeskBridge\scripts\run-services.ps1" %*
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%~dp0gateway\scripts\run-services.ps1" %*
 )
 exit /b 0

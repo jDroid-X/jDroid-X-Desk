@@ -2,7 +2,14 @@
 <html lang="en" data-theme="dark" data-accent="yellow">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="jDroid-X">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="apple-touch-icon" href="assets/jdroidxlogo_trans.png">
     <meta name="description" content="jDroid-X-Desk: Streamlined Remote Desktop Sharing Console. Connect primary and secondary devices via System Address exchange and remote control.">
     <title>jDroid-X-Desk | Unified Remote Desktop Control Console</title>
     <!-- Google Fonts -->
@@ -583,6 +590,12 @@
                     <button type="button" class="dock-btn" id="dock-btn-fit-toggle" title="Smart Fit (Click for 1:1 Scroll)">
                         <i class="fa-solid fa-expand"></i>
                     </button>
+                    <button type="button" class="dock-btn" id="dock-btn-touch-mode" title="Touch Mode: Direct Touch (Click for Trackpad)">
+                        <i class="fa-solid fa-fingerprint"></i>
+                    </button>
+                    <button type="button" class="dock-btn" id="dock-btn-keyboard" title="Open Soft Keyboard & Special Keys">
+                        <i class="fa-solid fa-keyboard"></i>
+                    </button>
                     <button type="button" class="dock-btn" id="dock-btn-clipboard" title="Sync Clipboard">
                         <i class="fa-regular fa-clipboard"></i>
                     </button>
@@ -593,6 +606,18 @@
                         <i class="fa-solid fa-bolt"></i>
                     </button>
                 </div>
+            </div>
+
+            <!-- Mobile / Tablet Native Soft-Keyboard Bridge & Quick Special Keys Bar -->
+            <textarea id="mobile-kbd-bridge" class="mobile-kbd-bridge" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Remote Keyboard Input"></textarea>
+            <div id="mobile-special-keys-bar" class="mobile-special-keys-bar hidden">
+                <button type="button" class="special-key-pill" data-special-cmd="key_esc">Esc</button>
+                <button type="button" class="special-key-pill" data-special-cmd="key_tab">Tab</button>
+                <button type="button" class="special-key-pill" data-special-cmd="key_win">Win</button>
+                <button type="button" class="special-key-pill" data-special-cmd="key_alttab">Alt+Tab</button>
+                <button type="button" class="special-key-pill" data-special-cmd="sas_ctrl_alt_del">Ctrl+Alt+Del</button>
+                <button type="button" class="special-key-pill" data-special-cmd="taskmgr">TaskMgr</button>
+                <button type="button" class="special-key-pill is-close" data-special-cmd="hide">✕</button>
             </div>
 
             <!-- In-Session Chat Floating Panel -->
@@ -3928,6 +3953,7 @@
     <script src="views/console-view.js"></script>
     <script src="views/settings-view.js"></script>
     <script src="views/viewport-view.js"></script>
+    <script src="controllers/touch-input-controller.js"></script>
     <script src="controllers/app-controller.js"></script>
     <script src="controllers/session-controller.js"></script>
 

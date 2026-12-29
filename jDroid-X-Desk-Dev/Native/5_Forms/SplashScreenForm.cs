@@ -26,6 +26,7 @@ namespace JDroidXDesk.Native
         private Label lblStatusRelay;
         private Label lblStatusP2P;
         private Label lblFooterStatus;
+        private Label lblProgressPct;
         private ProgressBar progressBar;
         private volatile bool _isCanceled = false;
 
@@ -42,8 +43,8 @@ namespace JDroidXDesk.Native
 
             InitializeComponents();
 
-            // Absolute Fail-Safe Watchdog: Window-First <1.2s Cold-Boot Guarantee (AnyDesk REA / EMR-26)
-            System.Windows.Forms.Timer watchdog = new System.Windows.Forms.Timer { Interval = 1200 };
+            // Absolute Fail-Safe Watchdog: 4.5s Cold-Boot Guarantee with live heartbeat pulse & % completion
+            System.Windows.Forms.Timer watchdog = new System.Windows.Forms.Timer { Interval = 4500 };
             watchdog.Tick += (s, ev) =>
             {
                 watchdog.Stop();
@@ -126,20 +127,33 @@ namespace JDroidXDesk.Native
             lblStatusRelay = CreateCheckLabel("Local Embedded Relay Engine (Port 8088)", 76, pnlChecks);
             lblStatusP2P = CreateCheckLabel("P2P UDP NAT Mesh & Signaling Engine", 108, pnlChecks);
 
-            // Progress Bar
+            // Progress Bar + Percentage Label
             progressBar = new ProgressBar
             {
                 Location = new Point(24, 242),
-                Size = new Size(482, 8),
-                Style = ProgressBarStyle.Marquee,
-                MarqueeAnimationSpeed = 25
+                Size = new Size(430, 10),
+                Style = ProgressBarStyle.Continuous,
+                Minimum = 0,
+                Maximum = 100,
+                Value = 5
             };
             root.Controls.Add(progressBar);
+
+            lblProgressPct = new Label
+            {
+                Text = "5%",
+                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+                ForeColor = ThemePalette.ColorPrimary,
+                Location = new Point(460, 238),
+                Size = new Size(46, 18),
+                TextAlign = ContentAlignment.MiddleRight
+            };
+            root.Controls.Add(lblProgressPct);
 
             // Footer Status
             lblFooterStatus = new Label
             {
-                Text = "Auditing runtime dependencies...",
+                Text = "💓 Auditing runtime dependencies (5%)...",
                 Font = new Font("Segoe UI", 8.5f),
                 ForeColor = ThemePalette.ColorTextSecondary,
                 Location = new Point(24, 262),
@@ -190,51 +204,52 @@ namespace JDroidXDesk.Native
                 }
                 catch { }
 
-                UpdateFooter("Probing Public Cloud Ingress (" + customDomain + ")...");
-                Thread.Sleep(200);
+                UpdateProgress(15, "💓 Probing Public Cloud Ingress (" + customDomain + ")...");
+                Thread.Sleep(120);
 
-                // Step 1: Probe Public Edge Endpoint (desk.jdroid-x.com/api/health)
+                // Step 1 (25%): Probe Public Edge Endpoint (desk.jdroid-x.com/api/health)
                 string healthUrl = customDomain.TrimEnd('/') + "/api/health";
                 bool isIngressOnline = ProbeHttpEndpoint(healthUrl, 1500);
+                UpdateProgress(35, isIngressOnline ? "💚 Public Cloud Ingress heartbeat OK (35%)" : "🧡 Public Ingress offline — checking local host (35%)...");
 
-                // Step 2: Determine Node Profile (Host vs. Client Mode)
+                // Step 2 (50%): Determine Node Profile (Host vs. Client Mode) & probe local gateway :7700
                 bool isHostNode = HasHostServiceFiles();
+                string localGatewayHealth = string.Format("http://127.0.0.1:{0}/api/health", gatewayPort);
+                bool isGatewayAlive = ProbeHttpEndpoint(localGatewayHealth, 900);
 
-                if (isIngressOnline)
+                if (isIngressOnline && isGatewayAlive)
                 {
-                    // INGRESS IS ALREADY UP (Both Host and Remote Client can proceed immediately)
-                    UpdateCheck(lblStatusTunnel, string.Format("🟢  Public Cloud Ingress - Active ({0})", customDomain), ThemePalette.ColorSuccess);
-                    UpdateCheck(lblStatusGateway, string.Format("🟢  Central Ingress Gateway (Port {0}) - Operational", gatewayPort), ThemePalette.ColorSuccess);
+                    UpdateCheck(lblStatusTunnel, string.Format("🟢  Public Cloud Ingress - Heartbeat OK ({0})", customDomain), ThemePalette.ColorSuccess);
+                    UpdateCheck(lblStatusGateway, string.Format("🟢  Central Ingress Gateway (Port {0}) - Heartbeat OK", gatewayPort), ThemePalette.ColorSuccess);
                 }
                 else
                 {
-                    // INGRESS IS DOWN (Error 1033 / Unreachable)
                     if (isHostNode)
                     {
-                        // SCENARIO 2: Primary Host Laptop (Has service files: server.js, cloudflared)
-                        UpdateCheck(lblStatusTunnel, "🟡  Public Ingress Offline - Primary Host Node Detected", ThemePalette.ColorWarning);
-                        UpdateCheck(lblStatusGateway, "🚀  Starting background gateway & tunnel services...", ThemePalette.ColorPrimary);
-                        UpdateFooter("Fixing Cloudflare Error 1033 (Starting origin services)...");
+                        UpdateCheck(lblStatusTunnel, isIngressOnline ? string.Format("🟢  Public Cloud Ingress - Active ({0})", customDomain) : "🟡  Public Ingress Offline - Starting Host Tunnel", isIngressOnline ? ThemePalette.ColorSuccess : ThemePalette.ColorWarning);
+                        UpdateCheck(lblStatusGateway, isGatewayAlive ? string.Format("🟢  Central Ingress Gateway (Port {0}) - Heartbeat OK", gatewayPort) : "🚀  Starting background gateway & tunnel services...", isGatewayAlive ? ThemePalette.ColorSuccess : ThemePalette.ColorPrimary);
+                        UpdateProgress(50, "💓 Starting origin gateway & tunnel heartbeat (50%)...");
 
-                        StartHostServicesSilently(gatewayPort, customDomain);
-                        // Non-blocking Window-First: proceed immediately while gateway/tunnel finish initializing in background
-                        UpdateCheck(lblStatusTunnel, "🟡  Cloudflare Edge Connecting in Background", ThemePalette.ColorWarning);
-                        UpdateCheck(lblStatusGateway, string.Format("🟢  Central Ingress Gateway (Port {0}) - Starting", gatewayPort), ThemePalette.ColorSuccess);
+                        if (!isGatewayAlive || !isIngressOnline)
+                        {
+                            StartHostServicesSilently(gatewayPort, customDomain);
+                            isGatewayAlive = ProbeHttpEndpoint(localGatewayHealth, 1200);
+                        }
+                        UpdateCheck(lblStatusTunnel, isIngressOnline ? string.Format("🟢  Public Cloud Ingress - Active ({0})", customDomain) : "🟡  Cloudflare Edge Connecting in Background", isIngressOnline ? ThemePalette.ColorSuccess : ThemePalette.ColorWarning);
+                        UpdateCheck(lblStatusGateway, isGatewayAlive ? string.Format("🟢  Central Ingress Gateway (Port {0}) - Heartbeat OK", gatewayPort) : string.Format("🟡  Central Ingress Gateway (Port {0}) - Starting", gatewayPort), isGatewayAlive ? ThemePalette.ColorSuccess : ThemePalette.ColorWarning);
                     }
                     else
                     {
-                        // SCENARIO 1: Remote Client Desk (Standalone .exe without service files)
                         UpdateCheck(lblStatusTunnel, string.Format("⚠️  {0} is not active (Error 1033)", customDomain), ThemePalette.ColorWarning);
                         UpdateCheck(lblStatusGateway, "ℹ️  Relevant service files not found on this system (Client Mode)", ThemePalette.ColorTextSecondary);
-                        UpdateFooter(string.Format("⏳  Waiting for Central Host ({0}) to come online...", customDomain));
+                        UpdateProgress(50, string.Format("⏳  Waiting for Central Host ({0}) heartbeat...", customDomain));
 
-                        // Polling wait loop: Keep waiting until the primary host brings the site online
                         int pollCount = 0;
-                        while (!_isCanceled && pollCount < 45) // Poll up to 90 seconds
+                        while (!_isCanceled && pollCount < 45)
                         {
                             Thread.Sleep(2000);
                             pollCount++;
-                            UpdateFooter(string.Format("⏳  Waiting for Central Host to come online ({0}s)...", pollCount * 2));
+                            UpdateProgress(50, string.Format("💓 Waiting for Central Host heartbeat ({0}s)...", pollCount * 2));
 
                             if (ProbeHttpEndpoint(healthUrl, 1500))
                             {
@@ -255,19 +270,24 @@ namespace JDroidXDesk.Native
                     }
                 }
 
-                // Step 3: Local Embedded Relay Engine
-                UpdateFooter("Initializing Local Embedded Relay...");
-                Thread.Sleep(100);
-                UpdateCheck(lblStatusRelay, string.Format("🟢  Local Embedded Relay Engine (Port {0}) - Ready", relayPort), ThemePalette.ColorSuccess);
+                // Step 3 (75%): Local Embedded Relay Engine Heartbeat
+                UpdateProgress(75, "💓 Checking Local Embedded Relay heartbeat (75%)...");
+                bool isRelayAlive = ProbeHttpEndpoint(string.Format("http://127.0.0.1:{0}/api/ping", relayPort), 600);
+                UpdateCheck(lblStatusRelay, isRelayAlive
+                    ? string.Format("🟢  Local Embedded Relay Engine (Port {0}) - Heartbeat OK", relayPort)
+                    : string.Format("🟢  Local Embedded Relay Engine (Port {0}) - Initializing", relayPort), ThemePalette.ColorSuccess);
 
-                // Step 4: P2P NAT Mesh
-                UpdateFooter("Initializing P2P Signaling Engine...");
-                Thread.Sleep(100);
-                UpdateCheck(lblStatusP2P, "🟢  P2P UDP NAT Mesh & Signaling - Ready", ThemePalette.ColorSuccess);
+                // Step 4 (100%): P2P NAT Mesh & Unified Desk Identity
+                UpdateProgress(90, "💓 Verifying P2P Signaling & Unified Desk ID (90%)...");
+                string deskId = "";
+                try { deskId = DeskIdentityService.Instance.GetOrCreateIdentity().DeskId; } catch { }
+                UpdateCheck(lblStatusP2P, string.IsNullOrEmpty(deskId)
+                    ? "🟢  P2P UDP NAT Mesh & Signaling - Ready"
+                    : string.Format("🟢  P2P Mesh & Unified Desk ID ({0}) - Ready", deskId), ThemePalette.ColorSuccess);
 
                 // Completion
-                UpdateFooter("All systems verified healthy. Launching workspace...");
-                Thread.Sleep(400);
+                UpdateProgress(100, "✅ All heartbeat pulses verified (100%). Launching workspace...");
+                Thread.Sleep(250);
 
                 if (!_isCanceled && !this.IsDisposed && this.IsHandleCreated)
                 {
@@ -312,10 +332,10 @@ namespace JDroidXDesk.Native
             try
             {
                 string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-                bool hasServerJs = File.Exists(Path.Combine(baseDir, "DeskBridge", "server.js")) || File.Exists(Path.Combine(baseDir, "server.js"));
-                bool hasTunnelScript = File.Exists(Path.Combine(baseDir, "DeskBridge", "scripts", "jdroid-x-desk-tunnel.bat")) || File.Exists(Path.Combine(baseDir, "scripts", "jdroid-x-desk-tunnel.bat")) ||
-                                       File.Exists(Path.Combine(baseDir, "scripts", "run-services.bat"));
-                bool hasCloudflared = File.Exists(Path.Combine(baseDir, "DeskBridge", "cloudflared.exe")) || File.Exists(Path.Combine(baseDir, "cloudflared.exe"));
+                bool hasServerJs = DependencySupervisor.Instance.ResolveGatewayFile("server.js") != null;
+                bool hasTunnelScript = DependencySupervisor.Instance.ResolveGatewayFile("scripts", "jdroid-x-desk-tunnel.bat") != null ||
+                                       DependencySupervisor.Instance.ResolveGatewayFile("scripts", "run-services.bat") != null;
+                bool hasCloudflared = DependencySupervisor.Instance.ResolveGatewayFile("cloudflared.exe") != null;
 
                 return hasServerJs && (hasTunnelScript || hasCloudflared);
             }
@@ -388,6 +408,27 @@ namespace JDroidXDesk.Native
                         {
                             lblFooterStatus.Text = text;
                         }
+                    }
+                    catch { }
+                }));
+            }
+            catch { }
+        }
+
+        private void UpdateProgress(int pct, string text)
+        {
+            if (_isCanceled || this.IsDisposed || !this.IsHandleCreated) return;
+            int clamped = Math.Max(0, Math.Min(100, pct));
+            try
+            {
+                this.BeginInvoke(new Action(() =>
+                {
+                    try
+                    {
+                        if (_isCanceled || this.IsDisposed) return;
+                        if (progressBar != null && !progressBar.IsDisposed) progressBar.Value = clamped;
+                        if (lblProgressPct != null && !lblProgressPct.IsDisposed) lblProgressPct.Text = clamped + "%";
+                        if (lblFooterStatus != null && !lblFooterStatus.IsDisposed) lblFooterStatus.Text = text;
                     }
                     catch { }
                 }));

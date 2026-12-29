@@ -9,7 +9,7 @@ param(
 )
 
 $bridgeRoot = Split-Path -Parent $PSScriptRoot
-$ws = if ((Split-Path -Leaf $bridgeRoot) -eq 'DeskBridge') { Split-Path -Parent $bridgeRoot } else { $bridgeRoot }
+$ws = if ((Split-Path -Leaf $bridgeRoot) -in @('gateway', 'DeskBridge')) { Split-Path -Parent $bridgeRoot } else { $bridgeRoot }
 $log = "$ws\scripts\startup.log"
 Set-Location $ws
 
@@ -27,6 +27,14 @@ $isDevWorkspace = if ($appEnv -eq 'development' -or $appEnv -eq 'dev') {
 }
 if ([string]::IsNullOrWhiteSpace($env:APP_ENV)) {
     $env:APP_ENV = if ($isDevWorkspace) { 'development' } else { 'production' }
+}
+foreach ($secKey in @('BRIDGE_AUTH_TOKEN', 'HMAC_SECRET', 'BRIDGE_EDGE_URL')) {
+    if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($secKey, 'Process'))) {
+        $uVal = [Environment]::GetEnvironmentVariable($secKey, 'User')
+        if (-not [string]::IsNullOrWhiteSpace($uVal)) {
+            [Environment]::SetEnvironmentVariable($secKey, $uVal, 'Process')
+        }
+    }
 }
 $localDbPath = Join-Path $env:LOCALAPPDATA "jDroid-X-Desk\database.json"
 $wsDbPath = "$ws\database.json"
@@ -97,6 +105,22 @@ try {
     $tcp.Close()
 } catch {}
 
+function Start-HiddenProcess {
+    param(
+        [string]$FilePath,
+        [string]$Arguments,
+        [string]$WorkingDirectory
+    )
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $FilePath
+    $psi.Arguments = $Arguments
+    if ($WorkingDirectory) { $psi.WorkingDirectory = $WorkingDirectory }
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $psi.WindowStyle = [System.Diagnostics.ProcessWindowStyle]::Hidden
+    [void][System.Diagnostics.Process]::Start($psi)
+}
+
 if (-not $nodeListening) {
     Log-Message "Starting Node.js Gateway on Port $tunnelPort (Hidden)"
     $nodeBin = "node.exe"
@@ -104,7 +128,7 @@ if (-not $nodeListening) {
         $nodeBin = "C:\jDroid-X-AI-Tools\NodeJS\node.exe"
     }
     $serverScript = if (Test-Path "$bridgeRoot\server.js") { "$bridgeRoot\server.js" } else { "$ws\server.js" }
-Start-Process -FilePath $nodeBin -ArgumentList "`"$serverScript`"" -WorkingDirectory $ws -WindowStyle Hidden
+    Start-HiddenProcess -FilePath $nodeBin -Arguments "`"$serverScript`"" -WorkingDirectory $ws
     
     # Wait up to 3 seconds for port ready
     for ($w = 0; $w -lt 6; $w++) {
@@ -132,9 +156,9 @@ if ([string]::IsNullOrWhiteSpace($tunnelId)) {
         if (-not (Test-Path $cfBin)) { $cfBin = "cloudflared.exe" }
         $cfgPath = "$env:USERPROFILE\.cloudflared\config.yml"
         if (Test-Path $cfgPath) {
-            Start-Process -FilePath $cfBin -ArgumentList @("--config", $cfgPath, "tunnel", "run", $tunnelId) -WorkingDirectory $ws -WindowStyle Hidden
+            Start-HiddenProcess -FilePath $cfBin -Arguments "--config `"$cfgPath`" tunnel run $tunnelId" -WorkingDirectory $ws
         } else {
-            Start-Process -FilePath $cfBin -ArgumentList @("tunnel", "--protocol", "http2", "--url", "http://127.0.0.1:$tunnelPort") -WorkingDirectory $ws -WindowStyle Hidden
+            Start-HiddenProcess -FilePath $cfBin -Arguments "tunnel --protocol http2 --url http://127.0.0.1:$tunnelPort" -WorkingDirectory $ws
         }
         Log-Message "Cloudflare Edge Tunnel launched via Start-Process"
     } else {
@@ -151,7 +175,7 @@ if (-not $nativeExeExists -and -not $nativeTrayRunning) {
         Log-Message "Starting fallback System Tray notification supervisor"
         $trayScript = if (Test-Path "$bridgeRoot\scripts\tray_icon.ps1") { "$bridgeRoot\scripts\tray_icon.ps1" } else { "$ws\scripts\tray_icon.ps1" }
         if (Test-Path $trayScript) {
-            Start-Process powershell.exe -ArgumentList @("-STA", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", $trayScript, "-WorkspaceDir", $ws) -WindowStyle Hidden
+            Start-HiddenProcess -FilePath "powershell.exe" -Arguments "-STA -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$trayScript`" -WorkspaceDir `"$ws`"" -WorkingDirectory $ws
         }
     }
 }

@@ -1,0 +1,25 @@
+{
+  "name": "jDroid-X-Desk Remote Console",
+  "short_name": "jDroid-X",
+  "description": "Cross-platform Sovereign Remote Desktop & Touch/Keyboard Console for Mobile, Tablet, and Desktop.",
+  "start_url": "/jdroid-x-desk/index.html#remote-console",
+  "scope": "/jdroid-x-desk/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#070b12",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "/jdroid-x-desk/assets/jdroidxlogo_trans.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/jdroid-x-desk/assets/jdroidxlogo_trans.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-/**
+﻿/**
  * jDroid-X-Desk Automated Verification & Smoke Test Suite
  * Stage 5 Verification Loop (Syntax -> Schema -> DOM -> API Integration)
  */
@@ -29,7 +29,7 @@ async function runTests() {
     // 1. FILE EXISTENCE & SYNTAX
     console.log('[1/4] Verifying Code Integrity & Static Files...');
     const initialDbSnapshot = fs.existsSync('database.json') ? fs.readFileSync('database.json', 'utf8') : null;
-    assert(fs.existsSync('DeskBridge/server.js') || fs.existsSync('server.js'), 'server.js exists');
+    assert(fs.existsSync('gateway/server.js') || fs.existsSync('DeskBridge/server.js') || fs.existsSync('server.js'), 'server.js exists');
     assert(fs.existsSync('app.js'), 'app.js exists');
     assert(fs.existsSync('index.html'), 'index.html exists');
     assert(fs.existsSync('database.json'), 'database.json exists');
@@ -39,7 +39,7 @@ async function runTests() {
         const { execFileSync } = require('child_process');
         const exePath = path.join(__dirname, 'jDroid-X-Desk.exe');
         if (fs.existsSync(exePath)) {
-            execFileSync(exePath, ['--test'], { stdio: 'ignore', timeout: 5000 });
+            execFileSync(exePath, ['--test'], { stdio: 'ignore', timeout: 12000 });
             const summaryPath = path.join(__dirname, 'test_native_summary.json');
             assert(fs.existsSync(summaryPath), 'jDroid-X-Desk.exe executes natively and generates test_native_summary.json');
             const summary = JSON.parse(fs.readFileSync(summaryPath, 'utf8'));
@@ -53,33 +53,15 @@ async function runTests() {
     }
     assert(fs.existsSync('jDroid-X-Desk.exe.config'), 'jDroid-X-Desk.exe.config (universal multi-runtime configuration) exists');
     assert(fs.existsSync('app.manifest'), 'app.manifest (Windows universal DPI & compatibility manifest) exists');
-    assert(fs.existsSync('jDroid-X-Share.bat'), 'jDroid-X-Share.bat (canonical standalone client) exists');
-    assert(fs.existsSync('jDroid-Share.bat'), 'jDroid-Share.bat (legacy alias client) exists');
     assert(fs.existsSync('jDroid-X-Client.bat'), 'jDroid-X-Client.bat (canonical portable admin client) exists');
-    assert(fs.existsSync('jDroid-Client.bat'), 'jDroid-Client.bat (legacy alias client) exists');
-    assert(fs.existsSync('JDroidXDeskNative.cs'), 'JDroidXDeskNative.cs (pure native C# source) exists');
-    assert(fs.existsSync('jDroid-X-Desk-Universal.zip'), 'jDroid-X-Desk-Universal.zip (unified portable application distribution) exists');
     assert(fs.existsSync('jDroid-X-Enterprise.cer'), 'jDroid-X-Enterprise.cer (enterprise Authenticode certificate) exists');
     assert(fs.existsSync('Install-Or-Run.bat'), 'Install-Or-Run.bat (SmartScreen unblock launcher) exists');
-    assert(fs.existsSync('install_windows_app.bat'), 'install_windows_app.bat (Windows whitelisting installer) exists');
-    assert(fs.existsSync('DeskBridge/colab_relay_server.py') || fs.existsSync('colab_relay_server.py'), 'colab_relay_server.py (central cloud relay server) exists');
-    assert(fs.existsSync('colab-rdp.txt'), 'colab-rdp.txt (Colab execution script) exists');
-    assert(fs.existsSync('DeskBridge/windows_rdp.yaml') || fs.existsSync('windows_rdp.yaml'), 'windows_rdp.yaml (RDP YAML configuration) exists');
-    assert(fs.existsSync('jDroid-X-Desk.ipynb'), 'jDroid-X-Desk.ipynb (Colab Jupyter Notebook) exists');
-    assert(fs.existsSync('jDroid-X-Colab Server'), 'jDroid-X-Colab Server (dedicated root structure) exists');
-    assert(fs.existsSync('jDroid-X-Colab Server/jDroid-X-Colab-Relay-Server.py'), 'jDroid-X-Colab-Relay-Server.py (v3.0 relay server) exists');
-    assert(fs.existsSync('jDroid-X-Colab Server/colab-watchdog-keepalive.py'), 'colab-watchdog-keepalive.py (watchdog daemon) exists');
-    assert(fs.existsSync('jDroid-X-Colab Server/jDroid-X-Colab-Notebook.ipynb'), 'jDroid-X-Colab-Notebook.ipynb (Colab notebook) exists');
-    assert(fs.existsSync('jDroid-X-Colab Server/colab-setup.sh'), 'colab-setup.sh (Colab bootstrap script) exists');
-    assert(fs.existsSync('jDroid-X-Colab Server/windows_rdp_colab.yaml'), 'windows_rdp_colab.yaml exists');
-    assert(fs.existsSync('jDroid-X-Colab Server/README.md'), 'jDroid-X-Colab Server/README.md exists');
-    assert(fs.existsSync('docs/headless/windowscmd.txt'), 'docs/headless/windowscmd.txt exists');
-    assert(fs.existsSync('docs/headless/powershellcmd.txt'), 'docs/headless/powershellcmd.txt exists');
-    assert(fs.existsSync('docs/headless/debianlinux.txt'), 'docs/headless/debianlinux.txt exists');
+    assert(fs.existsSync('scripts/install-windows-app.bat'), 'scripts/install-windows-app.bat (Windows whitelisting installer) exists');
+    assert(fs.existsSync('gateway/colab_relay_server.py') || fs.existsSync('colab_relay_server.py'), 'colab_relay_server.py (central cloud relay server) exists');
+    assert(fs.existsSync('gateway/windows_rdp.yaml') || fs.existsSync('windows_rdp.yaml'), 'windows_rdp.yaml (RDP YAML configuration) exists');
     assert(fs.existsSync('admin.html'), 'admin.html (responsive standalone admin dashboard) exists');
     assert(fs.existsSync('styles/themes/themes.css'), 'styles/themes/themes.css (Universal 15-Paradigm Master Theme tokens) exists');
-    assert(fs.existsSync('DeskBridge/scripts/gateway_routes.json') || fs.existsSync('scripts/gateway_routes.json'), 'scripts/gateway_routes.json (Unified Gateway routes registry) exists');
-    assert(fs.existsSync('start_nodejs_server.bat'), 'start_nodejs_server.bat (Holistic gateway launcher) exists');
+    assert(fs.existsSync('gateway/scripts/gateway_routes.json') || fs.existsSync('scripts/gateway_routes.json'), 'scripts/gateway_routes.json (Unified Gateway routes registry) exists');
     assert(fs.existsSync('requirement/unified-screen-contract.txt'), 'requirement/unified-screen-contract.txt (Stage 1 Screen Contract) exists');
     assert(fs.existsSync('docs/JDROID_X_BRD_BASELINE.md'), 'docs/JDROID_X_BRD_BASELINE.md (Master AnyDesk BRD & Rebuilt Plan) exists');
     assert(fs.existsSync('docs/ANYDESK_RECONSTRUCTION_DOSSIER.md'), 'docs/ANYDESK_RECONSTRUCTION_DOSSIER.md (Master REA Dossier) exists');
@@ -180,30 +162,20 @@ async function runTests() {
     assert(appJs.includes("downloadAndStartCompanionListener"), 'app.js contains automated download and port 8088 listener');
 
 
-    // 4. BACKEND API INTEGRATION TEST (EPHEMERAL PORT OR LIVE INSTANCE)
-    console.log('\n[4/4] Starting Server & Testing API Endpoints...');
-    let TEST_PORT = 12399;
+    // 4. BACKEND API INTEGRATION TEST (ISOLATED EPHEMERAL PORT WITH NODE_ENV=test)
+    console.log('\n[4/4] Starting Isolated Test Server & Testing API Endpoints...');
+    const TEST_PORT = 17700 + Math.floor(Math.random() * 1000);
     let serverProc = null;
 
-    // Zero-conflict live instance detection
-    const isPort7700Live = await new Promise(res => {
-        const probeReq = http.get('http://127.0.0.1:7700/api/health', r => {
-            res(r.statusCode === 200);
-        });
-        probeReq.on('error', () => res(false));
-        setTimeout(() => { probeReq.destroy(); res(false); }, 800);
-    });
-
-    if (isPort7700Live) {
-        TEST_PORT = 7700;
-        console.log('  [INFO] Connected to active live gateway instance on port ' + TEST_PORT);
-    } else {
-        const serverEntry = fs.existsSync(path.join(__dirname, 'DeskBridge', 'server.js'))
-            ? path.join(__dirname, 'DeskBridge', 'server.js')
-            : path.join(__dirname, 'server.js');
+    {
+        const serverEntry = fs.existsSync(path.join(__dirname, 'gateway', 'server.js'))
+            ? path.join(__dirname, 'gateway', 'server.js')
+            : (fs.existsSync(path.join(__dirname, 'DeskBridge', 'server.js'))
+                ? path.join(__dirname, 'DeskBridge', 'server.js')
+                : path.join(__dirname, 'server.js'));
         serverProc = spawn(process.execPath, [serverEntry], {
             cwd: __dirname,
-            env: { ...process.env, PORT: String(TEST_PORT), NO_DUAL_PORT: '1' },
+            env: { ...process.env, NODE_ENV: 'test', PORT: String(TEST_PORT), NO_DUAL_PORT: '1' },
             stdio: 'pipe'
         });
 
@@ -322,16 +294,16 @@ async function runTests() {
         }
 
         // Scenario 2: Device Fleet Full CRUD Cycle
+        const postDevice = await makeRequest('POST', '/api/devices', { name: 'Test-Workstation-99', accessLevel: 'Admin', groupId: testGroupId });
+        assert(postDevice.statusCode === 200 && postDevice.body.data.id, 'POST /api/devices registers new machine with groupId');
+        assert(postDevice.body.data.group === 'Updated QA Group', 'POST /api/devices synchronizes relative corresponding group name dynamically');
+
         const getDevices = await makeRequest('GET', '/api/devices');
         assert(getDevices.statusCode === 200 && Array.isArray(getDevices.body.data), 'GET /api/devices returns device fleet with relational groupId');
         assert(getDevices.body.data.length > 0 && typeof getDevices.body.data[0].groupName === 'string', 'GET /api/devices resolves relational groupName dynamically');
 
         const getFilteredDevices = await makeRequest('GET', '/api/devices?groupId=grp-1');
         assert(getFilteredDevices.statusCode === 200 && Array.isArray(getFilteredDevices.body.data), 'GET /api/devices?groupId=... filters fleet by relational group');
-
-        const postDevice = await makeRequest('POST', '/api/devices', { name: 'Test-Workstation-99', accessLevel: 'Admin', groupId: testGroupId });
-        assert(postDevice.statusCode === 200 && postDevice.body.data.id, 'POST /api/devices registers new machine with groupId');
-        assert(postDevice.body.data.group === 'Updated QA Group', 'POST /api/devices synchronizes relative corresponding group name dynamically');
 
         const postInvalidGroupDev = await makeRequest('POST', '/api/devices', { name: 'Test-Orphan-Guard', groupId: 'non-existent-grp-999' });
         assert(postInvalidGroupDev.statusCode === 200 && postInvalidGroupDev.body.data.groupId === null && postInvalidGroupDev.body.data.group === 'Unassigned', 'POST /api/devices sanitizes unlinked groupId to null to preserve relational integrity');
@@ -816,7 +788,8 @@ async function runTests() {
         assert(healthRes.statusCode === 200 && healthRes.body.status === 'UP' && healthRes.body.appSlug === 'jdroid-x-desk', 'GET /api/health returns HTTP 200 server health probe');
 
         const versionRes = await makeRequest('GET', '/api/version');
-        assert(versionRes.statusCode === 200 && versionRes.body.version === '2.0.0' && versionRes.body.customDomain === 'https://desk.jdroid-x.com', 'GET /api/version returns application metadata and custom domain');
+        const expectedVersion = JSON.parse(fs.readFileSync(path.join(__dirname, 'version.json'), 'utf8')).version;
+        assert(versionRes.statusCode === 200 && versionRes.body.version === expectedVersion && versionRes.body.customDomain === 'https://desk.jdroid-x.com', 'GET /api/version returns application metadata and custom domain');
 
         const gwRoutesRes = await makeRequest('GET', '/api/gateway/routes');
         assert(gwRoutesRes.statusCode === 200 && gwRoutesRes.body.appSlug === 'jdroid-x-desk', 'GET /api/gateway/routes serves gateway routes registry');

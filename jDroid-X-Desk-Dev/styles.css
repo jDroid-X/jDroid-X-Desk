@@ -86,6 +86,7 @@ html, body {
 .app-layout {
     display: flex;
     min-height: 100vh;
+    min-height: 100dvh;
     width: 100%;
     max-width: 100%;
     position: relative;
@@ -239,6 +240,7 @@ html, body {
     display: flex;
     flex-direction: column;
     min-height: 100vh;
+    min-height: 100dvh;
     box-sizing: border-box;
     transition: margin var(--transition-fast), width var(--transition-fast), max-width var(--transition-fast);
 }
@@ -708,6 +710,7 @@ html, body {
     width: 100%;
     max-width: 580px;
     max-height: 85vh;
+    max-height: 88dvh;
     display: flex;
     flex-direction: column;
     box-shadow: var(--shadow-lg);
@@ -816,7 +819,7 @@ html, body {
     
     .main-wrapper {
         margin-left: 0;
-        padding-bottom: 28px;
+        padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
     }
     
     .mobile-only { display: flex; }
@@ -2455,6 +2458,15 @@ body.light-theme .web-marquee-footer {
     .web-marquee-footer {
         display: none;
     }
+    body.stream-active .bottom-nav {
+        display: none !important;
+    }
+    body.stream-active .main-wrapper {
+        padding-bottom: 0 !important;
+    }
+    body.stream-active .desk-action-ribbon {
+        padding: 4px 6px;
+    }
 }
 
 /* --- Device Profile: Ultra-wide & 4K Displays (>= 2200px) --- */
@@ -2526,6 +2538,17 @@ body.console-mode #app-container {
     justify-content: center;
     padding: 12px;
     box-sizing: border-box;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+}
+@media (max-height: 760px), (max-width: 820px) {
+    .landing-portal-overlay {
+        align-items: flex-start;
+        padding: 12px 10px 24px;
+    }
+    .portal-card-container {
+        margin: auto 0;
+    }
 }
 
 /* Dynamic Ambient Tint Overlay */
@@ -3313,7 +3336,9 @@ body.light-theme .portal-marquee-text {
     inset: 0;
     width: 100vw;
     height: 100vh;
-    z-index: 50;
+    height: 100dvh;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    z-index: 99999;
     background: #060911;
     color: #e2e8f0;
     display: flex;
@@ -3916,21 +3941,6 @@ aside.sidebar {
     transform: translateX(-100vw) !important;
 }
 
-.remote-workspace-container {
-    position: fixed !important;
-    inset: 0 !important;
-    width: 100vw !important;
-    height: 100vh !important;
-    z-index: 99999 !important;
-    background: #060911;
-    color: #e2e8f0;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    font-family: var(--font-main, 'Plus Jakarta Sans', system-ui, sans-serif);
-}
-
-
 /* ==========================================================================
    SLIDE IN / OUT SIDEBAR DRAWER & HEADER 3 LOCAL DESK DISPLAY
    ========================================================================== */
@@ -4446,19 +4456,113 @@ body.light-theme .ribbon-sidebar-toggle-btn {
 #remote-desktop-viewport-box,
 .remote-viewport-stage,
 .viewport-canvas-wrap {
+    overflow: hidden;
+    max-width: 100%;
+    max-height: 100dvh;
+    touch-action: none;
+}
+
+#remote-desktop-viewport-box.viewport-actual-size,
+.remote-black-viewport.viewport-actual-size {
     overflow: auto !important;
     -webkit-overflow-scrolling: touch;
     touch-action: pan-x pan-y;
-    max-width: 100%;
-    max-height: 100dvh;
+}
+
+#remote-stream-canvas,
+#live-screen-video {
+    touch-action: none;
+    transform-origin: center center;
+    transition: transform 0.08s ease-out;
+}
+
+/* Mobile / Tablet Virtual Keyboard Bridge & Special Keys Bar */
+.mobile-kbd-bridge {
+    position: fixed;
+    left: -9999px;
+    top: 0;
+    width: 1px;
+    height: 1px;
+    opacity: 0.01;
+    font-size: 16px; /* Prevents iOS Safari auto-zoom on focus */
+    pointer-events: none;
+}
+
+.mobile-special-keys-bar {
+    position: absolute;
+    bottom: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    max-width: calc(100% - 16px);
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    background: rgba(15, 23, 42, 0.92);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    border-radius: 999px;
+    backdrop-filter: blur(12px);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.mobile-special-keys-bar.hidden {
+    display: none !important;
+}
+
+.special-key-pill {
+    flex: 0 0 auto;
+    background: #1e293b;
+    color: #e2e8f0;
+    border: 1px solid #334155;
+    border-radius: 999px;
+    padding: 5px 11px;
+    min-height: 32px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+    touch-action: manipulation;
+    white-space: nowrap;
+}
+
+.special-key-pill:active,
+.special-key-pill:hover {
+    background: #0284c7;
+    color: #ffffff;
+    border-color: #38bdf8;
+}
+
+.special-key-pill.is-close {
+    background: rgba(239, 68, 68, 0.2);
+    color: #fca5a5;
+    border-color: rgba(239, 68, 68, 0.4);
+}
+
+/* Dynamic Settings-Driven Device Tier Hooks (synced with mobileBreakpointPx / tabletBreakpointPx) */
+html[data-device-tier="mobile"] .remote-console-2col-grid {
+    grid-template-columns: 1fr;
+}
+
+html[data-device-tier="mobile"] .floating-control-dock {
+    max-width: calc(100% - 12px);
+    overflow-x: auto;
+    padding: 4px 8px;
+    gap: 4px;
+}
+
+html[data-device-tier="tablet"][data-orientation="landscape"] .remote-console-2col-grid {
+    grid-template-columns: repeat(2, 1fr);
 }
 
 @media (orientation: landscape) {
-    .desk-action-ribbon { overflow-x: auto; flex-wrap: nowrap; }
+    .desk-action-ribbon { overflow-x: auto; flex-wrap: nowrap; -webkit-overflow-scrolling: touch; }
 }
 
 @media (orientation: portrait) {
-    .desk-action-ribbon { flex-wrap: wrap; row-gap: 6px; }
+    .desk-action-ribbon { overflow-x: auto; flex-wrap: nowrap; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+    .desk-action-ribbon::-webkit-scrollbar { display: none; }
 }
 
 /* AnyDesk / UltraViewer Floating Control Dock */

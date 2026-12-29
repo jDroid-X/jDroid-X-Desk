@@ -2,7 +2,7 @@
 $startup = [System.Environment]::GetFolderPath('Startup')
 $vbsPath = Join-Path $startup 'jdroid-x-tunnel-startup.vbs'
 $bridgeDir = Split-Path -Parent $PSScriptRoot
-$rootDir = if ((Split-Path -Leaf $bridgeDir) -eq 'DeskBridge') { Split-Path -Parent $bridgeDir } else { $bridgeDir }
+$rootDir = if ((Split-Path -Leaf $bridgeDir) -in @('gateway', 'DeskBridge')) { Split-Path -Parent $bridgeDir } else { $bridgeDir }
 $exePath = Join-Path $rootDir 'jDroid-X-Desk.exe'
 $batPath = Join-Path $PSScriptRoot "jdroid-x-desk-tunnel.bat"
 

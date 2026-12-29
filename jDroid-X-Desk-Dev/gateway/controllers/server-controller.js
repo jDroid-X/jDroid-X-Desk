@@ -1426,7 +1426,7 @@ class ServerController {
 
             // 2. Capability & Permission Separation (Desk-Mandetor Rules Rule 6)
             if (activeSession && activeSession.permissions) {
-                if (activeSession.permissions.keyboard === false && (eventObj.type === 'key' || eventObj.key)) {
+                if (activeSession.permissions.keyboard === false && (eventObj.type === 'key' || eventObj.type === 'text' || eventObj.key)) {
                     return res.status(403).json({ success: false, error: 'Keyboard input permission revoked by host.' });
                 }
                 if (activeSession.permissions.screen === false && (eventObj.type === 'mouse' || eventObj.action === 'click')) {
@@ -2454,11 +2454,11 @@ class ServerController {
         // 3. Desk ID Presence Lookup (Instant Partner Discovery — unified with jdroidxSignalingService SSOT)
         app.get(['/api/signaling/lookup/:deskId', '/api/relay/lookup/:deskId'], (req, res) => {
             const queryId = (req.params.deskId || '').trim();
-            const foundNode = jdroidxSignalingService && jdroidxSignalingService.lookupNode
-                ? jdroidxSignalingService.lookupNode(queryId)
+            const foundNode = jdroidxSignalingService && jdroidxSignalingService.lookupDesk
+                ? jdroidxSignalingService.lookupDesk(queryId)
                 : null;
 
-            if (foundNode && (Date.now() - foundNode.lastHeartbeat < 45000)) {
+            if (foundNode && foundNode.online) {
                 return res.status(200).json({
                     success: true,
                     online: true,
@@ -2467,7 +2467,7 @@ class ServerController {
                     publicIp: foundNode.publicIp,
                     tunnelUrl: foundNode.tunnelUrl,
                     capabilities: foundNode.capabilities,
-                    lastSeenSecondsAgo: Math.round((Date.now() - foundNode.lastHeartbeat) / 1000)
+                    lastSeenSecondsAgo: foundNode.lastSeenSecondsAgo
                 });
             }
 
@@ -2631,23 +2631,26 @@ class ServerController {
                 return 'JXD-' + s.toUpperCase();
             };
             try {
-                // SSOT: Read Canonical Workstation Identity from ROOT_DIR or %LOCALAPPDATA%\jDroid-X-Desk\
+                // SSOT: Read Canonical Workstation Identity from cwd, ROOT_DIR, or %LOCALAPPDATA%
                 const localAppData = process.env.LOCALAPPDATA || '';
                 const idCandidates = [
+                    path.join(process.cwd(), 'local_desk_identity.json'),
                     path.join(ROOT_DIR, 'local_desk_identity.json'),
-                    localAppData ? path.join(localAppData, 'jDroid-X-Desk', 'local_desk_identity.json') : ''
+                    localAppData ? path.join(localAppData, 'jDroid-X-Desk', 'local_desk_identity.json') : '',
+                    localAppData ? path.join(localAppData, 'Programs', 'jDroid-X-Desk', 'local_desk_identity.json') : ''
                 ].filter(Boolean);
                 for (const idPath of idCandidates) {
                     if (!fs.existsSync(idPath)) continue;
                     try {
                         const idData = JSON.parse(fs.readFileSync(idPath, 'utf8'));
                         if (idData && idData.deskId) {
-                            const branded = brandDeskId(idData.deskId);
+                            const canonicalId = String(idData.deskId).trim();
+                            const branded = brandDeskId(canonicalId);
                             return res.json({
                                 success: true,
-                                deskId: branded,
-                                rawDeskId: idData.deskId,
-                                deviceId: branded,
+                                deskId: canonicalId,
+                                rawDeskId: canonicalId,
+                                deviceId: canonicalId,
                                 hardwareId: branded,
                                 passcode: idData.passcode || '',
                                 machineName: idData.machineName || os.hostname()
@@ -2944,7 +2947,13 @@ class ServerController {
                 guacamole: 'start-guacamole.bat'
             };
             const batFile = scriptMap[engine] || 'start-google-colab.bat';
-            const scriptPath = path.join(ROOT_DIR, 'scripts', batFile);
+            let scriptPath = path.join(__dirname, '..', 'scripts', batFile);
+            if (!fs.existsSync(scriptPath)) {
+                scriptPath = path.join(ROOT_DIR, 'gateway', 'scripts', batFile);
+            }
+            if (!fs.existsSync(scriptPath)) {
+                scriptPath = path.join(ROOT_DIR, 'scripts', batFile);
+            }
 
             if (fs.existsSync(scriptPath)) {
                 try {

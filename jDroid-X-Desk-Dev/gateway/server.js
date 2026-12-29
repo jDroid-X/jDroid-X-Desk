@@ -10,8 +10,39 @@
 const express = require('express');
 const path = require('path');
 const fs = require('fs');
+const { exec } = require('child_process');
 const BRIDGE_ROOT = __dirname;
 const DESK_ROOT = path.resolve(__dirname, '..');
+
+function loadBridgeEnvFile() {
+    const candidates = [
+        process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'jDroid-X-Desk', 'bridge.env') : '',
+        path.join(BRIDGE_ROOT, '.env'),
+        path.join(DESK_ROOT, '.env')
+    ].filter(Boolean);
+    for (const filePath of candidates) {
+        try {
+            if (!fs.existsSync(filePath)) continue;
+            const lines = fs.readFileSync(filePath, 'utf8').split(/\r?\n/);
+            for (const rawLine of lines) {
+                const line = rawLine.trim();
+                if (!line || line.startsWith('#')) continue;
+                const eqIdx = line.indexOf('=');
+                if (eqIdx <= 0) continue;
+                const key = line.slice(0, eqIdx).trim();
+                let val = line.slice(eqIdx + 1).trim();
+                if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+                    val = val.slice(1, -1);
+                }
+                if (key && !process.env[key]) {
+                    process.env[key] = val;
+                }
+            }
+        } catch (_) {}
+    }
+}
+loadBridgeEnvFile();
+
 const dbContext = require('../models/db-context');
 const { ProcessSupervisor } = require('./services/process-supervisor');
 const { EdgeBridgeClient } = require('./services/edge-bridge-client');
@@ -48,19 +79,24 @@ app.use(express.json({ limit: '15mb' }));
 app.use(express.raw({ type: ['image/jpeg', 'image/*', 'application/octet-stream'], limit: '15mb' }));
 
 // GAP-11: Explicit static deny regex blocking DB, logs, identity, secrets, and server internals over HTTP/tunnel
-const STATIC_DENY_REGEX = /\/(database\.json|local_desk_identity\.json|server\.js|package(-lock)?\.json|cloudflared\.exe|compile_native\.bat|\.git|\.env|\.agent|deskbridge\/|models\/db-context\.js|controllers\/server-controller\.js|routes\/|native\/|requirement\/|archive rough\/)|(\.(log|stale|bak|bat|vbs|cer|cs|py|md|yaml|config|env))$/i;
+const STATIC_DENY_REGEX = /\/(database\.json|local_desk_identity\.json|server\.js|package(-lock)?\.json|cloudflared\.exe|compile_native\.bat|\.git|\.env|\.agent|gateway\/|deskbridge\/|models\/db-context\.js|controllers\/server-controller\.js|routes\/|native\/|requirement\/|archive rough\/)|(\.(log|stale|bak|bat|vbs|cer|cs|py|md|yaml|config|env))$/i;
 app.use((req, res, next) => {
     const cleanPath = decodeURIComponent(req.path || '');
     if (STATIC_DENY_REGEX.test(cleanPath) && !cleanPath.startsWith('/api/')) {
         return res.status(403).json({ success: false, error: 'Forbidden resource' });
     }
     // E-03: Basic CSRF Origin guard for state-changing API calls from untrusted origins
+    // Allows localhost, RFC-1918 LAN IPs (Mobile/Tablet clients), .local mDNS, Tailscale CGNAT, same-Host, and *.jdroid-x.com
     if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS' && req.path.startsWith('/api/')) {
         const origin = req.headers.origin;
         if (origin) {
-            const allowedOrigin = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin) ||
-                /^https:\/\/([a-z0-9-]+\.)?jdroid-x\.com$/i.test(origin);
-            if (!allowedOrigin) {
+            let originHost = '';
+            try { originHost = new URL(origin).host.toLowerCase(); } catch (_) {}
+            const reqHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').toLowerCase();
+            const isSameHost = Boolean(originHost && reqHost && originHost === reqHost);
+            const isLanOrLocal = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\]|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}|[a-z0-9-]+\.local)(:\d+)?$/i.test(origin);
+            const isTrustedDomain = /^https:\/\/([a-z0-9-]+\.)?jdroid-x\.com$/i.test(origin);
+            if (!isSameHost && !isLanOrLocal && !isTrustedDomain) {
                 return res.status(403).json({ success: false, error: 'Cross-origin request denied' });
             }
         }
@@ -87,6 +123,8 @@ app.get(['/styles.css', '/styles/styles.css', '/jdroid-x-desk/styles.css', '/jdr
 app.use(express.static(DESK_ROOT, { dotfiles: 'ignore', index: false }));
 app.use(['/assets', '/styles/assets', '/jdroid-x-desk/assets', '/views/assets'], express.static(path.join(DESK_ROOT, 'assets')));
 app.use('/views', express.static(path.join(DESK_ROOT, 'views')));
+app.use(['/controllers', '/jdroid-x-desk/controllers'], express.static(path.join(DESK_ROOT, 'controllers')));
+app.use(['/models', '/jdroid-x-desk/models'], express.static(path.join(DESK_ROOT, 'models')));
 app.use('/controllers', express.static(path.join(DESK_ROOT, 'controllers')));
 app.use('/models', express.static(path.join(DESK_ROOT, 'models')));
 app.use('/services', express.static(path.join(DESK_ROOT, 'services')));
@@ -185,10 +223,18 @@ app.post(['/api/bridge/sleep', '/api/relay/bridge/sleep'], async (req, res) => {
     });
 });
 
+app.get(['/api/bridge/local-ai-state', '/api/relay/bridge/local-ai-state'], (req, res) => {
+    res.json({ success: true, localAiOffload: localAiOffloadState });
+});
+
 app.post(['/api/bridge/local-ai-pause', '/api/relay/bridge/local-ai-pause'], (req, res) => {
     const paused = Boolean(req.body && req.body.paused);
     const reason = (req.body && req.body.reason) ? String(req.body.reason) : (paused ? 'kaggle_3min_handover' : 'manual_or_kaggle_inactive');
     localAiOffloadState = { paused, reason, updatedAt: new Date().toISOString() };
+    if (paused && process.platform === 'win32') {
+        // Pause/stop ONLY optional local AI offload processes; keep :8088, :7700, and cloudflared UP
+        exec('powershell -NoProfile -NonInteractive -Command "Get-Process ollama,ollama_llama_server -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue"', () => {});
+    }
     res.json({ success: true, localAiOffload: localAiOffloadState });
 });
 

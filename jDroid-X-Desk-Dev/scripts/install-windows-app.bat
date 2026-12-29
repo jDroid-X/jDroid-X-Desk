@@ -51,11 +51,27 @@ if exist "%SOURCE_DIR%\jDroid-X-Desk.exe.config" copy /Y "%SOURCE_DIR%\jDroid-X-
 if exist "%SOURCE_DIR%\app.manifest" copy /Y "%SOURCE_DIR%\app.manifest" "%INSTALL_DIR%\" >nul
 if exist "%SOURCE_DIR%\jDroid-X-Enterprise.cer" copy /Y "%SOURCE_DIR%\jDroid-X-Enterprise.cer" "%INSTALL_DIR%\" >nul
 if exist "%SOURCE_DIR%\version.json" copy /Y "%SOURCE_DIR%\version.json" "%INSTALL_DIR%\" >nul
-if exist "%SOURCE_DIR%\DeskBridge\colab_relay_server.py" (
-    copy /Y "%SOURCE_DIR%\DeskBridge\colab_relay_server.py" "%INSTALL_DIR%\" >nul
+if exist "%SOURCE_DIR%\gateway\colab_relay_server.py" (
+    copy /Y "%SOURCE_DIR%\gateway\colab_relay_server.py" "%INSTALL_DIR%\" >nul
 ) else if exist "%SOURCE_DIR%\colab_relay_server.py" (
     copy /Y "%SOURCE_DIR%\colab_relay_server.py" "%INSTALL_DIR%\" >nul
 )
+if exist "%INSTALL_DIR%\DeskBridge" rmdir /S /Q "%INSTALL_DIR%\DeskBridge" >nul 2>&1
+if exist "%SOURCE_DIR%\gateway" xcopy /E /I /Y "%SOURCE_DIR%\gateway" "%INSTALL_DIR%\gateway" >nul 2>&1
+if exist "%SOURCE_DIR%\config" xcopy /E /I /Y "%SOURCE_DIR%\config" "%INSTALL_DIR%\config" >nul 2>&1
+if exist "%SOURCE_DIR%\models" xcopy /E /I /Y "%SOURCE_DIR%\models" "%INSTALL_DIR%\models" >nul 2>&1
+if exist "%SOURCE_DIR%\controllers" xcopy /E /I /Y "%SOURCE_DIR%\controllers" "%INSTALL_DIR%\controllers" >nul 2>&1
+if exist "%SOURCE_DIR%\services" xcopy /E /I /Y "%SOURCE_DIR%\services" "%INSTALL_DIR%\services" >nul 2>&1
+if exist "%SOURCE_DIR%\views" xcopy /E /I /Y "%SOURCE_DIR%\views" "%INSTALL_DIR%\views" >nul 2>&1
+if exist "%SOURCE_DIR%\styles" xcopy /E /I /Y "%SOURCE_DIR%\styles" "%INSTALL_DIR%\styles" >nul 2>&1
+if exist "%SOURCE_DIR%\node_modules" if not exist "%INSTALL_DIR%\node_modules" xcopy /E /I /Y "%SOURCE_DIR%\node_modules" "%INSTALL_DIR%\node_modules" >nul 2>&1
+if exist "%SOURCE_DIR%\app.js" copy /Y "%SOURCE_DIR%\app.js" "%INSTALL_DIR%\" >nul
+if exist "%SOURCE_DIR%\index.html" copy /Y "%SOURCE_DIR%\index.html" "%INSTALL_DIR%\" >nul
+if exist "%SOURCE_DIR%\admin.html" copy /Y "%SOURCE_DIR%\admin.html" "%INSTALL_DIR%\" >nul
+if exist "%SOURCE_DIR%\features.html" copy /Y "%SOURCE_DIR%\features.html" "%INSTALL_DIR%\" >nul
+if exist "%SOURCE_DIR%\package.json" copy /Y "%SOURCE_DIR%\package.json" "%INSTALL_DIR%\" >nul
+if exist "%SOURCE_DIR%\Launch-Desk.bat" copy /Y "%SOURCE_DIR%\Launch-Desk.bat" "%INSTALL_DIR%\" >nul
+if exist "%SOURCE_DIR%\Launch-Desk.vbs" copy /Y "%SOURCE_DIR%\Launch-Desk.vbs" "%INSTALL_DIR%\" >nul
 if exist "%SOURCE_DIR%\assets" xcopy /E /I /Y "%SOURCE_DIR%\assets" "%INSTALL_DIR%\assets" >nul 2>&1
 
 :: Preserve existing database.json if already present, or initialize fresh

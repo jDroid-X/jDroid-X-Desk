@@ -9,7 +9,7 @@ param(
 
 if (-not $WorkspaceDir -or -not (Test-Path $WorkspaceDir)) {
     $bridgeDir = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
-    $WorkspaceDir = if ((Split-Path -Leaf $bridgeDir) -eq 'DeskBridge') { Split-Path -Parent $bridgeDir } else { $bridgeDir }
+    $WorkspaceDir = if ((Split-Path -Leaf $bridgeDir) -in @('gateway', 'DeskBridge')) { Split-Path -Parent $bridgeDir } else { $bridgeDir }
 }
 Set-Location -Path $WorkspaceDir
 if (-not (Test-Path (Join-Path $WorkspaceDir "scripts"))) { New-Item -ItemType Directory -Path (Join-Path $WorkspaceDir "scripts") -Force | Out-Null }
@@ -167,9 +167,16 @@ try {
     $RestartItem = New-Object System.Windows.Forms.MenuItem
     $RestartItem.Text = "Restart All Services"
     $RestartItem.Add_Click({
-        $psPath = Join-Path $WorkspaceDir "scripts\run-services.ps1"
+        $psPath = Join-Path $WorkspaceDir "gateway\scripts\run-services.ps1"
+        if (-not (Test-Path $psPath)) { $psPath = Join-Path $WorkspaceDir "scripts\run-services.ps1" }
         if (Test-Path $psPath) {
-            Start-Process "powershell.exe" -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", $psPath, "-Restart") -WindowStyle Hidden
+            $psi = New-Object System.Diagnostics.ProcessStartInfo
+            $psi.FileName = "powershell.exe"
+            $psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$psPath`" -Restart"
+            $psi.UseShellExecute = $false
+            $psi.CreateNoWindow = $true
+            $psi.WindowStyle = [System.Diagnostics.ProcessWindowStyle]::Hidden
+            [void][System.Diagnostics.Process]::Start($psi)
             $NotifyIcon.ShowBalloonTip(2000, "jDroid-X Services", "Services are restarting in the background...", [System.Windows.Forms.ToolTipIcon]::Info)
         }
     })

@@ -144,9 +144,8 @@ namespace JDroidXDesk.Native
                     if (Settings.connection.localInstalledFolder != curBase)
                     {
                         Settings.connection.localInstalledFolder = curBase;
-                        string relayPy = Path.Combine(curBase, "DeskBridge", "colab_relay_server.py");
-if (!File.Exists(relayPy)) relayPy = Path.Combine(curBase, "colab_relay_server.py");
-Settings.connection.localRelayScriptPath = relayPy;
+                        string relayPy = DependencySupervisor.Instance.ResolveGatewayFile("colab_relay_server.py") ?? Path.Combine(curBase, "colab_relay_server.py");
+                        Settings.connection.localRelayScriptPath = relayPy;
                     }
 
                     if (dict.ContainsKey("serverConfig") && dict["serverConfig"] != null)

@@ -363,7 +363,7 @@ namespace JDroidXDesk.Native
                     if (db != null && currentHostDesktop != null)
                     {
                         int nowPollTick = Environment.TickCount;
-                        bool hasLocalGateway = File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "DeskBridge", "server.js")) || File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "server.js"));
+                        bool hasLocalGateway = DependencySupervisor.Instance.ResolveGatewayFile("server.js") != null;
                         bool useLocalGateway = hasLocalGateway && (inputPollConsecutiveErrors < 3 || inputPollConsecutiveErrors % 30 == 0);
                         int baseIdlePoll = inputPollConsecutiveErrors > 0 ? Math.Min(5000, 1000 * inputPollConsecutiveErrors) : 500;
                         int pollIntervalMs = isInputActive ? ((!string.IsNullOrEmpty(activeHostLanRelayUrl) || useLocalGateway) ? 12 : 35) : baseIdlePoll;
@@ -968,6 +968,7 @@ namespace JDroidXDesk.Native
                         try { Process.Start("rundll32.exe", "user32.dll,LockWorkStation"); } catch { }
                         break;
                     case "cad":
+                    case "sas_ctrl_alt_del":
                         if (!InputInjectionService.Instance.TrySendCtrlAltDel())
                         {
                             try { Process.Start("taskmgr.exe"); } catch { }
@@ -1025,6 +1026,12 @@ namespace JDroidXDesk.Native
                         break;
                     case "key_win":
                         InputInjectionService.Instance.InjectKeyCombo(0x5B); // VK_LWIN
+                        break;
+                    case "key_esc":
+                        InputInjectionService.Instance.InjectKeyCombo(0x1B); // VK_ESCAPE
+                        break;
+                    case "key_tab":
+                        InputInjectionService.Instance.InjectKeyCombo(0x09); // VK_TAB
                         break;
                     case "key_alttab":
                         InputInjectionService.Instance.InjectKeyCombo(0x12, 0x09); // Alt + Tab
@@ -2506,15 +2513,41 @@ namespace JDroidXDesk.Native
 
         private volatile bool trayServicesTransitioning = false;
 
+        private static readonly Dictionary<string, Bitmap> _trayBallIconCache = new Dictionary<string, Bitmap>();
+        private static Bitmap GetStatusBallIcon(string colorKey)
+        {
+            Bitmap cached;
+            if (_trayBallIconCache.TryGetValue(colorKey, out cached) && cached != null) return cached;
+            Color fill = Color.FromArgb(234, 88, 12);
+            Color border = Color.FromArgb(194, 65, 12);
+            if (colorKey == "green") { fill = Color.FromArgb(22, 163, 74); border = Color.FromArgb(21, 128, 61); }
+            else if (colorKey == "red") { fill = Color.FromArgb(220, 38, 38); border = Color.FromArgb(185, 28, 28); }
+            Bitmap bmp = new Bitmap(16, 16);
+            using (Graphics g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                g.Clear(Color.Transparent);
+                using (SolidBrush br = new SolidBrush(fill))
+                using (Pen pen = new Pen(border, 1f))
+                {
+                    g.FillEllipse(br, 2, 2, 11, 11);
+                    g.DrawEllipse(pen, 2, 2, 11, 11);
+                }
+            }
+            _trayBallIconCache[colorKey] = bmp;
+            return bmp;
+        }
+
         private void SetupTraySupervisor()
         {
-            trayMenu = new ContextMenu();
-            trayMenu.MenuItems.Add("📱 Open Mini Desk", (s, e) => {
+            trayMenu = new ContextMenuStrip();
+            trayMenu.ShowImageMargin = true;
+            trayMenu.Items.Add("📱 Open Mini Desk", null, (s, e) => {
                 if (miniDeskForm != null) miniDeskForm.RestoreFromTray();
                 else ShowMiniDesk();
             });
-            trayMenu.MenuItems.Add("🖥️ Open Full Desk Console", (s, e) => { ShowFullConsole(); });
-            trayMenu.MenuItems.Add("📋 Copy My Desk ID", (s, e) => {
+            trayMenu.Items.Add("🖥️ Open Full Desk Console", null, (s, e) => { ShowFullConsole(); });
+            trayMenu.Items.Add("📋 Copy My Desk ID", null, (s, e) => {
                 if (currentHostDesktop != null && !string.IsNullOrEmpty(currentHostDesktop.RemoteId))
                 {
                     Clipboard.SetText(currentHostDesktop.RemoteId);
@@ -2525,7 +2558,7 @@ namespace JDroidXDesk.Native
                     ShowToast("Desk ID Unavailable", "Local Desk ID is still initializing.", "warning");
                 }
             });
-            trayMenu.MenuItems.Add("🛑 Disconnect Remote Session", (s, e) => {
+            trayMenu.Items.Add("🛑 Disconnect Remote Session", null, (s, e) => {
                 if (isSessionActive) DisconnectActiveSession();
                 if (isHostServingRemoteClient)
                 {
@@ -2533,44 +2566,52 @@ namespace JDroidXDesk.Native
                     if (miniDeskForm != null) miniDeskForm.RestoreFromTray();
                 }
             });
-            trayMenu.MenuItems.Add("🔄 Check for Updates... (v" + AutoUpdateManager.GetCurrentVersionString() + ")", (s, e) => { CheckForUpdates(false); });
+            trayMenu.Items.Add("🔄 Check for Updates... (v" + AutoUpdateManager.GetCurrentVersionString() + ")", null, (s, e) => { CheckForUpdates(false); });
 
-            // Unified Server Activity Submenu with Live Red/Orange/Green Status Balls & Metadata
-            MenuItem serverActivityMenu = new MenuItem("🟠 Server Activity • Checking...");
+            // Unified Server Activity Submenu with True Color Green/Orange/Red GDI+ Status Balls
+            ToolStripMenuItem serverActivityMenu = new ToolStripMenuItem("Server Activity • Checking...", GetStatusBallIcon("orange"));
             int trayGwPort = GetConfiguredLocalGatewayPort();
             int trayRelayPort = GetConfiguredRelayPort();
             string trayPublicUrl = (db != null && db.Settings != null && db.Settings.connection != null && !string.IsNullOrEmpty(db.Settings.connection.customDomain)) ? db.Settings.connection.customDomain.TrimEnd('/') : "https://desk.jdroid-x.com";
 
-            MenuItem miStatusGw = new MenuItem("🟠 Gateway (:" + trayGwPort + "): Checking...") { Enabled = false };
-            MenuItem miStatusRelay = new MenuItem("🟠 Relay (:" + trayRelayPort + "): Checking...") { Enabled = false };
-            MenuItem miStatusTunnel = new MenuItem("🟠 Tunnel (cloudflared): Checking...") { Enabled = false };
-            MenuItem miStatusKaggle = new MenuItem("🔴 Kaggle Service (DeskBridge): Inactive") { Enabled = false };
-            MenuItem miStatusLocalAi = new MenuItem("🟢 Local AI/Offload: Active") { Enabled = false };
-            serverActivityMenu.MenuItems.Add(miStatusGw);
-            serverActivityMenu.MenuItems.Add(miStatusRelay);
-            serverActivityMenu.MenuItems.Add(miStatusTunnel);
-            serverActivityMenu.MenuItems.Add(miStatusKaggle);
-            serverActivityMenu.MenuItems.Add(miStatusLocalAi);
-            serverActivityMenu.MenuItems.Add("-");
-            serverActivityMenu.MenuItems.Add("🟢 Start Kaggle Service (3h CPU)", (s, e) => {
+            ToolStripMenuItem miStatusGw = new ToolStripMenuItem("Gateway (:" + trayGwPort + "): Checking...", GetStatusBallIcon("orange"));
+            ToolStripMenuItem miStatusRelay = new ToolStripMenuItem("Relay (:" + trayRelayPort + "): Checking...", GetStatusBallIcon("orange"));
+            ToolStripMenuItem miStatusTunnel = new ToolStripMenuItem("Tunnel (cloudflared): Checking...", GetStatusBallIcon("orange"));
+            ToolStripMenuItem miStatusKaggle = new ToolStripMenuItem("Kaggle Service (DeskBridge): Inactive", GetStatusBallIcon("red"));
+            ToolStripMenuItem miStatusLocalAi = new ToolStripMenuItem("Local AI/Offload: Active", GetStatusBallIcon("green"));
+            serverActivityMenu.DropDownItems.Add(miStatusGw);
+            serverActivityMenu.DropDownItems.Add(miStatusRelay);
+            serverActivityMenu.DropDownItems.Add(miStatusTunnel);
+            serverActivityMenu.DropDownItems.Add(miStatusKaggle);
+            serverActivityMenu.DropDownItems.Add(miStatusLocalAi);
+            serverActivityMenu.DropDownItems.Add(new ToolStripSeparator());
+            serverActivityMenu.DropDownItems.Add("Start Kaggle Service (3h CPU)", GetStatusBallIcon("green"), (s, e) => {
                 int port = GetConfiguredLocalGatewayPort();
-                ThreadPool.QueueUserWorkItem(delegate { DependencySupervisor.Instance.StartKaggleService(port); });
+                ThreadPool.QueueUserWorkItem(delegate {
+                    bool ok = DependencySupervisor.Instance.StartKaggleService(port);
+                    if (!ok && !DependencySupervisor.Instance.CachedAuthConfigured)
+                        ShowToast("Kaggle Auth Warning", "Opened Kaggle Draft Session; local bridge.env/User secrets missing for Edge wake.", "warning");
+                });
                 ShowToast("Kaggle Service (DeskBridge)", "Signaled Edge wake & opened Kaggle Draft Session (3h CPU cap).", "info");
             });
-            serverActivityMenu.MenuItems.Add("🔴 Stop Kaggle Service", (s, e) => {
+            serverActivityMenu.DropDownItems.Add("Stop Kaggle Service", GetStatusBallIcon("red"), (s, e) => {
                 int port = GetConfiguredLocalGatewayPort();
-                ThreadPool.QueueUserWorkItem(delegate { DependencySupervisor.Instance.StopKaggleService(port); });
+                ThreadPool.QueueUserWorkItem(delegate {
+                    bool ok = DependencySupervisor.Instance.StopKaggleService(port);
+                    if (!ok && !DependencySupervisor.Instance.CachedAuthConfigured)
+                        ShowToast("Kaggle Auth Warning", "Opened Kaggle to stop session; local bridge secrets missing for Edge sleep sync.", "warning");
+                });
                 ShowToast("Kaggle Service (DeskBridge)", "Marked Edge SLEEP & opened Kaggle to stop session.", "info");
             });
-            serverActivityMenu.MenuItems.Add("-");
+            serverActivityMenu.DropDownItems.Add(new ToolStripSeparator());
 
-            serverActivityMenu.MenuItems.Add("🌐 Open Web Portal (Port " + trayGwPort + ")", (s, e) => {
+            serverActivityMenu.DropDownItems.Add("🌐 Open Web Portal (Port " + trayGwPort + ")", null, (s, e) => {
                 try { Process.Start("http://localhost:" + GetConfiguredLocalGatewayPort() + "/jdroid-x-desk/index.html"); } catch { }
             });
-            serverActivityMenu.MenuItems.Add("🎛️ Open Feature Matrix", (s, e) => {
+            serverActivityMenu.DropDownItems.Add("🎛️ Open Feature Matrix", null, (s, e) => {
                 try { Process.Start("http://localhost:" + GetConfiguredLocalGatewayPort() + "/features.html"); } catch { }
             });
-            serverActivityMenu.MenuItems.Add("🔗 Copy Public URL (" + trayPublicUrl.Replace("https://", "").Replace("http://", "") + ")", (s, e) => {
+            serverActivityMenu.DropDownItems.Add("🔗 Copy Public URL (" + trayPublicUrl.Replace("https://", "").Replace("http://", "") + ")", null, (s, e) => {
                 try
                 {
                     string dynUrl = (db != null && db.Settings != null && db.Settings.connection != null && !string.IsNullOrEmpty(db.Settings.connection.customDomain)) ? db.Settings.connection.customDomain.TrimEnd('/') : trayPublicUrl;
@@ -2579,11 +2620,12 @@ namespace JDroidXDesk.Native
                 }
                 catch { }
             });
-            serverActivityMenu.MenuItems.Add("-");
+            serverActivityMenu.DropDownItems.Add(new ToolStripSeparator());
 
-            serverActivityMenu.MenuItems.Add("▶️ Start All Services", (s, e) => {
+            serverActivityMenu.DropDownItems.Add("▶️ Start All Services", null, (s, e) => {
                 trayServicesTransitioning = true;
-                serverActivityMenu.Text = "🟠 Server Activity • Starting...";
+                serverActivityMenu.Image = GetStatusBallIcon("orange");
+                serverActivityMenu.Text = "Server Activity • Starting...";
                 ThreadPool.QueueUserWorkItem(delegate {
                     try { DependencySupervisor.Instance.EnsureHostServicesOnce(1500); } catch { }
                     finally { trayServicesTransitioning = false; }
@@ -2591,18 +2633,20 @@ namespace JDroidXDesk.Native
                 ShowToast("jDroid-X Services", "Starting Gateway, Relay & Tunnel...", "info");
             });
 
-            serverActivityMenu.MenuItems.Add("🔄 Restart All Services", (s, e) => {
+            serverActivityMenu.DropDownItems.Add("🔄 Restart All Services", null, (s, e) => {
                 try
                 {
                     trayServicesTransitioning = true;
-                    serverActivityMenu.Text = "🟠 Server Activity • Restarting...";
+                    serverActivityMenu.Image = GetStatusBallIcon("orange");
+                    serverActivityMenu.Text = "Server Activity • Restarting...";
                     string psPath = DependencySupervisor.Instance.ResolveRunServicesScript();
                     if (!string.IsNullOrEmpty(psPath) && File.Exists(psPath))
                     {
                         Process.Start(new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + psPath + "\" -Restart")
                         {
                             WindowStyle = ProcessWindowStyle.Hidden,
-                            CreateNoWindow = true
+                            CreateNoWindow = true,
+                            UseShellExecute = false
                         });
                         ShowToast("jDroid-X Services", "Services are restarting in the background...", "info");
                         ThreadPool.QueueUserWorkItem(delegate { Thread.Sleep(4000); trayServicesTransitioning = false; });
@@ -2616,7 +2660,7 @@ namespace JDroidXDesk.Native
                 catch { trayServicesTransitioning = false; }
             });
 
-            MenuItem autoStartItem = new MenuItem("🚀 Start with Windows (24/7 Host)");
+            ToolStripMenuItem autoStartItem = new ToolStripMenuItem("🚀 Start with Windows (24/7 Host)");
             autoStartItem.Checked = InstallationManager.IsAutoStartEnabled();
             autoStartItem.Click += (s, e) => {
                 bool nextState = !InstallationManager.IsAutoStartEnabled();
@@ -2629,27 +2673,24 @@ namespace JDroidXDesk.Native
                         "info");
                 }
             };
-            serverActivityMenu.MenuItems.Add(autoStartItem);
+            serverActivityMenu.DropDownItems.Add(autoStartItem);
 
-            serverActivityMenu.MenuItems.Add("🛑 Stop All Services", (s, e) => {
+            serverActivityMenu.DropDownItems.Add("🛑 Stop All Services", null, (s, e) => {
                 try
                 {
                     trayServicesTransitioning = true;
-                    serverActivityMenu.Text = "🟠 Server Activity • Stopping...";
+                    serverActivityMenu.Image = GetStatusBallIcon("orange");
+                    serverActivityMenu.Text = "Server Activity • Stopping...";
                     int stopPort = GetConfiguredLocalGatewayPort();
-                    Process.Start(new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command \"Get-NetTCPConnection -LocalPort " + stopPort + " -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }; Stop-Process -Name cloudflared -Force -ErrorAction SilentlyContinue\"")
-                    {
-                        WindowStyle = ProcessWindowStyle.Hidden,
-                        CreateNoWindow = true
-                    });
+                    DependencySupervisor.Instance.StopHostServices(stopPort);
                     ShowToast("jDroid-X Services", "Port " + stopPort + " gateway & cloudflared stopped.", "info");
                     ThreadPool.QueueUserWorkItem(delegate { Thread.Sleep(2500); trayServicesTransitioning = false; });
                 }
                 catch { trayServicesTransitioning = false; }
             });
 
-            // Refresh Red (Stopped) / Orange (In Progress / Partial) / Green (Active) status balls & metadata on every tray right-click
-            trayMenu.Popup += (s, e) => {
+            // Refresh true-color Red / Orange / Green GDI+ status balls & metadata on every tray right-click
+            trayMenu.Opening += (s, e) => {
                 int gwP = GetConfiguredLocalGatewayPort();
                 int relP = GetConfiguredRelayPort();
                 bool gwUp = IsLocalTcpPortOpen(gwP, 120);
@@ -2657,25 +2698,32 @@ namespace JDroidXDesk.Native
                 bool tunUp = false;
                 try { tunUp = Process.GetProcessesByName("cloudflared").Length > 0; } catch { }
 
-                miStatusGw.Text = (gwUp ? "🟢" : "🔴") + " Gateway (:" + gwP + "): " + (gwUp ? "Active" : "Stopped");
-                miStatusRelay.Text = (relUp ? "🟢" : "🔴") + " Relay (:" + relP + "): " + (relUp ? "Active" : "Stopped");
-                miStatusTunnel.Text = (tunUp ? "🟢" : "🔴") + " Tunnel (cloudflared): " + (tunUp ? "Active" : "Stopped");
+                miStatusGw.Image = GetStatusBallIcon(gwUp ? "green" : "red");
+                miStatusGw.Text = "Gateway (:" + gwP + "): " + (gwUp ? "Active" : "Stopped");
+                miStatusRelay.Image = GetStatusBallIcon(relUp ? "green" : "red");
+                miStatusRelay.Text = "Relay (:" + relP + "): " + (relUp ? "Active" : "Stopped");
+                miStatusTunnel.Image = GetStatusBallIcon(tunUp ? "green" : "red");
+                miStatusTunnel.Text = "Tunnel (cloudflared): " + (tunUp ? "Active" : "Stopped");
 
                 string kMode = DependencySupervisor.Instance.CachedEdgeMode ?? "SLEEP";
                 bool kActive = DependencySupervisor.Instance.CachedKaggleActive;
                 bool kWaking = string.Equals(kMode, "WAKING_REQUESTED", StringComparison.OrdinalIgnoreCase);
-                miStatusKaggle.Text = (kActive ? "🟢" : (kWaking ? "🟠" : "🔴")) + " Kaggle Service (DeskBridge): " + (kActive ? "Active" : (kWaking ? "Waking..." : "Inactive"));
-                miStatusLocalAi.Text = (DependencySupervisor.Instance.CachedLocalAiPaused ? "🟠" : "🟢") + " Local AI/Offload: " + (DependencySupervisor.Instance.CachedLocalAiPaused ? "Paused (Kaggle Handover)" : "Active");
+                miStatusKaggle.Image = GetStatusBallIcon(kActive ? "green" : (kWaking ? "orange" : "red"));
+                miStatusKaggle.Text = "Kaggle Service (DeskBridge): " + (kActive ? "Active" : (kWaking ? "Waking..." : "Inactive"));
+                bool aiPaused = DependencySupervisor.Instance.CachedLocalAiPaused;
+                miStatusLocalAi.Image = GetStatusBallIcon(aiPaused ? "orange" : "green");
+                miStatusLocalAi.Text = "Local AI/Offload: " + (aiPaused ? "Paused (Kaggle Handover)" : "Active");
 
                 int upCount = (gwUp ? 1 : 0) + (relUp ? 1 : 0) + (tunUp ? 1 : 0);
-                string ball;
+                string colorKey;
                 string label;
-                if (trayServicesTransitioning) { ball = "🟠"; label = "In Progress"; }
-                else if (upCount == 3) { ball = "🟢"; label = "Active (3/3)"; }
-                else if (upCount > 0) { ball = "🟠"; label = "Partial (" + upCount + "/3)"; }
-                else { ball = "🔴"; label = "Stopped (0/3)"; }
+                if (trayServicesTransitioning) { colorKey = "orange"; label = "In Progress"; }
+                else if (upCount == 3) { colorKey = "green"; label = "Active (3/3)"; }
+                else if (upCount > 0) { colorKey = "orange"; label = "Partial (" + upCount + "/3)"; }
+                else { colorKey = "red"; label = "Stopped (0/3)"; }
 
-                serverActivityMenu.Text = ball + " Server Activity • " + label;
+                serverActivityMenu.Image = GetStatusBallIcon(colorKey);
+                serverActivityMenu.Text = "Server Activity • " + label;
                 autoStartItem.Checked = InstallationManager.IsAutoStartEnabled();
 
                 bool localAllUp = (upCount == 3);
@@ -2709,13 +2757,13 @@ namespace JDroidXDesk.Native
             };
             kaggleSyncTimer.Start();
 
-            trayMenu.MenuItems.Add(serverActivityMenu);
-            trayMenu.MenuItems.Add("⚖️ License & Disclaimer", (s, e) => {
+            trayMenu.Items.Add(serverActivityMenu);
+            trayMenu.Items.Add("⚖️ License & Disclaimer", null, (s, e) => {
                 ShowLicenseAndDisclaimerDialog();
             });
 
-            trayMenu.MenuItems.Add("-");
-            trayMenu.MenuItems.Add("Exit Application", (s, e) => {
+            trayMenu.Items.Add(new ToolStripSeparator());
+            trayMenu.Items.Add("Exit Application", null, (s, e) => {
                 CleanShutdown();
             });
 
@@ -2738,7 +2786,7 @@ namespace JDroidXDesk.Native
             trayIcon = new NotifyIcon {
                 Text = "jDroid-X-Desk Remote Workstation",
                 Icon = appIcon,
-                ContextMenu = trayMenu,
+                ContextMenuStrip = trayMenu,
                 Visible = !MainForm.IsHeadlessMode
             };
             if (!MainForm.IsHeadlessMode)
@@ -2821,6 +2869,15 @@ namespace JDroidXDesk.Native
 
         private void ShowToast(string title, string message, string type = "info")
         {
+            try
+            {
+                if (this.IsHandleCreated && this.InvokeRequired)
+                {
+                    this.BeginInvoke((Action)(() => ModernNotificationToast.ShowToast(title, message, type)));
+                    return;
+                }
+            }
+            catch { }
             ModernNotificationToast.ShowToast(title, message, type);
         }
 

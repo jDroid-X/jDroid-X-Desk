@@ -18,5 +18,5 @@ If WScript.Arguments.Count > 0 Then
     Next
 End If
 
-WshShell.Run "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File """ & wsDir & "\DeskBridge\scripts\run-services.ps1""" & args, 0, False
+WshShell.Run "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File """ & wsDir & "\gateway\scripts\run-services.ps1""" & args, 0, False
 WScript.Quit 0

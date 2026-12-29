@@ -7,7 +7,9 @@ import os
 import sys
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-SERVICE_SCRIPT = os.path.join(BASE_DIR, "services", "colab-relay-service.py")
+SERVICE_SCRIPT = os.path.join(BASE_DIR, "gateway", "services", "colab-relay-service.py")
+if not os.path.exists(SERVICE_SCRIPT):
+    SERVICE_SCRIPT = os.path.join(BASE_DIR, "services", "colab-relay-service.py")
 
 if __name__ == "__main__":
     if os.path.exists(SERVICE_SCRIPT):

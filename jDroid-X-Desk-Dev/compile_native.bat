@@ -30,7 +30,7 @@ echo [1/3] Generating C# compiler arguments file...
     echo /res:database.json,database.json
     echo /res:version.json,version.json
     echo /res:config\tier-features-registry.json,config.tier-features-registry.json
-    echo /res:DeskBridge\services\colab-relay-service.py,colab_relay_server.py
+    echo /res:gateway\services\colab-relay-service.py,colab_relay_server.py
     echo /res:jDroid-X-Enterprise.cer,jDroid_X_Enterprise.cer
     echo /res:jDroid-X-Desk.exe.config,jDroid_X_Desk.exe.config
     echo /res:app.manifest,app.manifest

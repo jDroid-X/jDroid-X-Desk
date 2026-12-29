@@ -15,7 +15,14 @@ const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
 
-const IDENTITY_FILE_PATH = path.join(__dirname, '..', 'local_desk_identity.json');
+const IDENTITY_CANDIDATES = [
+    path.join(process.cwd(), 'local_desk_identity.json'),
+    path.join(__dirname, '..', '..', 'local_desk_identity.json'),
+    process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'jDroid-X-Desk', 'local_desk_identity.json') : '',
+    process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Programs', 'jDroid-X-Desk', 'local_desk_identity.json') : '',
+    path.join(__dirname, '..', 'local_desk_identity.json')
+].filter(Boolean);
+const IDENTITY_FILE_PATH = IDENTITY_CANDIDATES.find(p => fs.existsSync(p)) || IDENTITY_CANDIDATES[1];
 const MIN_9_DIGIT = 100000000;
 const SPAN_9_DIGIT = 900000000;
 
@@ -61,9 +68,10 @@ class DeskIdentityService {
         let deskId = '';
         let passcode = '';
 
-        if (fs.existsSync(IDENTITY_FILE_PATH)) {
+        const resolvedIdentityPath = IDENTITY_CANDIDATES.find(p => fs.existsSync(p)) || IDENTITY_FILE_PATH;
+        if (fs.existsSync(resolvedIdentityPath)) {
             try {
-                const raw = JSON.parse(fs.readFileSync(IDENTITY_FILE_PATH, 'utf8'));
+                const raw = JSON.parse(fs.readFileSync(resolvedIdentityPath, 'utf8'));
                 if (raw && (!raw.machineName || raw.machineName.toLowerCase() === currentHost.toLowerCase())) {
                     if (raw.deskId) deskId = DeskIdentityService.formatId(raw.deskId);
                     if (raw.passcode) passcode = String(raw.passcode).trim();

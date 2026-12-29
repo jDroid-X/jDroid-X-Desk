@@ -693,7 +693,7 @@ namespace JDroidXDesk.Native
         // System Tray
         private NotifyIcon trayIcon;
         public NotifyIcon TrayIcon { get { return trayIcon; } }
-        private ContextMenu trayMenu;
+        private ContextMenuStrip trayMenu;
         public static bool IsHeadlessMode = false;
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -2466,7 +2466,7 @@ namespace JDroidXDesk.Native
                 {
                     int rPort = db.Settings.connection.relayPort > 0 ? db.Settings.connection.relayPort : 8088;
                     string token = db.Settings.connection.tunnelToken;
-                    bool isMasterServer = File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "DeskBridge", "scripts", "run-services.ps1")) || File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "scripts", "run-services.ps1"));
+                    bool isMasterServer = DependencySupervisor.Instance.ResolveRunServicesScript() != null;
                     if (!isMasterServer || !string.IsNullOrEmpty(token))
                     {
                         CloudflareTunnelEngine.StartTunnel(rPort, string.IsNullOrEmpty(token) ? null : token);
@@ -3578,8 +3578,8 @@ namespace JDroidXDesk.Native
                 }
 
                 // 2. If Python is available on this workstation, also launch Python GPU/Colab acceleration script
-                string pyScript = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "DeskBridge", "colab_relay_server.py");
-if (!File.Exists(pyScript)) pyScript = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "colab_relay_server.py");
+                string pyScript = DependencySupervisor.Instance.ResolveGatewayFile("colab_relay_server.py")
+                    ?? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "colab_relay_server.py");
                 if (!File.Exists(pyScript))
                 {
                     string alt = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "services", "colab-relay-service.py");
@@ -4087,8 +4087,8 @@ if (!File.Exists(pyScript)) pyScript = Path.Combine(AppDomain.CurrentDomain.Base
                     try {
                         string scriptPath = "colab_relay_server.py";
                         if (!File.Exists(scriptPath)) {
-                            string alt = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "DeskBridge", "colab_relay_server.py");
-if (!File.Exists(alt)) alt = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "colab_relay_server.py");
+                            string alt = DependencySupervisor.Instance.ResolveGatewayFile("colab_relay_server.py")
+                                ?? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "colab_relay_server.py");
                             if (File.Exists(alt)) scriptPath = alt;
                         }
                         if (File.Exists(scriptPath)) {

@@ -237,35 +237,39 @@ namespace JDroidXDesk.Native
         }
 
         /// <summary>
-        /// Single SSOT resolver for DeskBridge assets (run-services.ps1, server.js, cloudflared.exe).
-        /// Priority: (1) JDROID_DESKBRIDGE_DIR env override, (2) exeDir\DeskBridge\..., (3) legacy exeDir\... (guarded against missing node_modules).
+        /// Single SSOT resolver for local Gateway assets (run-services.ps1, server.js, cloudflared.exe, colab_relay_server.py).
+        /// Priority: (1) JDROID_GATEWAY_DIR / JDROID_DESKBRIDGE_DIR env override, (2) exeDir\gateway\..., (3) legacy exeDir\DeskBridge\..., (4) legacy exeDir\....
         /// </summary>
-        public string ResolveDeskBridgeFile(params string[] relativeParts)
+        public string ResolveGatewayFile(params string[] relativeParts)
         {
             if (relativeParts == null || relativeParts.Length == 0) return null;
             string relPath = Path.Combine(relativeParts);
             bool needsNodeModules = relPath.EndsWith("server.js", StringComparison.OrdinalIgnoreCase) ||
                                     relPath.EndsWith("run-services.ps1", StringComparison.OrdinalIgnoreCase);
 
-            // 1. Explicit env override (e.g. pointing installed exe at segregated DeskBridge folder)
-            string envBridge = Environment.GetEnvironmentVariable("JDROID_DESKBRIDGE_DIR");
-            if (!string.IsNullOrWhiteSpace(envBridge))
+            // 1. Explicit env override
+            string envGateway = Environment.GetEnvironmentVariable("JDROID_GATEWAY_DIR");
+            if (string.IsNullOrWhiteSpace(envGateway)) envGateway = Environment.GetEnvironmentVariable("JDROID_DESKBRIDGE_DIR");
+            if (!string.IsNullOrWhiteSpace(envGateway))
             {
-                string envCandidate = Path.Combine(envBridge.Trim(), relPath);
+                string envCandidate = Path.Combine(envGateway.Trim(), relPath);
                 if (File.Exists(envCandidate)) return envCandidate;
             }
 
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
 
-            // 2. Segregated DeskBridge\ folder alongside exe
-            string segregated = Path.Combine(baseDir, "DeskBridge", relPath);
-            if (File.Exists(segregated))
+            // 2. Canonical segregated gateway\ folder (and legacy DeskBridge\ fallback)
+            foreach (string folder in new[] { "gateway", "DeskBridge" })
             {
-                if (!needsNodeModules ||
-                    Directory.Exists(Path.Combine(baseDir, "node_modules")) ||
-                    Directory.Exists(Path.Combine(baseDir, "DeskBridge", "node_modules")))
+                string segregated = Path.Combine(baseDir, folder, relPath);
+                if (File.Exists(segregated))
                 {
-                    return segregated;
+                    if (!needsNodeModules ||
+                        Directory.Exists(Path.Combine(baseDir, "node_modules")) ||
+                        Directory.Exists(Path.Combine(baseDir, folder, "node_modules")))
+                    {
+                        return segregated;
+                    }
                 }
             }
 
@@ -280,6 +284,11 @@ namespace JDroidXDesk.Native
             }
 
             return null;
+        }
+
+        public string ResolveDeskBridgeFile(params string[] relativeParts)
+        {
+            return ResolveGatewayFile(relativeParts);
         }
 
         public string ResolveRunServicesScript()
@@ -339,7 +348,9 @@ namespace JDroidXDesk.Native
                     if (!string.IsNullOrEmpty(runServicesPs1) && File.Exists(runServicesPs1))
                     {
                         string psWorkDir = Path.GetDirectoryName(Path.GetDirectoryName(runServicesPs1)) ?? baseDir;
-                        if (string.Equals(Path.GetFileName(psWorkDir), "DeskBridge", StringComparison.OrdinalIgnoreCase))
+                        string psDirName = Path.GetFileName(psWorkDir);
+                        if (string.Equals(psDirName, "gateway", StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(psDirName, "DeskBridge", StringComparison.OrdinalIgnoreCase))
                         {
                             DirectoryInfo parent = Directory.GetParent(psWorkDir);
                             if (parent != null) psWorkDir = parent.FullName;
@@ -375,7 +386,9 @@ namespace JDroidXDesk.Native
                         if (!string.IsNullOrEmpty(serverJs) && File.Exists(serverJs) && TryFindNodeExecutable(out nodeExe))
                         {
                             string srvWorkDir = Path.GetDirectoryName(serverJs) ?? baseDir;
-                            if (string.Equals(Path.GetFileName(srvWorkDir), "DeskBridge", StringComparison.OrdinalIgnoreCase))
+                            string srvDirName = Path.GetFileName(srvWorkDir);
+                            if (string.Equals(srvDirName, "gateway", StringComparison.OrdinalIgnoreCase) ||
+                                string.Equals(srvDirName, "DeskBridge", StringComparison.OrdinalIgnoreCase))
                             {
                                 DirectoryInfo parent = Directory.GetParent(srvWorkDir);
                                 if (parent != null) srvWorkDir = parent.FullName;
@@ -554,10 +567,12 @@ namespace JDroidXDesk.Native
         private bool _cachedKaggleActive = false;
         private bool _cachedLocalAiPaused = false;
         private int _cachedActiveNodes = 0;
+        private bool _cachedAuthConfigured = false;
         public string CachedEdgeMode { get { return _cachedEdgeMode; } }
         public bool CachedKaggleActive { get { return _cachedKaggleActive; } }
         public bool CachedLocalAiPaused { get { return _cachedLocalAiPaused; } }
         public int CachedActiveNodes { get { return _cachedActiveNodes; } }
+        public bool CachedAuthConfigured { get { return _cachedAuthConfigured; } }
 
         private static string HttpJsonRequest(string url, string method, string jsonBody, int timeoutMs = 1500)
         {
@@ -623,6 +638,10 @@ namespace JDroidXDesk.Native
                         bool.TryParse(ai["paused"].ToString(), out localAiPaused);
                 }
 
+                bool authConfigured = false;
+                if (root.ContainsKey("authConfigured") && root["authConfigured"] != null)
+                    bool.TryParse(root["authConfigured"].ToString(), out authConfigured);
+
                 bool kaggleActive = string.Equals(edgeMode, "ACTIVE", StringComparison.OrdinalIgnoreCase);
 
                 lock (_kaggleLock)
@@ -631,6 +650,7 @@ namespace JDroidXDesk.Native
                     _cachedKaggleActive = kaggleActive;
                     _cachedActiveNodes = activeNodes;
                     _cachedLocalAiPaused = localAiPaused;
+                    _cachedAuthConfigured = authConfigured;
 
                     // 3-Minute Overlap Handover: pause ONLY redundant local AI/offload, keep :8088/:7700/cloudflared UP
                     if (localAllUp && kaggleActive)
@@ -670,21 +690,36 @@ namespace JDroidXDesk.Native
             catch { return false; }
         }
 
+        public void StopHostServices(int stopPort)
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command \"Get-NetTCPConnection -LocalPort " + stopPort + " -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }; Stop-Process -Name cloudflared -Force -ErrorAction SilentlyContinue\"")
+                {
+                    WindowStyle = ProcessWindowStyle.Hidden,
+                    CreateNoWindow = true,
+                    UseShellExecute = false
+                });
+            }
+            catch { }
+        }
+
         public void OpenKaggleSessionPage()
         {
             try { Process.Start(new ProcessStartInfo(KaggleNotebookUrl) { UseShellExecute = true }); } catch { }
         }
 
-        public void StartKaggleService(int gwPort)
+        public bool StartKaggleService(int gwPort)
         {
-            PostBridgeAction(gwPort, "/api/bridge/wake", "{\"deskId\":\"tray-manual\",\"source\":\"tray_start\"}");
+            bool ok = PostBridgeAction(gwPort, "/api/bridge/wake", "{\"deskId\":\"tray-manual\",\"source\":\"tray_start\"}");
             lock (_kaggleLock) { _lastWakeLaunchUtc = DateTime.UtcNow; }
             OpenKaggleSessionPage();
+            return ok;
         }
 
-        public void StopKaggleService(int gwPort)
+        public bool StopKaggleService(int gwPort)
         {
-            PostBridgeAction(gwPort, "/api/bridge/sleep", "{\"deskId\":\"kaggle-worker\",\"force\":true}");
+            bool ok = PostBridgeAction(gwPort, "/api/bridge/sleep", "{\"deskId\":\"kaggle-worker\",\"force\":true}");
             PostBridgeAction(gwPort, "/api/bridge/local-ai-pause", "{\"paused\":false,\"reason\":\"kaggle_stopped\"}");
             lock (_kaggleLock)
             {
@@ -694,6 +729,7 @@ namespace JDroidXDesk.Native
                 _cachedLocalAiPaused = false;
             }
             OpenKaggleSessionPage();
+            return ok;
         }
     }
 }

@@ -80,6 +80,35 @@
             const dock = document.getElementById('floating-control-dock');
             if (dock) dock.classList.toggle('is-collapsed');
         }
+
+        setTouchModeState(mode = 'direct') {
+            const btn = document.getElementById('dock-btn-touch-mode');
+            if (!btn) return;
+            const isTrackpad = mode === 'trackpad';
+            btn.classList.toggle('is-active', isTrackpad);
+            btn.title = isTrackpad ? 'Touch Mode: Trackpad (Click for Direct Touch)' : 'Touch Mode: Direct Touch (Click for Trackpad)';
+            const icon = btn.querySelector('i');
+            if (icon) icon.className = isTrackpad ? 'fa-solid fa-hand-pointer' : 'fa-solid fa-fingerprint';
+        }
+
+        setStreamActiveUI(isActive) {
+            if (typeof document !== 'undefined' && document.body) {
+                document.body.classList.toggle('stream-active', !!isActive);
+            }
+        }
+
+        applyResponsiveBreakpoints(mobileBp = 520, tabletBp = 768) {
+            if (typeof window === 'undefined' || typeof document === 'undefined') return 'desktop';
+            const mBp = Math.max(320, Number(mobileBp) || 520);
+            const tBp = Math.max(mBp + 1, Number(tabletBp) || 768);
+            const w = window.innerWidth || document.documentElement.clientWidth || 1280;
+            const h = window.innerHeight || document.documentElement.clientHeight || 720;
+            const tier = w < mBp ? 'mobile' : (w <= 1024 || w < tBp ? 'tablet' : 'desktop');
+            const orient = w >= h ? 'landscape' : 'portrait';
+            document.documentElement.dataset.deviceTier = tier;
+            document.documentElement.dataset.orientation = orient;
+            return tier;
+        }
     }
 
     global.ViewportView = ViewportView;

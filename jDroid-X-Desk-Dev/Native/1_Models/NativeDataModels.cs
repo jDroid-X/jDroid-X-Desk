@@ -552,9 +552,8 @@ namespace JDroidXDesk.Native
             colabNotebookUrl = "https://colab.research.google.com/drive/1pQW73zTBEOWPpm0IffnrQrybB8khhLai";
             githubBackendUrl = "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main";
             localInstalledFolder = AppDomain.CurrentDomain.BaseDirectory;
-            localRelayScriptPath = File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "DeskBridge", "colab_relay_server.py"))
-    ? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "DeskBridge", "colab_relay_server.py")
-    : Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "colab_relay_server.py");
+            localRelayScriptPath = DependencySupervisor.Instance.ResolveGatewayFile("colab_relay_server.py")
+                ?? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "colab_relay_server.py");
         }
     }
 

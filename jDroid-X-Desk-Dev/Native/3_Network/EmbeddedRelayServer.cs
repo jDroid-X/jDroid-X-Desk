@@ -266,7 +266,7 @@ namespace JDroidXDesk.Native
 
             // 2. Secondary Admin & Engine Switch Listener (Port 12345):
             // Only bind when Node.js server.js is absent so Express owns :12345 cleanly without EADDRINUSE conflicts
-            bool hasNodeServer = File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "DeskBridge", "server.js")) || File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "server.js"));
+            bool hasNodeServer = DependencySupervisor.Instance.ResolveGatewayFile("server.js") != null;
             if (!hasNodeServer && _adminListener == null && !IsPortInUse(_adminPort))
             {
                 try
@@ -1029,6 +1029,7 @@ namespace JDroidXDesk.Native
                                 {
                                     eventToQueue = payload["event"] as Dictionary<string, object>;
                                     if (!eventToQueue.ContainsKey("targetId")) eventToQueue["targetId"] = target;
+                                    if (!eventToQueue.ContainsKey("type") && payload.ContainsKey("type")) eventToQueue["type"] = payload["type"];
                                 }
                                 string qKey = NormalizeInputQueueKey(target);
                                 lock (_syncLock)
@@ -1382,56 +1383,71 @@ namespace JDroidXDesk.Native
 
         private static string GetHtml5ViewerSource(string targetId)
         {
+            string safeTarget = (targetId ?? "").Replace("\\", "\\\\").Replace("'", "\\'");
             return "<!DOCTYPE html>\r\n" +
                    "<html lang=\"en\">\r\n" +
                    "<head>\r\n" +
                    "<meta charset=\"UTF-8\">\r\n" +
-                   "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\r\n" +
+                   "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover\">\r\n" +
                    "<title>jDroid-X-Desk | Live Remote Desktop Web Viewer</title>\r\n" +
                    "<style>\r\n" +
                    "* { box-sizing: border-box; margin: 0; padding: 0; }\r\n" +
-                   "body { background: #070b12; color: #f1f5f9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; overflow: hidden; height: 100vh; display: flex; flex-direction: column; }\r\n" +
-                   "#hud { height: 44px; background: rgba(15, 23, 42, 0.95); border-bottom: 1px solid rgba(56, 189, 248, 0.2); display: flex; align-items: center; justify-content: space-between; padding: 0 16px; font-size: 13px; z-index: 100; backdrop-filter: blur(12px); }\r\n" +
-                   ".badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 9999px; background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.4); color: #34d399; font-weight: 600; font-size: 11px; }\r\n" +
-                   ".pulse { width: 8px; height: 8px; border-radius: 50%; background: #10b981; box-shadow: 0 0 10px #10b981; animation: pulse 1.5s infinite; }\r\n" +
+                   "html, body { background: #070b12; color: #f1f5f9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; overflow: hidden; height: 100vh; height: 100dvh; width: 100vw; display: flex; flex-direction: column; touch-action: manipulation; }\r\n" +
+                   "#hud { min-height: 44px; background: rgba(15, 23, 42, 0.95); border-bottom: 1px solid rgba(56, 189, 248, 0.2); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 10px; font-size: 12px; z-index: 100; backdrop-filter: blur(12px); }\r\n" +
+                   ".hud-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }\r\n" +
+                   ".hud-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }\r\n" +
+                   ".badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 9999px; background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.4); color: #34d399; font-weight: 600; font-size: 11px; white-space: nowrap; }\r\n" +
+                   ".pulse { width: 8px; height: 8px; border-radius: 50%; background: #10b981; box-shadow: 0 0 10px #10b981; animation: pulse 1.5s infinite; flex-shrink: 0; }\r\n" +
                    "@keyframes pulse { 0% { opacity: 0.4; } 50% { opacity: 1; } 100% { opacity: 0.4; } }\r\n" +
-                   ".hud-title { font-weight: 700; color: #38bdf8; letter-spacing: 0.5px; }\r\n" +
-                   ".btn { background: #1e293b; color: #cbd5e1; border: 1px solid #334155; padding: 5px 12px; border-radius: 6px; cursor: pointer; font-size: 12px; transition: all 0.15s ease; }\r\n" +
-                   ".btn:hover { background: #334155; color: #fff; border-color: #38bdf8; }\r\n" +
-                   "#viewport-container { flex: 1; position: relative; display: flex; align-items: center; justify-content: center; background: #030712; }\r\n" +
-                   "#screen { max-width: 100%; max-height: 100%; object-fit: contain; cursor: crosshair; }\r\n" +
-                   "#stats { font-family: monospace; font-size: 11px; color: #94a3b8; }\r\n" +
+                   ".hud-title { font-weight: 700; color: #38bdf8; letter-spacing: 0.3px; white-space: nowrap; }\r\n" +
+                   ".btn { background: #1e293b; color: #cbd5e1; border: 1px solid #334155; padding: 6px 10px; min-height: 34px; border-radius: 6px; cursor: pointer; font-size: 12px; transition: all 0.15s ease; touch-action: manipulation; white-space: nowrap; }\r\n" +
+                   ".btn:hover, .btn.active { background: #334155; color: #fff; border-color: #38bdf8; }\r\n" +
+                   "#viewport-container { flex: 1; min-height: 0; position: relative; display: flex; align-items: center; justify-content: center; background: #030712; overflow: hidden; touch-action: none; }\r\n" +
+                   "#screen { max-width: 100%; max-height: 100%; object-fit: contain; cursor: crosshair; touch-action: none; user-select: none; -webkit-user-select: none; transform-origin: center center; }\r\n" +
+                   "#stats { font-family: monospace; font-size: 11px; color: #94a3b8; white-space: nowrap; }\r\n" +
+                   "#mobile-kbd-input { position: fixed; left: -9999px; top: 0; width: 1px; height: 1px; opacity: 0.01; font-size: 16px; }\r\n" +
+                   "@media (max-width: 640px) { .badge { display: none; } #hud { padding: 4px 8px; } .btn { padding: 5px 8px; font-size: 11px; } }\r\n" +
                    "</style>\r\n" +
                    "</head>\r\n" +
                    "<body>\r\n" +
                    "<div id=\"hud\">\r\n" +
-                   "  <div style=\"display:flex; align-items:center; gap:12px;\">\r\n" +
+                   "  <div class=\"hud-left\">\r\n" +
                    "    <div class=\"pulse\"></div>\r\n" +
-                   "    <span class=\"hud-title\">jDroid-X Live Web View</span>\r\n" +
-                   "    <span class=\"badge\">PORT 8088 NATIVE</span>\r\n" +
-                   "    <span id=\"stats\">Target: " + (string.IsNullOrEmpty(targetId) ? "AUTO" : targetId) + " | FPS: <span id=\"fps\">0</span> | Latency: <span id=\"lat\">0</span>ms</span>\r\n" +
+                   "    <span class=\"hud-title\">jDroid-X View</span>\r\n" +
+                   "    <span class=\"badge\">PORT 8088</span>\r\n" +
+                   "    <span id=\"stats\">Target: " + (string.IsNullOrEmpty(targetId) ? "AUTO" : targetId) + " | <span id=\"fps\">0</span> FPS | <span id=\"lat\">0</span>ms</span>\r\n" +
                    "  </div>\r\n" +
-                   "  <div style=\"display:flex; align-items:center; gap:8px;\">\r\n" +
-                   "    <button class=\"btn\" onclick=\"toggleFullscreen()\">⛶ Fullscreen</button>\r\n" +
+                   "  <div class=\"hud-right\">\r\n" +
+                   "    <button type=\"button\" class=\"btn\" id=\"btn-touch-mode\" onclick=\"toggleTouchMode()\">Touch: Direct</button>\r\n" +
+                   "    <button type=\"button\" class=\"btn\" onclick=\"focusKeyboard()\">⌨ Keys</button>\r\n" +
+                   "    <button type=\"button\" class=\"btn\" onclick=\"toggleFullscreen()\">⛶</button>\r\n" +
                    "  </div>\r\n" +
                    "</div>\r\n" +
                    "<div id=\"viewport-container\">\r\n" +
                    "  <img id=\"screen\" src=\"\" alt=\"Connecting to remote desk...\">\r\n" +
                    "</div>\r\n" +
+                   "<textarea id=\"mobile-kbd-input\" autocapitalize=\"off\" autocomplete=\"off\" autocorrect=\"off\" spellcheck=\"false\"></textarea>\r\n" +
                    "<script>\r\n" +
-                   "var targetId = '" + (targetId ?? "") + "';\r\n" +
+                   "var targetId = '" + safeTarget + "';\r\n" +
                    "var img = document.getElementById('screen');\r\n" +
                    "var fpsSpan = document.getElementById('fps');\r\n" +
                    "var latSpan = document.getElementById('lat');\r\n" +
+                   "var kbdInput = document.getElementById('mobile-kbd-input');\r\n" +
                    "var lastFrameTime = performance.now();\r\n" +
                    "var frames = 0;\r\n" +
                    "var isFetching = false;\r\n" +
+                   "var touchMode = 'direct';\r\n" +
+                   "var viewerToken = localStorage.getItem('jdx_view_id') || ('WEB-' + Math.random().toString(36).slice(2, 8));\r\n" +
+                   "try { localStorage.setItem('jdx_view_id', viewerToken); } catch(_) {}\r\n" +
+                   "fetch('/api/relay/connect', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ targetId: targetId || 'AUTO', sourceId: viewerToken, viewerType: 'mobile-html5' }) }).catch(function(){});\r\n" +
+                   "function toggleTouchMode() { touchMode = (touchMode === 'direct') ? 'trackpad' : 'direct'; document.getElementById('btn-touch-mode').textContent = 'Touch: ' + (touchMode === 'direct' ? 'Direct' : 'Trackpad'); }\r\n" +
+                   "function focusKeyboard() { kbdInput.value = ''; kbdInput.focus(); }\r\n" +
                    "function fetchFrame() {\r\n" +
                    "  if (isFetching) return;\r\n" +
                    "  isFetching = true;\r\n" +
                    "  var start = performance.now();\r\n" +
                    "  var url = '/api/relay/frame_bin?targetId=' + encodeURIComponent(targetId) + '&t=' + Date.now();\r\n" +
-                   "  fetch(url)\r\n" +
+                   "  fetch(url, { headers: { 'X-Source-Desk-Id': viewerToken } })\r\n" +
                    "    .then(function(res) { if (res.status === 200) return res.blob(); return null; })\r\n" +
                    "    .then(function(blob) {\r\n" +
                    "      if (blob) {\r\n" +
@@ -1439,8 +1455,7 @@ namespace JDroidXDesk.Native
                    "        img.src = URL.createObjectURL(blob);\r\n" +
                    "        if (oldSrc.indexOf('blob:') === 0) URL.revokeObjectURL(oldSrc);\r\n" +
                    "        frames++;\r\n" +
-                   "        var rtt = Math.round(performance.now() - start);\r\n" +
-                   "        latSpan.textContent = rtt;\r\n" +
+                   "        latSpan.textContent = Math.round(performance.now() - start);\r\n" +
                    "      }\r\n" +
                    "      isFetching = false;\r\n" +
                    "    })\r\n" +
@@ -1449,50 +1464,109 @@ namespace JDroidXDesk.Native
                    "setInterval(fetchFrame, 33);\r\n" +
                    "setInterval(function() {\r\n" +
                    "  var now = performance.now();\r\n" +
-                   "  var elapsed = (now - lastFrameTime) / 1000;\r\n" +
-                   "  var fps = Math.round(frames / elapsed);\r\n" +
-                   "  fpsSpan.textContent = fps;\r\n" +
+                   "  var elapsed = Math.max(0.1, (now - lastFrameTime) / 1000);\r\n" +
+                   "  fpsSpan.textContent = Math.round(frames / elapsed);\r\n" +
                    "  frames = 0;\r\n" +
                    "  lastFrameTime = now;\r\n" +
                    "}, 1000);\r\n" +
-                   "var lastMoveTs = 0;\r\n" +
+                   "var lastMoveTs = 0, cursorX = 640, cursorY = 360;\r\n" +
                    "function mapBtn(b) { return b === 2 ? 'Right' : (b === 1 ? 'Middle' : 'Left'); }\r\n" +
-                   "function sendInput(action, ev) {\r\n" +
-                   "  var rect = img.getBoundingClientRect();\r\n" +
-                   "  if (!rect.width || !rect.height) return;\r\n" +
-                   "  var fw = img.naturalWidth || 1280;\r\n" +
-                   "  var fh = img.naturalHeight || 720;\r\n" +
-                   "  var scaleX = fw / rect.width;\r\n" +
-                   "  var scaleY = fh / rect.height;\r\n" +
-                   "  var rx = Math.round((ev.clientX - rect.left) * scaleX);\r\n" +
-                   "  var ry = Math.round((ev.clientY - rect.top) * scaleY);\r\n" +
-                   "  var evBody = { action: action, x: rx, y: ry, frameW: fw, frameH: fh, btn: mapBtn(ev.button) };\r\n" +
-                   "  if (action === 'wheel') evBody.delta = ev.deltaY < 0 ? 120 : -120;\r\n" +
-                   "  var payload = { targetId: targetId, type: action === 'wheel' ? 'wheel' : 'mouse', event: evBody };\r\n" +
+                   "function postInput(payload) {\r\n" +
                    "  fetch('/api/relay/push_input', {\r\n" +
                    "    method: 'POST',\r\n" +
-                   "    headers: { 'Content-Type': 'application/json' },\r\n" +
+                   "    headers: { 'Content-Type': 'application/json', 'X-Source-Desk-Id': viewerToken },\r\n" +
                    "    body: JSON.stringify(payload)\r\n" +
                    "  }).catch(function() {});\r\n" +
                    "}\r\n" +
+                   "function mapClientToFrame(cx, cy) {\r\n" +
+                   "  var rect = img.getBoundingClientRect();\r\n" +
+                   "  if (!rect.width || !rect.height) return null;\r\n" +
+                   "  var fw = img.naturalWidth || 1280;\r\n" +
+                   "  var fh = img.naturalHeight || 720;\r\n" +
+                   "  var rx = Math.max(0, Math.min(fw, Math.round((cx - rect.left) * (fw / rect.width))));\r\n" +
+                   "  var ry = Math.max(0, Math.min(fh, Math.round((cy - rect.top) * (fh / rect.height))));\r\n" +
+                   "  return { x: rx, y: ry, fw: fw, fh: fh };\r\n" +
+                   "}\r\n" +
+                   "function sendInput(action, ev) {\r\n" +
+                   "  var pt = mapClientToFrame(ev.clientX, ev.clientY);\r\n" +
+                   "  if (!pt) return;\r\n" +
+                   "  cursorX = pt.x; cursorY = pt.y;\r\n" +
+                   "  var evType = (action === 'wheel') ? 'wheel' : 'mouse';\r\n" +
+                   "  var evBody = { type: evType, action: action, x: pt.x, y: pt.y, frameW: pt.fw, frameH: pt.fh, btn: mapBtn(ev.button || 0) };\r\n" +
+                   "  if (action === 'wheel') evBody.delta = ev.deltaY < 0 ? 120 : -120;\r\n" +
+                   "  postInput({ targetId: targetId, type: evType, event: evBody });\r\n" +
+                   "}\r\n" +
                    "function sendKey(action, ev) {\r\n" +
-                   "  var payload = { targetId: targetId, type: 'key', event: { action: action, keyCode: ev.keyCode, key: ev.key, shift: ev.shiftKey, ctrl: ev.ctrlKey, alt: ev.altKey } };\r\n" +
-                   "  fetch('/api/relay/push_input', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }).catch(function() {});\r\n" +
+                   "  var evBody = { type: 'key', action: action, keyCode: ev.keyCode, key: ev.key, shift: !!ev.shiftKey, ctrl: !!ev.ctrlKey, alt: !!ev.altKey };\r\n" +
+                   "  postInput({ targetId: targetId, type: 'key', event: evBody });\r\n" +
                    "}\r\n" +
                    "img.addEventListener('mousedown', function(e) { sendInput('down', e); e.preventDefault(); });\r\n" +
                    "img.addEventListener('mouseup', function(e) { sendInput('up', e); e.preventDefault(); });\r\n" +
                    "img.addEventListener('dblclick', function(e) { sendInput('dblclick', e); e.preventDefault(); });\r\n" +
-                   "img.addEventListener('mousemove', function(e) { var now = Date.now(); if (now - lastMoveTs >= 30) { lastMoveTs = now; sendInput('move', e); } });\r\n" +
+                   "img.addEventListener('mousemove', function(e) { var now = Date.now(); if (now - lastMoveTs >= 25) { lastMoveTs = now; sendInput('move', e); } });\r\n" +
                    "img.addEventListener('wheel', function(e) { sendInput('wheel', e); e.preventDefault(); }, { passive: false });\r\n" +
-                   "img.addEventListener('touchstart', function(e) { if (e.touches && e.touches.length === 1) { sendInput('down', { clientX: e.touches[0].clientX, clientY: e.touches[0].clientY, button: 0 }); e.preventDefault(); } }, { passive: false });\r\n" +
-                   "img.addEventListener('touchmove', function(e) { var now = Date.now(); if (e.touches && e.touches.length === 1 && now - lastMoveTs >= 30) { lastMoveTs = now; sendInput('move', { clientX: e.touches[0].clientX, clientY: e.touches[0].clientY, button: 0 }); e.preventDefault(); } }, { passive: false });\r\n" +
-                   "img.addEventListener('touchend', function(e) { if (e.changedTouches && e.changedTouches.length === 1) { sendInput('up', { clientX: e.changedTouches[0].clientX, clientY: e.changedTouches[0].clientY, button: 0 }); e.preventDefault(); } }, { passive: false });\r\n" +
+                   "var tStartX = 0, tStartY = 0, tLastX = 0, tLastY = 0, tMoved = false, lpTimer = null, twoFingerY = 0;\r\n" +
+                   "img.addEventListener('touchstart', function(e) {\r\n" +
+                   "  e.preventDefault();\r\n" +
+                   "  if (e.touches.length === 2) {\r\n" +
+                   "    clearTimeout(lpTimer);\r\n" +
+                   "    twoFingerY = (e.touches[0].clientY + e.touches[1].clientY) / 2;\r\n" +
+                   "    return;\r\n" +
+                   "  }\r\n" +
+                   "  if (e.touches.length !== 1) return;\r\n" +
+                   "  var t = e.touches[0]; tStartX = tLastX = t.clientX; tStartY = tLastY = t.clientY; tMoved = false;\r\n" +
+                   "  if (touchMode === 'direct') {\r\n" +
+                   "    sendInput('move', { clientX: t.clientX, clientY: t.clientY, button: 0 });\r\n" +
+                   "    lpTimer = setTimeout(function() { if (!tMoved) { sendInput('click', { clientX: t.clientX, clientY: t.clientY, button: 2 }); tMoved = true; } }, 520);\r\n" +
+                   "  }\r\n" +
+                   "}, { passive: false });\r\n" +
+                   "img.addEventListener('touchmove', function(e) {\r\n" +
+                   "  e.preventDefault();\r\n" +
+                   "  if (e.touches.length === 2) {\r\n" +
+                   "    var midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;\r\n" +
+                   "    var dy = midY - twoFingerY;\r\n" +
+                   "    if (Math.abs(dy) >= 12) { twoFingerY = midY; postInput({ targetId: targetId, type: 'wheel', event: { type: 'wheel', action: 'wheel', x: cursorX, y: cursorY, frameW: img.naturalWidth || 1280, frameH: img.naturalHeight || 720, delta: dy > 0 ? 120 : -120 } }); }\r\n" +
+                   "    return;\r\n" +
+                   "  }\r\n" +
+                   "  if (e.touches.length !== 1) return;\r\n" +
+                   "  var t = e.touches[0];\r\n" +
+                   "  if (Math.hypot(t.clientX - tStartX, t.clientY - tStartY) > 10) { tMoved = true; clearTimeout(lpTimer); }\r\n" +
+                   "  var now = Date.now(); if (now - lastMoveTs < 25) return; lastMoveTs = now;\r\n" +
+                   "  if (touchMode === 'trackpad') {\r\n" +
+                   "    var fw = img.naturalWidth || 1280, fh = img.naturalHeight || 720;\r\n" +
+                   "    cursorX = Math.max(0, Math.min(fw, Math.round(cursorX + (t.clientX - tLastX) * 1.6)));\r\n" +
+                   "    cursorY = Math.max(0, Math.min(fh, Math.round(cursorY + (t.clientY - tLastY) * 1.6)));\r\n" +
+                   "    tLastX = t.clientX; tLastY = t.clientY;\r\n" +
+                   "    postInput({ targetId: targetId, type: 'mouse', event: { type: 'mouse', action: 'move', x: cursorX, y: cursorY, frameW: fw, frameH: fh, btn: 'Left' } });\r\n" +
+                   "  } else {\r\n" +
+                   "    sendInput('move', { clientX: t.clientX, clientY: t.clientY, button: 0 });\r\n" +
+                   "  }\r\n" +
+                   "}, { passive: false });\r\n" +
+                   "img.addEventListener('touchend', function(e) {\r\n" +
+                   "  e.preventDefault(); clearTimeout(lpTimer);\r\n" +
+                   "  if (!tMoved && e.changedTouches && e.changedTouches.length === 1) {\r\n" +
+                   "    if (touchMode === 'trackpad') {\r\n" +
+                   "      var fw = img.naturalWidth || 1280, fh = img.naturalHeight || 720;\r\n" +
+                   "      postInput({ targetId: targetId, type: 'mouse', event: { type: 'mouse', action: 'click', x: cursorX, y: cursorY, frameW: fw, frameH: fh, btn: 'Left' } });\r\n" +
+                   "    } else {\r\n" +
+                   "      var t = e.changedTouches[0];\r\n" +
+                   "      sendInput('click', { clientX: t.clientX, clientY: t.clientY, button: 0 });\r\n" +
+                   "    }\r\n" +
+                   "  }\r\n" +
+                   "}, { passive: false });\r\n" +
                    "img.addEventListener('contextmenu', function(e) { e.preventDefault(); });\r\n" +
-                   "window.addEventListener('keydown', function(e) { sendKey('down', e); if (e.keyCode !== 116 && e.keyCode !== 123) e.preventDefault(); });\r\n" +
-                   "window.addEventListener('keyup', function(e) { sendKey('up', e); });\r\n" +
+                   "kbdInput.addEventListener('input', function() {\r\n" +
+                   "  var txt = kbdInput.value;\r\n" +
+                   "  if (txt) { postInput({ targetId: targetId, type: 'text', event: { type: 'text', text: txt } }); kbdInput.value = ''; }\r\n" +
+                   "});\r\n" +
+                   "kbdInput.addEventListener('keydown', function(e) {\r\n" +
+                   "  if (e.key === 'Backspace' || e.key === 'Enter' || e.key === 'Tab' || e.key === 'Escape') { sendKey('down', e); sendKey('up', e); e.preventDefault(); }\r\n" +
+                   "});\r\n" +
+                   "window.addEventListener('keydown', function(e) { if (document.activeElement === kbdInput) return; sendKey('down', e); if (e.keyCode !== 116 && e.keyCode !== 123) e.preventDefault(); });\r\n" +
+                   "window.addEventListener('keyup', function(e) { if (document.activeElement === kbdInput) return; sendKey('up', e); });\r\n" +
                    "function toggleFullscreen() {\r\n" +
-                   "  if (!document.fullscreenElement) document.documentElement.requestFullscreen();\r\n" +
-                   "  else document.exitFullscreen();\r\n" +
+                   "  if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(function(){});\r\n" +
+                   "  else document.exitFullscreen().catch(function(){});\r\n" +
                    "}\r\n" +
                    "</script>\r\n" +
                    "</body>\r\n" +

@@ -467,34 +467,44 @@ class AppController {
                 appStorage.set('jdx_client_passcode', this.systemModel.passcode);
             }
         } else {
-            // Remote URL client (e.g. https://desk.jdroid-x.com):
-            // Use per-tab sessionStorage so opening 3 tabs/desktops gives 3 distinct Desk IDs,
-            // and never collide with the central server's host Desk ID.
+            // Unified Identity SSOT across Web, Mini, and Desk:
+            // Adopt host Desk ID from /api/hardware-id unless ?multiTab=1 is explicitly requested.
+            const multiTab = (typeof window !== 'undefined' && window.location && /multiTab=1/i.test(window.location.search || ''));
             let serverHostId = '';
+            let serverHostPass = '';
             try {
                 const hRes = await apiFetch('/api/hardware-id');
                 const hData = await hRes.json();
                 if (hData && hData.deviceId) serverHostId = hData.deviceId;
+                if (hData && hData.passcode) serverHostPass = hData.passcode;
             } catch (_) {}
 
             const tabGet = (k) => { try { return typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(k) : null; } catch (_) { return null; } };
             const tabSet = (k, v) => { try { if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(k, v); } catch (_) {} };
 
-            let clientId = tabGet('jdx_tab_desk_id');
-            if (!clientId || (serverHostId && clientId === serverHostId)) {
-                do {
-                    clientId = generateUniqueDeskId();
-                } while (serverHostId && clientId === serverHostId);
-                tabSet('jdx_tab_desk_id', clientId);
+            if (!multiTab && serverHostId) {
+                this.systemModel.deviceId = serverHostId;
+                this.systemModel.passcode = serverHostPass || appStorage.get('jdx_client_passcode') || generateUniquePass();
+                this.systemModel.serverHostId = serverHostId;
+                appStorage.set('jdx_client_desk_id', serverHostId);
+                appStorage.set('jdx_client_passcode', this.systemModel.passcode);
+            } else {
+                let clientId = tabGet('jdx_tab_desk_id');
+                if (!clientId || (serverHostId && clientId === serverHostId)) {
+                    do {
+                        clientId = generateUniqueDeskId();
+                    } while (serverHostId && clientId === serverHostId);
+                    tabSet('jdx_tab_desk_id', clientId);
+                }
+                let clientPass = tabGet('jdx_tab_passcode');
+                if (!clientPass) {
+                    clientPass = generateUniquePass();
+                    tabSet('jdx_tab_passcode', clientPass);
+                }
+                this.systemModel.deviceId = clientId;
+                this.systemModel.passcode = clientPass;
+                this.systemModel.serverHostId = serverHostId;
             }
-            let clientPass = tabGet('jdx_tab_passcode');
-            if (!clientPass) {
-                clientPass = generateUniquePass();
-                tabSet('jdx_tab_passcode', clientPass);
-            }
-            this.systemModel.deviceId = clientId;
-            this.systemModel.passcode = clientPass;
-            this.systemModel.serverHostId = serverHostId;
         }
 
         // Prepopulate login email with device address
@@ -1228,6 +1238,7 @@ class AppController {
                 if (keyframeOverlay) keyframeOverlay.classList.add('hidden');
                 this._webrtcActive = true;
                 this._streamActive = true;
+                this.viewportView?.setStreamActiveUI(true);
                 this._streamTargetId = targetDeskId;
                 this._controlEnabled = true;
                 this._currentLifecycleState = 'CONNECTED_CONTROL_ENABLED';
@@ -2995,23 +3006,11 @@ class AppController {
             });
         }
 
-        // Virtual Keyboard / Special Keys from ribbon
+        // Virtual Keyboard / Special Keys from ribbon (toggles Mobile Soft-Keyboard Bridge & Special Keys bar)
         const ribbonBtnKeyboard = document.getElementById('ribbon-btn-keyboard');
         if (ribbonBtnKeyboard) {
             ribbonBtnKeyboard.addEventListener('click', () => {
-                const choice = prompt("Send Special Key to Remote Workstation:\n1. Windows Key (Win)\n2. Alt + Tab\n3. Alt + F4\n4. Escape (Esc)\n5. Ctrl + Shift + Esc (Task Manager)\nEnter 1-5:", "1");
-                if (!choice) return;
-                const cmdMap = { '1': 'key_win', '2': 'key_alttab', '3': 'key_altf4', '4': 'key_esc', '5': 'taskmgr' };
-                const cmd = cmdMap[choice.trim()];
-                if (cmd) {
-                    const targetId = this.systemModel?.activeSession || 'DEFAULT';
-                    apiFetch('/api/relay/input', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ targetId, event: { type: 'admin_cmd', cmd } })
-                    }).catch(() => {});
-                    if (this.view?.showToast) this.view.showToast('info', 'Key Dispatched', `Transmitted synthetic keystroke: ${cmd}`);
-                }
+                this.toggleMobileKeyboardBridge();
             });
         }
 
@@ -4363,6 +4362,7 @@ class AppController {
     startRemoteStreamLoop(targetId) {
         this.stopRemoteStreamLoop();
         this._streamActive = true;
+        this.viewportView?.setStreamActiveUI(true);
         this._streamTargetId = targetId;
 
         const canvas = document.getElementById('remote-stream-canvas');
@@ -4549,6 +4549,9 @@ class AppController {
 
     stopRemoteStreamLoop() {
         this._streamActive = false;
+        this.viewportView?.setStreamActiveUI(false);
+        this.touchController?.resetZoom(document.getElementById('remote-stream-canvas'));
+        this.touchController?.resetZoom(document.getElementById('live-screen-video'));
         this.stopChatSyncLoop();
         if (this._streamTimer) {
             clearTimeout(this._streamTimer);
@@ -5660,10 +5663,49 @@ class AppController {
             window.addEventListener('blur', handleFocusLoss);
         }
 
+        // Modular TouchInputController (Direct Touch, Trackpad, Long-Press Right-Click, 2-Finger Scroll, Pinch Zoom & Virtual Keyboard)
+        if (!this.touchController && typeof TouchInputController !== 'undefined') {
+            this.touchController = new TouchInputController({
+                getCoords: (pt) => getCoords(pt),
+                sendInput: (ev) => this.sendRemoteInputEvent(ev),
+                isStreamActive: () => !!(this._streamActive && this._streamTargetId),
+                isWhiteboardActive: () => !!this._whiteboardEnabled,
+                onZoomChange: (scale) => {
+                    element.classList.toggle('is-pinch-zoomed', scale > 1.02);
+                }
+            });
+            const kbdEl = document.getElementById('mobile-kbd-bridge');
+            if (kbdEl) {
+                this.touchController.bindVirtualKeyboard(kbdEl, (cmd) => {
+                    const targetId = this._streamTargetId || this.systemModel?.activeSession || 'DEFAULT';
+                    this.sendRemoteInputEvent({ type: 'admin_cmd', cmd, targetId });
+                    this.view?.showToast('info', 'Key Dispatched', `Sent ${cmd}`);
+                });
+            }
+        }
+        this.touchController?.bindElement(element);
+
         // Also bind video element if exists and not bound
         const videoEl = document.getElementById('live-screen-video');
         if (videoEl && videoEl !== element && !videoEl._inputsBound) {
             this.bindCanvasInputInteractions(videoEl);
+        }
+    }
+
+    toggleMobileKeyboardBridge() {
+        const bar = document.getElementById('mobile-special-keys-bar');
+        const kbdEl = document.getElementById('mobile-kbd-bridge');
+        if (bar) {
+            const isHidden = bar.classList.toggle('hidden');
+            if (!isHidden && kbdEl) {
+                kbdEl.value = '';
+                kbdEl.focus();
+            } else if (isHidden && kbdEl) {
+                kbdEl.blur();
+            }
+        } else if (kbdEl) {
+            kbdEl.value = '';
+            kbdEl.focus();
         }
     }
 
@@ -5685,6 +5727,15 @@ class AppController {
         document.getElementById('dock-btn-fit-toggle')?.addEventListener('click', () => {
             const nextMode = this._viewportFitMode === 'contain' ? 'actual' : 'contain';
             this._viewportFitMode = this.viewportView ? this.viewportView.setFitMode(nextMode) : nextMode;
+            this.touchController?.resetZoom(document.getElementById('remote-stream-canvas'));
+        });
+        document.getElementById('dock-btn-touch-mode')?.addEventListener('click', () => {
+            const mode = this.touchController ? this.touchController.toggleMode() : 'direct';
+            this.viewportView?.setTouchModeState(mode);
+            this.view?.showToast('info', mode === 'trackpad' ? 'Trackpad Mode' : 'Direct Touch Mode', mode === 'trackpad' ? 'Drag to move cursor, tap to click, 2-finger tap for right-click.' : 'Tap to click, drag to select/move, long-press for right-click.');
+        });
+        document.getElementById('dock-btn-keyboard')?.addEventListener('click', () => {
+            this.toggleMobileKeyboardBridge();
         });
         document.getElementById('dock-btn-clipboard')?.addEventListener('click', () => {
             document.getElementById('ribbon-btn-clipboard')?.click();
@@ -6583,6 +6634,20 @@ class AppController {
                 setVal('ad-disp-cloud-quality', s.display.cloudJpegQuality || 45);
                 setVal('ad-disp-mobile-bp', s.display.mobileBreakpointPx || 520);
                 setVal('ad-disp-tablet-bp', s.display.tabletBreakpointPx || 768);
+                this._activeBreakpoints = {
+                    mobile: s.display.mobileBreakpointPx || 520,
+                    tablet: s.display.tabletBreakpointPx || 768
+                };
+                this.viewportView?.applyResponsiveBreakpoints(this._activeBreakpoints.mobile, this._activeBreakpoints.tablet);
+                if (!this._bpResizeBound) {
+                    this._bpResizeBound = true;
+                    const syncBp = () => {
+                        const bp = this._activeBreakpoints || { mobile: 520, tablet: 768 };
+                        this.viewportView?.applyResponsiveBreakpoints(bp.mobile, bp.tablet);
+                    };
+                    window.addEventListener('resize', syncBp);
+                    window.addEventListener('orientationchange', syncBp);
+                }
             }
 
             if (s.general) {
@@ -8565,7 +8630,7 @@ class ServerAdminController {
                 wakeKaggleBtn.disabled = true;
                 if (labelEl) labelEl.textContent = 'Waking...';
                 try {
-                    const res = await fetch('/api/bridge/wake', {
+                    const res = await fetch('/api/relay/bridge/wake', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ deskId: 'desk-web-portal', source: 'explicit_button' })
