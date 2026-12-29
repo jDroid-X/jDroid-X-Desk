@@ -108,7 +108,7 @@ if (Test-Path $installedDir) {
     if (-not (Test-Path $instGateway)) {
         cmd.exe /c "mklink /J `"$instGateway`" `"$(Join-Path $prdDir 'gateway')`"" | Out-Null
     }
-    foreach ($fileName in @('jDroid-X-Desk.exe', 'jDroid-X-Desk.exe.config', 'app.manifest', 'version.json', 'app.js', 'index.html', 'admin.html', 'features.html', 'package.json', 'Launch-Desk.bat', 'Launch-Desk.vbs', 'colab_relay_server.py')) {
+    foreach ($fileName in @('jDroid-X-Desk.exe', 'jDroid-X-Desk.exe.config', 'app.manifest', 'version.json', 'app.js', 'styles.css', 'manifest.webmanifest', 'index.html', 'admin.html', 'features.html', 'package.json', 'Launch-Desk.bat', 'Launch-Desk.vbs', 'colab_relay_server.py')) {
         $srcF = Join-Path $prdDir $fileName
         if (Test-Path $srcF) { Copy-Item $srcF (Join-Path $installedDir $fileName) -Force }
     }

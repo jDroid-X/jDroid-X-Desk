@@ -2651,20 +2651,129 @@ body.light-theme .portal-card-container {
     gap: clamp(8px, 1.3cqw, 13px);
 }
 
-@media (max-width: 820px) {
+@media (max-width: 820px) and (orientation: portrait), (max-width: 560px) {
+    .portal-card-container {
+        max-height: none !important;
+        overflow: visible !important;
+    }
     .portal-core-split {
         grid-template-columns: 1fr;
-        gap: 12px;
-        padding: 12px;
+        gap: 8px;
+        padding: 10px;
     }
     .theme-spine-column {
         flex-direction: row !important;
         height: auto !important;
-        min-height: auto !important;
+        min-height: 0 !important;
         justify-content: center !important;
+        align-items: center !important;
+        gap: 10px !important;
+        padding: 4px 10px !important;
+        border-radius: 999px;
+        background: rgba(148, 163, 184, 0.08);
+        border: 1px solid rgba(148, 163, 184, 0.18);
+    }
+    .vibgyor-cluster {
+        flex-direction: row !important;
+        gap: 7px !important;
+        padding: 2px 0 !important;
     }
     .spine-line {
         display: none !important;
+    }
+    .portal-brand-col {
+        padding: 8px 10px !important;
+        gap: 4px;
+    }
+    .portal-hero-title {
+        font-size: 1.15rem !important;
+        margin: 2px 0 !important;
+    }
+    .portal-hero-desc {
+        font-size: 0.74rem !important;
+        margin-bottom: 4px !important;
+    }
+    .portal-feature-pills-wrap {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 4px !important;
+    }
+    .portal-pill-item {
+        padding: 3px 6px !important;
+        font-size: 0.66rem !important;
+    }
+    .portal-pill-item:last-child {
+        grid-column: 1 / -1;
+    }
+    .portal-footnote {
+        font-size: 0.64rem !important;
+        margin-top: 2px !important;
+    }
+}
+
+/* Container-query fallback for split-screen desktop/tablet windows */
+@container portalcard (max-width: 700px) {
+    .portal-core-split {
+        grid-template-columns: 1fr;
+        gap: 8px;
+        padding: 10px;
+        max-height: calc(100dvh - 32px);
+        overflow-y: auto;
+    }
+    .theme-spine-column {
+        flex-direction: row !important;
+        height: auto !important;
+        min-height: 0 !important;
+        justify-content: center !important;
+        gap: 10px !important;
+        padding: 4px 10px !important;
+    }
+    .vibgyor-cluster {
+        flex-direction: row !important;
+        gap: 7px !important;
+        padding: 2px 0 !important;
+    }
+    .spine-line {
+        display: none !important;
+    }
+}
+
+/* Landscape SmartFit (Mobile & Small Tablet Landscape: keep side-by-side 2-col + vertical spine) */
+@media screen and (max-height: 560px) and (orientation: landscape) {
+    .portal-card-container {
+        width: min(960px, 98vw);
+        max-height: 96dvh;
+        overflow-y: auto;
+    }
+    .portal-core-split {
+        grid-template-columns: 0.92fr 26px 1.08fr !important;
+        gap: 8px !important;
+        padding: 8px 10px !important;
+    }
+    .theme-spine-column {
+        flex-direction: column !important;
+        min-height: 210px !important;
+        padding: 0 !important;
+        background: transparent !important;
+        border: none !important;
+    }
+    .vibgyor-cluster {
+        flex-direction: column !important;
+        gap: 5px !important;
+    }
+    .portal-brand-col {
+        padding: 8px !important;
+    }
+    .portal-hero-title {
+        font-size: 1.05rem !important;
+        margin: 0 !important;
+    }
+    .portal-pill-item {
+        padding: 2px 6px !important;
+        font-size: 0.66rem !important;
+    }
+    .portal-footnote {
+        display: none;
     }
 }
 
