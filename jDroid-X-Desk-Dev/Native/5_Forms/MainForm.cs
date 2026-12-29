@@ -128,7 +128,7 @@ namespace JDroidXDesk.Native
                                     }
                                     if (wakeMode == "web" || wakeMode == "html")
                                     {
-                                        Process.Start(MainInstance.GetWebConsoleUrl());
+                                        DependencySupervisor.Instance.OpenLocalWebUrlWhenReady(MainInstance.GetWebConsoleUrl(), 7700);
                                         return;
                                     }
                                 }
@@ -153,7 +153,7 @@ namespace JDroidXDesk.Native
                             }
                             else if (MainInstance != null)
                             {
-                                Process.Start(MainInstance.GetWebConsoleUrl());
+                                DependencySupervisor.Instance.OpenLocalWebUrlWhenReady(MainInstance.GetWebConsoleUrl(), 7700);
                             }
                         }
                         catch (Exception ex)

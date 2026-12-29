@@ -1053,7 +1053,8 @@ namespace JDroidXDesk.Native
             };
             toolTip.SetToolTip(btnOpenWeb, "Open Local Web Connection Portal");
             btnOpenWeb.Click += (s, e) => {
-                try { Process.Start(mainForm != null ? mainForm.GetWebConsoleUrl() : "http://localhost:7700/jdroid-x-desk/index.html#remote-console"); } catch { }
+                string webUrl = mainForm != null ? mainForm.GetWebConsoleUrl() : "http://localhost:7700/jdroid-x-desk/index.html#remote-console";
+                DependencySupervisor.Instance.OpenLocalWebUrlWhenReady(webUrl, 7700);
             };
 
             lblMyPassBadge = new Label

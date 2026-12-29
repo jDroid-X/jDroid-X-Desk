@@ -1327,6 +1327,7 @@ namespace JDroidXDesk.Native
                                            "Content-Type: application/json; charset=utf-8\r\n" +
                                            "Content-Length: {1}\r\n" +
                                            "Access-Control-Allow-Origin: *\r\n" +
+                                           "Access-Control-Allow-Private-Network: true\r\n" +
                                            "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n" +
                                            "Access-Control-Allow-Headers: *\r\n" +
                                            "{2}\r\n", statusCode, body.Length, GetConnectionHeader());
@@ -1342,6 +1343,7 @@ namespace JDroidXDesk.Native
                                            "Content-Type: {1}\r\n" +
                                            "Content-Length: {2}\r\n" +
                                            "Access-Control-Allow-Origin: *\r\n" +
+                                           "Access-Control-Allow-Private-Network: true\r\n" +
                                            "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n" +
                                            "Access-Control-Allow-Headers: *\r\n" +
                                            "{3}\r\n", statusCode, contentType, data.Length, GetConnectionHeader());
@@ -1358,6 +1360,7 @@ namespace JDroidXDesk.Native
                                            "Content-Type: {1}\r\n" +
                                            "Content-Length: {2}\r\n" +
                                            "Access-Control-Allow-Origin: *\r\n" +
+                                           "Access-Control-Allow-Private-Network: true\r\n" +
                                            "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n" +
                                            "Access-Control-Allow-Headers: *\r\n" +
                                            "{3}\r\n", statusCode, contentType, body.Length, GetConnectionHeader());

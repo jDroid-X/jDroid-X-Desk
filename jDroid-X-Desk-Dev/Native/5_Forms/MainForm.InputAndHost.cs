@@ -2606,10 +2606,12 @@ namespace JDroidXDesk.Native
             serverActivityMenu.DropDownItems.Add(new ToolStripSeparator());
 
             serverActivityMenu.DropDownItems.Add("🌐 Open Web Portal (Port " + trayGwPort + ")", null, (s, e) => {
-                try { Process.Start("http://localhost:" + GetConfiguredLocalGatewayPort() + "/jdroid-x-desk/index.html"); } catch { }
+                int p = GetConfiguredLocalGatewayPort();
+                DependencySupervisor.Instance.OpenLocalWebUrlWhenReady("http://localhost:" + p + "/jdroid-x-desk/index.html", p);
             });
             serverActivityMenu.DropDownItems.Add("🎛️ Open Feature Matrix", null, (s, e) => {
-                try { Process.Start("http://localhost:" + GetConfiguredLocalGatewayPort() + "/features.html"); } catch { }
+                int p = GetConfiguredLocalGatewayPort();
+                DependencySupervisor.Instance.OpenLocalWebUrlWhenReady("http://localhost:" + p + "/features.html", p);
             });
             serverActivityMenu.DropDownItems.Add("🔗 Copy Public URL (" + trayPublicUrl.Replace("https://", "").Replace("http://", "") + ")", null, (s, e) => {
                 try
@@ -2627,7 +2629,7 @@ namespace JDroidXDesk.Native
                 serverActivityMenu.Image = GetStatusBallIcon("orange");
                 serverActivityMenu.Text = "Server Activity • Starting...";
                 ThreadPool.QueueUserWorkItem(delegate {
-                    try { DependencySupervisor.Instance.EnsureHostServicesOnce(1500); } catch { }
+                    try { DependencySupervisor.Instance.EnsureHostServicesOnce(6500); } catch { }
                     finally { trayServicesTransitioning = false; }
                 });
                 ShowToast("jDroid-X Services", "Starting Gateway, Relay & Tunnel...", "info");

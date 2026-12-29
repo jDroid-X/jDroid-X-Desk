@@ -443,7 +443,31 @@ class AppController {
             return `${p.slice(0, 3)}-${p.slice(3, 6)}`;
         };
 
-        if (isLocalHostBrowser) {
+        const multiTab = (typeof window !== 'undefined' && window.location && /multiTab=1/i.test(window.location.search || ''));
+
+        // Step 1: Probe THIS device's local Native Relay (:8088/api/hardware-id) first (450ms timeout).
+        // Ensures Web == Mini == Desk on EVERY device (A, B, C) without colliding on desk.jdroid-x.com.
+        let localNativeIdentity = null;
+        if (!multiTab) {
+            try {
+                const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+                const tId = ctrl ? setTimeout(() => ctrl.abort(), 450) : null;
+                const nRes = await fetch('http://127.0.0.1:8088/api/hardware-id', ctrl ? { signal: ctrl.signal } : {});
+                if (tId) clearTimeout(tId);
+                if (nRes && nRes.ok) {
+                    const nData = await nRes.json();
+                    if (nData && nData.deviceId) localNativeIdentity = nData;
+                }
+            } catch (_) {}
+        }
+
+        if (localNativeIdentity) {
+            this.systemModel.deviceId = localNativeIdentity.deviceId;
+            this.systemModel.passcode = localNativeIdentity.passcode || appStorage.get('jdx_client_passcode') || generateUniquePass();
+            this.systemModel.serverHostId = localNativeIdentity.deviceId;
+            appStorage.set('jdx_client_desk_id', localNativeIdentity.deviceId);
+            appStorage.set('jdx_client_passcode', this.systemModel.passcode);
+        } else if (isLocalHostBrowser && !multiTab) {
             try {
                 const res = await apiFetch('/api/hardware-id');
                 const data = await res.json();
@@ -467,33 +491,16 @@ class AppController {
                 appStorage.set('jdx_client_passcode', this.systemModel.passcode);
             }
         } else {
-            // Unified Identity SSOT across Web, Mini, and Desk:
-            // Adopt host Desk ID from /api/hardware-id unless ?multiTab=1 is explicitly requested.
-            const multiTab = (typeof window !== 'undefined' && window.location && /multiTab=1/i.test(window.location.search || ''));
-            let serverHostId = '';
-            let serverHostPass = '';
-            try {
-                const hRes = await apiFetch('/api/hardware-id');
-                const hData = await hRes.json();
-                if (hData && hData.deviceId) serverHostId = hData.deviceId;
-                if (hData && hData.passcode) serverHostPass = hData.passcode;
-            } catch (_) {}
-
+            // Pure Web device (no local :8088) or ?multiTab=1:
+            // NEVER adopt the remote tunnel host's /api/hardware-id (would cause 3 WiFi devices to collide).
+            // Use persistent per-browser localStorage ID (or per-tab sessionStorage when ?multiTab=1).
             const tabGet = (k) => { try { return typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(k) : null; } catch (_) { return null; } };
             const tabSet = (k, v) => { try { if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(k, v); } catch (_) {} };
 
-            if (!multiTab && serverHostId) {
-                this.systemModel.deviceId = serverHostId;
-                this.systemModel.passcode = serverHostPass || appStorage.get('jdx_client_passcode') || generateUniquePass();
-                this.systemModel.serverHostId = serverHostId;
-                appStorage.set('jdx_client_desk_id', serverHostId);
-                appStorage.set('jdx_client_passcode', this.systemModel.passcode);
-            } else {
+            if (multiTab) {
                 let clientId = tabGet('jdx_tab_desk_id');
-                if (!clientId || (serverHostId && clientId === serverHostId)) {
-                    do {
-                        clientId = generateUniqueDeskId();
-                    } while (serverHostId && clientId === serverHostId);
+                if (!clientId) {
+                    clientId = generateUniqueDeskId();
                     tabSet('jdx_tab_desk_id', clientId);
                 }
                 let clientPass = tabGet('jdx_tab_passcode');
@@ -503,7 +510,13 @@ class AppController {
                 }
                 this.systemModel.deviceId = clientId;
                 this.systemModel.passcode = clientPass;
-                this.systemModel.serverHostId = serverHostId;
+            } else {
+                const storedId = appStorage.get('jdx_client_desk_id') || generateUniqueDeskId();
+                const storedPass = appStorage.get('jdx_client_passcode') || generateUniquePass();
+                appStorage.set('jdx_client_desk_id', storedId);
+                appStorage.set('jdx_client_passcode', storedPass);
+                this.systemModel.deviceId = storedId;
+                this.systemModel.passcode = storedPass;
             }
         }
 

@@ -296,7 +296,7 @@ namespace JDroidXDesk.Native
             return ResolveDeskBridgeFile("scripts", "run-services.ps1");
         }
 
-        public bool EnsureHostServicesOnce(int waitTimeoutMs = 3500)
+        public bool EnsureHostServicesOnce(int waitTimeoutMs = 6500)
         {
             Mutex svcMutex = null;
             bool acquired = false;
@@ -702,6 +702,26 @@ namespace JDroidXDesk.Native
                 });
             }
             catch { }
+        }
+
+        public void OpenLocalWebUrlWhenReady(string url, int gatewayPort = 7700, int waitMs = 6500)
+        {
+            if (string.IsNullOrWhiteSpace(url)) return;
+            if (ProbeTcpPort("127.0.0.1", gatewayPort, 150))
+            {
+                try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
+                return;
+            }
+            ThreadPool.QueueUserWorkItem(delegate {
+                EnsureHostServicesOnce(waitMs);
+                int elapsed = 0;
+                while (elapsed < waitMs && !ProbeTcpPort("127.0.0.1", gatewayPort, 250))
+                {
+                    Thread.Sleep(250);
+                    elapsed += 250;
+                }
+                try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
+            });
         }
 
         public void OpenKaggleSessionPage()
