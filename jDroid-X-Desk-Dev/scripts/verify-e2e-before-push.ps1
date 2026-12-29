@@ -1,7 +1,7 @@
 param(
     [int]$RelayPort = 8088,
     [int]$GatewayPort = 7700,
-    [string]$TargetDeskId = "370-328-437"
+    [string]$TargetDeskId = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -111,32 +111,48 @@ if ($gwUp) {
     }
 }
 
-# 4. LAN Discovery & Target Desk2 (370-328-437) Reachability Check
+# 4. Multi-Device Discovery & Per-Device Identity Parity Check
 if ($relayUp) {
     try {
         $disc = Invoke-RestMethod -Uri "http://127.0.0.1:$RelayPort/api/discovered-desks" -TimeoutSec 3
-        $cleanTarget = $TargetDeskId.Replace("-", "")
-        $found = $false
-        foreach ($d in $disc.desks) {
-            $dId = ([string]$d.deskId).Replace("-", "")
-            if ($dId -eq $cleanTarget) {
-                $found = $true
-                $ep = if ($d.lanEndpoint) { $d.lanEndpoint } else { $d.endpoint }
-                Pass "Desk2 ($TargetDeskId) discovered on LAN at $ep"
-                try {
-                    $d2Ver = Invoke-RestMethod -Uri "$ep/api/version" -TimeoutSec 2
-                    Pass "Desk2 ($TargetDeskId) reachable directly on LAN (v$($d2Ver.version), $($d2Ver.exeSize) bytes)"
-                } catch {
-                    Warn "Desk2 ($TargetDeskId) discovered at $ep but /api/version failed: $_"
+        if ($disc.success) {
+            Pass "LAN Discovery Engine ($RelayPort) /api/discovered-desks OK (peers=$($disc.count))"
+        } else {
+            Fail "LAN Discovery Engine ($RelayPort) returned success=false"
+        }
+        if (-not [string]::IsNullOrWhiteSpace($TargetDeskId)) {
+            $cleanTarget = $TargetDeskId.Replace("-", "")
+            foreach ($d in $disc.desks) {
+                $dId = ([string]$d.deskId).Replace("-", "")
+                if ($dId -eq $cleanTarget) {
+                    $ep = if ($d.lanEndpoint) { $d.lanEndpoint } else { $d.endpoint }
+                    Pass "Target Desk ($TargetDeskId) discovered on LAN at $ep"
+                    break
                 }
-                break
             }
         }
-        if (-not $found) {
-            Warn "Desk2 ($TargetDeskId) not yet in 8088/api/discovered-desks (count=$($disc.count))"
+    } catch {
+        Fail "8088/api/discovered-desks check failed: $_"
+    }
+}
+
+if ($relayUp -and $gwUp) {
+    try {
+        $hw88 = Invoke-RestMethod -Uri "http://127.0.0.1:$RelayPort/api/hardware-id" -TimeoutSec 3
+        $hw70 = Invoke-RestMethod -Uri "http://127.0.0.1:$GatewayPort/api/hardware-id" -TimeoutSec 3
+        if ($hw88.deviceId -and $hw88.deviceId -eq $hw70.deviceId) {
+            Pass "Per-Device Unified DeskID Parity OK ($($hw88.deviceId))"
+        } else {
+            Fail "Per-Device DeskID mismatch: 8088=$($hw88.deviceId) vs 7700=$($hw70.deviceId)"
+        }
+        $dir70 = Invoke-RestMethod -Uri "http://127.0.0.1:$GatewayPort/api/signaling/directory" -TimeoutSec 3
+        if ($dir70.success) {
+            Pass "Gateway ($GatewayPort) /api/signaling/directory OK (nodes=$($dir70.count))"
+        } else {
+            Fail "Gateway ($GatewayPort) /api/signaling/directory returned success=false"
         }
     } catch {
-        Warn "8088/api/discovered-desks check failed: $_"
+        Fail "Multi-Device Identity / Signaling parity check failed: $_"
     }
 }
 
