@@ -5,27 +5,39 @@
 (function (global) {
     'use strict';
 
-    const LONG_PRESS_MS = 520;
-    const TAP_MOVE_THRESHOLD_PX = 10;
-    const TRACKPAD_SENSITIVITY = 1.6;
-    const MOVE_THROTTLE_MS = 25;
-    const PINCH_MIN = 1.0;
-    const PINCH_MAX = 3.0;
-
     class TouchInputController {
         constructor(options = {}) {
-            this.getCoords = options.getCoords || (() => ({ x: 0, y: 0, frameW: 1280, frameH: 720 }));
+            this.getCoords = options.getCoords || (() => ({ x: 0, y: 0, frameW: 0, frameH: 0 }));
             this.sendInput = options.sendInput || (() => {});
             this.isStreamActive = options.isStreamActive || (() => false);
             this.isWhiteboardActive = options.isWhiteboardActive || (() => false);
             this.onZoomChange = options.onZoomChange || (() => {});
 
+            this.config = {
+                longPressMs: 520,
+                tapMoveThresholdPx: 10,
+                trackpadSensitivity: 1.6,
+                moveThrottleMs: 25,
+                pinchMin: 1.0,
+                pinchMax: 3.0
+            };
             this.mode = 'direct'; // 'direct' | 'trackpad'
             this.zoomScale = 1.0;
-            this.cursorX = 640;
-            this.cursorY = 360;
+            this.cursorX = 0;
+            this.cursorY = 0;
             this._boundElements = new WeakSet();
             this._kbdBound = false;
+            if (options.config) this.configure(options.config);
+        }
+
+        configure(cfg = {}) {
+            if (!cfg || typeof cfg !== 'object') return;
+            if (cfg.defaultTouchMode === 'direct' || cfg.defaultTouchMode === 'trackpad') this.mode = cfg.defaultTouchMode;
+            if (Number(cfg.touchLongPressMs) >= 200) this.config.longPressMs = Number(cfg.touchLongPressMs);
+            if (Number(cfg.touchMoveThresholdPx) >= 2) this.config.tapMoveThresholdPx = Number(cfg.touchMoveThresholdPx);
+            if (Number(cfg.trackpadSensitivity) >= 0.3) this.config.trackpadSensitivity = Number(cfg.trackpadSensitivity);
+            if (Number(cfg.touchMoveThrottleMs) >= 8) this.config.moveThrottleMs = Number(cfg.touchMoveThrottleMs);
+            if (Number(cfg.pinchMaxZoom) >= 1.2) this.config.pinchMax = Number(cfg.pinchMaxZoom);
         }
 
         setMode(mode) {
@@ -65,8 +77,8 @@
             };
 
             const getFrameSize = () => {
-                const w = element.videoWidth || element.naturalWidth || element.width || 1280;
-                const h = element.videoHeight || element.naturalHeight || element.height || 720;
+                const w = element.videoWidth || element.naturalWidth || element.width || element.clientWidth || 1;
+                const h = element.videoHeight || element.naturalHeight || element.height || element.clientHeight || 1;
                 return { fw: Math.round(w), fh: Math.round(h) };
             };
 
@@ -103,7 +115,7 @@
                             try { navigator.vibrate?.(18); } catch (_) {}
                             this.sendInput({ type: 'mouse', action: 'click', x: pt.x, y: pt.y, frameW: pt.frameW, frameH: pt.frameH, btn: 'Right' });
                         }
-                    }, LONG_PRESS_MS);
+                    }, this.config.longPressMs);
                 }
             }, { passive: false });
 
@@ -119,7 +131,7 @@
                     // Pinch zoom if finger spread changes noticeably
                     if (Math.abs(dist - pinchStartDist) > 16) {
                         twoFingerMoved = true;
-                        const nextScale = Math.max(PINCH_MIN, Math.min(PINCH_MAX, pinchStartScale * (dist / pinchStartDist)));
+                        const nextScale = Math.max(this.config.pinchMin, Math.min(this.config.pinchMax, pinchStartScale * (dist / pinchStartDist)));
                         this.zoomScale = Number(nextScale.toFixed(2));
                         element.style.transform = this.zoomScale > 1.02 ? `scale(${this.zoomScale})` : '';
                         this.onZoomChange(this.zoomScale);
@@ -147,7 +159,7 @@
                 if (e.touches.length !== 1) return;
                 const t = e.touches[0];
                 const distFromStart = Math.hypot(t.clientX - startX, t.clientY - startY);
-                if (distFromStart > TAP_MOVE_THRESHOLD_PX) {
+                if (distFromStart > this.config.tapMoveThresholdPx) {
                     if (!moved) {
                         moved = true;
                         clearLongPress();
@@ -160,13 +172,14 @@
                 }
 
                 const now = performance.now();
-                if (now - lastMoveTs < MOVE_THROTTLE_MS) return;
+                if (now - lastMoveTs < this.config.moveThrottleMs) return;
                 lastMoveTs = now;
 
                 if (this.mode === 'trackpad') {
                     const { fw, fh } = getFrameSize();
-                    this.cursorX = Math.max(0, Math.min(fw, Math.round(this.cursorX + (t.clientX - lastX) * TRACKPAD_SENSITIVITY)));
-                    this.cursorY = Math.max(0, Math.min(fh, Math.round(this.cursorY + (t.clientY - lastY) * TRACKPAD_SENSITIVITY)));
+                    const sens = this.config.trackpadSensitivity;
+                    this.cursorX = Math.max(0, Math.min(fw, Math.round(this.cursorX + (t.clientX - lastX) * sens)));
+                    this.cursorY = Math.max(0, Math.min(fh, Math.round(this.cursorY + (t.clientY - lastY) * sens)));
                     lastX = t.clientX;
                     lastY = t.clientY;
                     this.sendInput({ type: 'mouse', action: 'move', x: this.cursorX, y: this.cursorY, frameW: fw, frameH: fh });

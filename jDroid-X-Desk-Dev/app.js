@@ -1829,7 +1829,9 @@ class AppController {
                         lockoutMs: Math.max(1, parseInt(document.getElementById('ad-set-lockout-minutes')?.value || '15', 10)) * 60000,
                         leaseTtlMs: Math.max(15, parseInt(document.getElementById('ad-set-lease-ttl-sec')?.value || '60', 10)) * 1000,
                         leaseRenewIntervalMs: Math.max(10, parseInt(document.getElementById('ad-set-lease-renew-sec')?.value || '45', 10)) * 1000,
-                        strictWanLease: document.getElementById('ad-set-strict-wan-lease')?.checked || false
+                        strictWanLease: document.getElementById('ad-set-strict-wan-lease')?.checked || false,
+                        allowLanOrigins: document.getElementById('ad-set-allow-lan-origins')?.checked !== false,
+                        trustedLanOrigins: (document.getElementById('ad-set-trusted-lan-origins')?.value || '').trim() || 'localhost,127.0.0.1,.local,192.168.,10.,172.16.,100.'
                     },
                     general: {
                         hideLocalTaskbar: document.getElementById('ad-set-hide-taskbar')?.checked || false,
@@ -1922,19 +1924,46 @@ class AppController {
                         autoRecordOutgoing: document.getElementById('ad-rec-outgoing')?.checked || false,
                         sessionRecordPath: document.getElementById('ad-sess-rec-path-display')?.textContent.trim() || 'C:\\Users\\Default\\Videos\\jDroid-X'
                     },
-                    display: {
-                        followCursor: document.getElementById('ad-disp-follow-cursor')?.checked || false,
-                        followWindowFocus: document.getElementById('ad-disp-follow-focus')?.checked || false,
-                        showSizeHelper: document.getElementById('ad-disp-show-size')?.checked || false,
-                        edgeScrolling: document.getElementById('ad-disp-edge-scroll')?.checked || false,
-                        fullscreenStart: document.getElementById('ad-disp-fullscreen-start')?.checked || false,
-                        renderer16bit: document.getElementById('ad-disp-16bit')?.checked || false,
-                        targetFps: Math.max(5, parseInt(document.getElementById('ad-disp-target-fps')?.value || '60', 10)),
-                        cloudMaxWidthPx: Math.max(640, parseInt(document.getElementById('ad-disp-cloud-max-w')?.value || '1280', 10)),
-                        cloudJpegQuality: Math.min(95, Math.max(10, parseInt(document.getElementById('ad-disp-cloud-quality')?.value || '45', 10))),
-                        mobileBreakpointPx: Math.max(320, parseInt(document.getElementById('ad-disp-mobile-bp')?.value || '520', 10)),
-                        tabletBreakpointPx: Math.max(520, parseInt(document.getElementById('ad-disp-tablet-bp')?.value || '768', 10))
-                    },
+                    display: (() => {
+                        const prevDisp = this.settingsModel?.display || {};
+                        const prevGroupProfiles = (prevDisp.groupProfiles && typeof prevDisp.groupProfiles === 'object') ? { ...prevDisp.groupProfiles } : {};
+                        const scopeKey = document.getElementById('ad-disp-group-profile')?.value || 'global';
+                        const editedProfile = {
+                            mobileBreakpointPx: Math.max(320, parseInt(document.getElementById('ad-disp-mobile-bp')?.value || '520', 10)),
+                            tabletBreakpointPx: Math.max(520, parseInt(document.getElementById('ad-disp-tablet-bp')?.value || '768', 10)),
+                            defaultTouchMode: document.getElementById('ad-disp-touch-mode')?.value === 'trackpad' ? 'trackpad' : 'direct',
+                            touchLongPressMs: Math.max(200, parseInt(document.getElementById('ad-disp-touch-lp-ms')?.value || '520', 10)),
+                            touchMoveThresholdPx: Math.max(2, parseInt(document.getElementById('ad-disp-touch-threshold-px')?.value || '10', 10)),
+                            trackpadSensitivity: Math.max(0.4, parseFloat(document.getElementById('ad-disp-trackpad-sens')?.value || '1.6')),
+                            touchMoveThrottleMs: Math.max(8, parseInt(document.getElementById('ad-disp-touch-throttle-ms')?.value || '25', 10)),
+                            pinchMaxZoom: Math.max(1.2, parseFloat(document.getElementById('ad-disp-pinch-max')?.value || '3.0')),
+                            autoHideNavInLandscapeStream: document.getElementById('ad-disp-autohide-nav')?.checked !== false
+                        };
+                        if (scopeKey !== 'global') {
+                            prevGroupProfiles[scopeKey] = editedProfile;
+                        }
+                        return {
+                            followCursor: document.getElementById('ad-disp-follow-cursor')?.checked || false,
+                            followWindowFocus: document.getElementById('ad-disp-follow-focus')?.checked || false,
+                            showSizeHelper: document.getElementById('ad-disp-show-size')?.checked || false,
+                            edgeScrolling: document.getElementById('ad-disp-edge-scroll')?.checked || false,
+                            fullscreenStart: document.getElementById('ad-disp-fullscreen-start')?.checked || false,
+                            renderer16bit: document.getElementById('ad-disp-16bit')?.checked || false,
+                            targetFps: Math.max(5, parseInt(document.getElementById('ad-disp-target-fps')?.value || '60', 10)),
+                            cloudMaxWidthPx: Math.max(640, parseInt(document.getElementById('ad-disp-cloud-max-w')?.value || '1280', 10)),
+                            cloudJpegQuality: Math.min(95, Math.max(10, parseInt(document.getElementById('ad-disp-cloud-quality')?.value || '45', 10))),
+                            mobileBreakpointPx: scopeKey === 'global' ? editedProfile.mobileBreakpointPx : (prevDisp.mobileBreakpointPx || 520),
+                            tabletBreakpointPx: scopeKey === 'global' ? editedProfile.tabletBreakpointPx : (prevDisp.tabletBreakpointPx || 768),
+                            defaultTouchMode: scopeKey === 'global' ? editedProfile.defaultTouchMode : (prevDisp.defaultTouchMode || 'direct'),
+                            touchLongPressMs: scopeKey === 'global' ? editedProfile.touchLongPressMs : (prevDisp.touchLongPressMs || 520),
+                            touchMoveThresholdPx: scopeKey === 'global' ? editedProfile.touchMoveThresholdPx : (prevDisp.touchMoveThresholdPx || 10),
+                            trackpadSensitivity: scopeKey === 'global' ? editedProfile.trackpadSensitivity : (prevDisp.trackpadSensitivity || 1.6),
+                            touchMoveThrottleMs: scopeKey === 'global' ? editedProfile.touchMoveThrottleMs : (prevDisp.touchMoveThrottleMs || 25),
+                            pinchMaxZoom: scopeKey === 'global' ? editedProfile.pinchMaxZoom : (prevDisp.pinchMaxZoom || 3.0),
+                            autoHideNavInLandscapeStream: scopeKey === 'global' ? editedProfile.autoHideNavInLandscapeStream : (prevDisp.autoHideNavInLandscapeStream !== false),
+                            groupProfiles: prevGroupProfiles
+                        };
+                    })(),
                     audio: {
                         exclusive: document.getElementById('ad-audio-exclusive')?.checked || false
                     },
@@ -4372,10 +4401,35 @@ class AppController {
         }
     }
 
+    resolveAndApplyDeviceGroupProfile(targetId = null) {
+        const disp = this.settingsModel?.display || {};
+        let resolved = disp;
+        if (targetId && disp.groupProfiles && typeof disp.groupProfiles === 'object') {
+            const devs = Array.isArray(this.fleetModel?.devices) ? this.fleetModel.devices : [];
+            const norm = String(targetId).replace(/[-\s]/g, '').toLowerCase();
+            const match = devs.find(d => String(d.id || '').replace(/[-\s]/g, '').toLowerCase() === norm || String(d.remoteId || '').replace(/[-\s]/g, '').toLowerCase() === norm || String(d.ip || '') === String(targetId));
+            if (match?.groupId && disp.groupProfiles[match.groupId]) {
+                resolved = { ...disp, ...disp.groupProfiles[match.groupId] };
+            }
+        }
+        this._activeBreakpoints = {
+            mobile: resolved.mobileBreakpointPx || 520,
+            tablet: resolved.tabletBreakpointPx || 768
+        };
+        this.viewportView?.applyResponsiveBreakpoints(this._activeBreakpoints.mobile, this._activeBreakpoints.tablet);
+        this.touchController?.configure(resolved);
+        this.viewportView?.setTouchModeState(this.touchController?.mode || resolved.defaultTouchMode || 'direct');
+        if (typeof document !== 'undefined' && document.body) {
+            document.body.classList.toggle('disable-landscape-autohide-nav', resolved.autoHideNavInLandscapeStream === false);
+        }
+        return resolved;
+    }
+
     startRemoteStreamLoop(targetId) {
         this.stopRemoteStreamLoop();
         this._streamActive = true;
         this.viewportView?.setStreamActiveUI(true);
+        this.resolveAndApplyDeviceGroupProfile(targetId);
         this._streamTargetId = targetId;
 
         const canvas = document.getElementById('remote-stream-canvas');
@@ -4563,6 +4617,7 @@ class AppController {
     stopRemoteStreamLoop() {
         this._streamActive = false;
         this.viewportView?.setStreamActiveUI(false);
+        this.resolveAndApplyDeviceGroupProfile(null);
         this.touchController?.resetZoom(document.getElementById('remote-stream-canvas'));
         this.touchController?.resetZoom(document.getElementById('live-screen-video'));
         this.stopChatSyncLoop();
@@ -5679,6 +5734,7 @@ class AppController {
         // Modular TouchInputController (Direct Touch, Trackpad, Long-Press Right-Click, 2-Finger Scroll, Pinch Zoom & Virtual Keyboard)
         if (!this.touchController && typeof TouchInputController !== 'undefined') {
             this.touchController = new TouchInputController({
+                config: this.settingsModel?.display || {},
                 getCoords: (pt) => getCoords(pt),
                 sendInput: (ev) => this.sendRemoteInputEvent(ev),
                 isStreamActive: () => !!(this._streamActive && this._streamTargetId),
@@ -6640,18 +6696,58 @@ class AppController {
                 setVal('ad-set-lease-ttl-sec', Math.max(15, Math.round((s.security.leaseTtlMs || 60000) / 1000)));
                 setVal('ad-set-lease-renew-sec', Math.max(10, Math.round((s.security.leaseRenewIntervalMs || 45000) / 1000)));
                 setCheck('ad-set-strict-wan-lease', s.security.strictWanLease);
+                setCheck('ad-set-allow-lan-origins', s.security.allowLanOrigins !== false);
+                setVal('ad-set-trusted-lan-origins', s.security.trustedLanOrigins || 'localhost,127.0.0.1,.local,192.168.,10.,172.16.,100.');
             }
             if (s.display) {
                 setVal('ad-disp-target-fps', String(s.display.targetFps || 60));
                 setVal('ad-disp-cloud-max-w', s.display.cloudMaxWidthPx || 1280);
                 setVal('ad-disp-cloud-quality', s.display.cloudJpegQuality || 45);
-                setVal('ad-disp-mobile-bp', s.display.mobileBreakpointPx || 520);
-                setVal('ad-disp-tablet-bp', s.display.tabletBreakpointPx || 768);
+                const applyDispScopeToInputs = (prof) => {
+                    setVal('ad-disp-mobile-bp', prof.mobileBreakpointPx || 520);
+                    setVal('ad-disp-tablet-bp', prof.tabletBreakpointPx || 768);
+                    setVal('ad-disp-touch-mode', prof.defaultTouchMode || 'direct');
+                    setVal('ad-disp-touch-lp-ms', prof.touchLongPressMs || 520);
+                    setVal('ad-disp-touch-threshold-px', prof.touchMoveThresholdPx || 10);
+                    setVal('ad-disp-trackpad-sens', prof.trackpadSensitivity || 1.6);
+                    setVal('ad-disp-touch-throttle-ms', prof.touchMoveThrottleMs || 25);
+                    setVal('ad-disp-pinch-max', prof.pinchMaxZoom || 3.0);
+                    setCheck('ad-disp-autohide-nav', prof.autoHideNavInLandscapeStream !== false);
+                };
+                const scopeSel = document.getElementById('ad-disp-group-profile');
+                if (scopeSel && !scopeSel._groupsLoaded) {
+                    scopeSel._groupsLoaded = true;
+                    apiFetch('/api/groups').then(r => r.json()).then(gd => {
+                        const grps = Array.isArray(gd?.groups) ? gd.groups : (Array.isArray(gd) ? gd : []);
+                        grps.forEach(g => {
+                            if (g?.id && !scopeSel.querySelector(`option[value="${g.id}"]`)) {
+                                const opt = document.createElement('option');
+                                opt.value = g.id;
+                                opt.textContent = `Group: ${g.name}`;
+                                scopeSel.appendChild(opt);
+                            }
+                        });
+                    }).catch(() => {});
+                    scopeSel.addEventListener('change', () => {
+                        const k = scopeSel.value;
+                        const disp = this.settingsModel?.display || {};
+                        const grpProf = (k !== 'global' && disp.groupProfiles?.[k]) ? { ...disp, ...disp.groupProfiles[k] } : disp;
+                        applyDispScopeToInputs(grpProf);
+                    });
+                }
+                const curScope = scopeSel?.value || 'global';
+                const activeDisp = (curScope !== 'global' && s.display.groupProfiles?.[curScope]) ? { ...s.display, ...s.display.groupProfiles[curScope] } : s.display;
+                applyDispScopeToInputs(activeDisp);
                 this._activeBreakpoints = {
-                    mobile: s.display.mobileBreakpointPx || 520,
-                    tablet: s.display.tabletBreakpointPx || 768
+                    mobile: activeDisp.mobileBreakpointPx || 520,
+                    tablet: activeDisp.tabletBreakpointPx || 768
                 };
                 this.viewportView?.applyResponsiveBreakpoints(this._activeBreakpoints.mobile, this._activeBreakpoints.tablet);
+                this.touchController?.configure(activeDisp);
+                this.viewportView?.setTouchModeState(this.touchController?.mode || activeDisp.defaultTouchMode || 'direct');
+                if (typeof document !== 'undefined' && document.body) {
+                    document.body.classList.toggle('disable-landscape-autohide-nav', activeDisp.autoHideNavInLandscapeStream === false);
+                }
                 if (!this._bpResizeBound) {
                     this._bpResizeBound = true;
                     const syncBp = () => {

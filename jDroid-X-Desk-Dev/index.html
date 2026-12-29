@@ -1838,6 +1838,13 @@
                                     <label class="anydesk-check-item" style="margin-top: 0.6rem;">
                                         <input type="checkbox" id="ad-set-strict-wan-lease"> Enforce Strict WAN Session Token (`x-session-token`)
                                     </label>
+                                    <label class="anydesk-check-item" style="margin-top: 0.45rem;">
+                                        <input type="checkbox" id="ad-set-allow-lan-origins" checked> Allow LAN, Mobile &amp; Tablet Browser Origins (RFC-1918 / .local)
+                                    </label>
+                                    <div style="margin-top: 0.5rem;">
+                                        <label style="font-size: 0.8rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 0.25rem;">Trusted LAN / Domain Origin Tokens (comma-separated)</label>
+                                        <input type="text" id="ad-set-trusted-lan-origins" value="localhost,127.0.0.1,.local,192.168.,10.,172.16.,100." style="width: 100%; padding: 0.4rem; border: 1px solid #ccc; border-radius: 4px; font-family: var(--font-mono); font-size: 0.78rem;">
+                                    </div>
                                 </div>
 
                                 <div class="anydesk-section">
@@ -2345,8 +2352,14 @@
                                 </div>
 
                                 <div class="anydesk-section">
-                                    <div class="anydesk-section-title">Multi-Device Responsive Breakpoints</div>
-                                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.8rem; max-width: 500px;">
+                                    <div class="anydesk-section-title">Multi-Device &amp; Touch Input Profiles</div>
+                                    <div style="margin-bottom: 0.75rem; max-width: 500px;">
+                                        <label style="font-size: 0.8rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 0.25rem;">Target Device Group Scope (Relative Override)</label>
+                                        <select id="ad-disp-group-profile" style="width: 100%; padding: 0.45rem; border: 1px solid #ccc; border-radius: 4px;">
+                                            <option value="global">Global Default (All Device Groups)</option>
+                                        </select>
+                                    </div>
+                                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.8rem; max-width: 720px;">
                                         <div>
                                             <label style="font-size: 0.8rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 0.25rem;">Mobile Breakpoint (px)</label>
                                             <input type="number" id="ad-disp-mobile-bp" min="320" max="767" value="520" style="width: 100%; padding: 0.4rem; border: 1px solid #ccc; border-radius: 4px;">
@@ -2355,7 +2368,37 @@
                                             <label style="font-size: 0.8rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 0.25rem;">Tablet Breakpoint (px)</label>
                                             <input type="number" id="ad-disp-tablet-bp" min="520" max="1199" value="768" style="width: 100%; padding: 0.4rem; border: 1px solid #ccc; border-radius: 4px;">
                                         </div>
+                                        <div>
+                                            <label style="font-size: 0.8rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 0.25rem;">Default Touch Mode</label>
+                                            <select id="ad-disp-touch-mode" style="width: 100%; padding: 0.4rem; border: 1px solid #ccc; border-radius: 4px;">
+                                                <option value="direct">Direct Touch (Tap / Drag / Long-Press)</option>
+                                                <option value="trackpad">Relative Trackpad (Cursor Delta)</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label style="font-size: 0.8rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 0.25rem;">Long-Press Right-Click (ms)</label>
+                                            <input type="number" id="ad-disp-touch-lp-ms" min="200" max="1500" step="20" value="520" style="width: 100%; padding: 0.4rem; border: 1px solid #ccc; border-radius: 4px;">
+                                        </div>
+                                        <div>
+                                            <label style="font-size: 0.8rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 0.25rem;">Drag Move Threshold (px)</label>
+                                            <input type="number" id="ad-disp-touch-threshold-px" min="2" max="40" value="10" style="width: 100%; padding: 0.4rem; border: 1px solid #ccc; border-radius: 4px;">
+                                        </div>
+                                        <div>
+                                            <label style="font-size: 0.8rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 0.25rem;">Trackpad Sensitivity (x)</label>
+                                            <input type="number" id="ad-disp-trackpad-sens" min="0.4" max="4.0" step="0.1" value="1.6" style="width: 100%; padding: 0.4rem; border: 1px solid #ccc; border-radius: 4px;">
+                                        </div>
+                                        <div>
+                                            <label style="font-size: 0.8rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 0.25rem;">Touch Move Throttle (ms)</label>
+                                            <input type="number" id="ad-disp-touch-throttle-ms" min="8" max="100" value="25" style="width: 100%; padding: 0.4rem; border: 1px solid #ccc; border-radius: 4px;">
+                                        </div>
+                                        <div>
+                                            <label style="font-size: 0.8rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 0.25rem;">Pinch Max Zoom (x)</label>
+                                            <input type="number" id="ad-disp-pinch-max" min="1.2" max="5.0" step="0.1" value="3.0" style="width: 100%; padding: 0.4rem; border: 1px solid #ccc; border-radius: 4px;">
+                                        </div>
                                     </div>
+                                    <label class="anydesk-check-item" style="margin-top: 0.65rem;">
+                                        <input type="checkbox" id="ad-disp-autohide-nav" checked> Auto-hide bottom nav in phone landscape during active stream
+                                    </label>
                                 </div>
 
                                 <div class="anydesk-section">

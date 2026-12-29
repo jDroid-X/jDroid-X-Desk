@@ -588,7 +588,7 @@ namespace JDroidXDesk.Native
                     {
                         _lastViewerEndpoint = clientIp;
                     }
-                    string sourceDeskId = headers.ContainsKey("X-Source-Id") ? headers["X-Source-Id"].Trim() : (queryParams.ContainsKey("sourceId") ? queryParams["sourceId"].Trim() : "");
+                    string sourceDeskId = headers.ContainsKey("X-Source-Id") ? headers["X-Source-Id"].Trim() : (headers.ContainsKey("X-Source-Desk-Id") ? headers["X-Source-Desk-Id"].Trim() : (queryParams.ContainsKey("sourceId") ? queryParams["sourceId"].Trim() : ""));
                     if (isRealViewerSession && !string.IsNullOrEmpty(sourceDeskId))
                     {
                         _lastViewerSourceId = sourceDeskId;
@@ -1303,6 +1303,20 @@ namespace JDroidXDesk.Native
                         return;
                     }
 
+                    if (path == "/api/relay/connect" && method == "POST")
+                    {
+                        string bodyStr = System.Text.Encoding.UTF8.GetString(bodyBytes);
+                        Dictionary<string, object> payload = null;
+                        try { payload = serializer.Deserialize<Dictionary<string, object>>(bodyStr); } catch { }
+                        string src = (payload != null && payload.ContainsKey("sourceId")) ? Convert.ToString(payload["sourceId"]) : sourceDeskId;
+                        if (!string.IsNullOrEmpty(src)) _lastViewerSourceId = src;
+                        if (!string.IsNullOrEmpty(clientIp)) _lastViewerEndpoint = clientIp;
+                        NotifyViewerActivity();
+                        bool authorized = IsViewerAuthorized(clientIp, src);
+                        SendJsonResponse(stream, 200, "{\"success\":true,\"authorized\":" + (authorized ? "true" : "false") + "}");
+                        return;
+                    }
+
                     if (path == "/view" || path.StartsWith("/view/") || path == "/web")
                     {
                         string tid = queryParams.ContainsKey("targetId") ? queryParams["targetId"] : "";
@@ -1441,8 +1455,10 @@ namespace JDroidXDesk.Native
                    "var isFetching = false;\r\n" +
                    "var touchMode = 'direct';\r\n" +
                    "var viewerToken = localStorage.getItem('jdx_view_id') || ('WEB-' + Math.random().toString(36).slice(2, 8));\r\n" +
+                   "var urlPasscode = (new URLSearchParams(window.location.search)).get('passcode') || '';\r\n" +
                    "try { localStorage.setItem('jdx_view_id', viewerToken); } catch(_) {}\r\n" +
-                   "fetch('/api/relay/connect', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ targetId: targetId || 'AUTO', sourceId: viewerToken, viewerType: 'mobile-html5' }) }).catch(function(){});\r\n" +
+                   "function buildHeaders(extra) { var h = Object.assign({ 'X-Source-Id': viewerToken, 'X-Source-Desk-Id': viewerToken }, extra || {}); if (urlPasscode) h['X-Passcode'] = urlPasscode; return h; }\r\n" +
+                   "fetch('/api/relay/connect', { method: 'POST', headers: buildHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ targetId: targetId || 'AUTO', sourceId: viewerToken, viewerType: 'mobile-html5' }) }).catch(function(){});\r\n" +
                    "function toggleTouchMode() { touchMode = (touchMode === 'direct') ? 'trackpad' : 'direct'; document.getElementById('btn-touch-mode').textContent = 'Touch: ' + (touchMode === 'direct' ? 'Direct' : 'Trackpad'); }\r\n" +
                    "function focusKeyboard() { kbdInput.value = ''; kbdInput.focus(); }\r\n" +
                    "function fetchFrame() {\r\n" +
@@ -1450,7 +1466,7 @@ namespace JDroidXDesk.Native
                    "  isFetching = true;\r\n" +
                    "  var start = performance.now();\r\n" +
                    "  var url = '/api/relay/frame_bin?targetId=' + encodeURIComponent(targetId) + '&t=' + Date.now();\r\n" +
-                   "  fetch(url, { headers: { 'X-Source-Desk-Id': viewerToken } })\r\n" +
+                   "  fetch(url, { headers: buildHeaders() })\r\n" +
                    "    .then(function(res) { if (res.status === 200) return res.blob(); return null; })\r\n" +
                    "    .then(function(blob) {\r\n" +
                    "      if (blob) {\r\n" +
@@ -1477,7 +1493,7 @@ namespace JDroidXDesk.Native
                    "function postInput(payload) {\r\n" +
                    "  fetch('/api/relay/push_input', {\r\n" +
                    "    method: 'POST',\r\n" +
-                   "    headers: { 'Content-Type': 'application/json', 'X-Source-Desk-Id': viewerToken },\r\n" +
+                   "    headers: buildHeaders({ 'Content-Type': 'application/json' }),\r\n" +
                    "    body: JSON.stringify(payload)\r\n" +
                    "  }).catch(function() {});\r\n" +
                    "}\r\n" +

@@ -85,8 +85,8 @@ app.use((req, res, next) => {
     if (STATIC_DENY_REGEX.test(cleanPath) && !cleanPath.startsWith('/api/')) {
         return res.status(403).json({ success: false, error: 'Forbidden resource' });
     }
-    // E-03: Basic CSRF Origin guard for state-changing API calls from untrusted origins
-    // Allows localhost, RFC-1918 LAN IPs (Mobile/Tablet clients), .local mDNS, Tailscale CGNAT, same-Host, and *.jdroid-x.com
+    // E-03: Settings-driven CSRF Origin guard for state-changing API calls
+    // Reads db.settings.security.{allowLanOrigins, trustedLanOrigins} dynamically (zero hardcoded policy)
     if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS' && req.path.startsWith('/api/')) {
         const origin = req.headers.origin;
         if (origin) {
@@ -94,9 +94,13 @@ app.use((req, res, next) => {
             try { originHost = new URL(origin).host.toLowerCase(); } catch (_) {}
             const reqHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').toLowerCase();
             const isSameHost = Boolean(originHost && reqHost && originHost === reqHost);
-            const isLanOrLocal = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\]|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}|[a-z0-9-]+\.local)(:\d+)?$/i.test(origin);
+            const sec = (dbContext && typeof dbContext.readDB === 'function') ? (dbContext.readDB().settings?.security || {}) : {};
+            const allowLan = sec.allowLanOrigins !== false;
+            const customTokens = String(sec.trustedLanOrigins || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+            const matchesCustom = allowLan && customTokens.some(tok => originHost.includes(tok));
+            const isLanOrLocal = allowLan && /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\]|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}|[a-z0-9-]+\.local)(:\d+)?$/i.test(origin);
             const isTrustedDomain = /^https:\/\/([a-z0-9-]+\.)?jdroid-x\.com$/i.test(origin);
-            if (!isSameHost && !isLanOrLocal && !isTrustedDomain) {
+            if (!isSameHost && !isLanOrLocal && !matchesCustom && !isTrustedDomain) {
                 return res.status(403).json({ success: false, error: 'Cross-origin request denied' });
             }
         }

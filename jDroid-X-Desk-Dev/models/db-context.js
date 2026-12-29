@@ -175,6 +175,14 @@ const DEFAULT_SETTINGS = {
         rememberPerDesk: true,
         mobileBreakpointPx: 520,
         tabletBreakpointPx: 768,
+        defaultTouchMode: 'direct',
+        touchLongPressMs: 520,
+        touchMoveThresholdPx: 10,
+        trackpadSensitivity: 1.6,
+        touchMoveThrottleMs: 25,
+        pinchMaxZoom: 3.0,
+        autoHideNavInLandscapeStream: true,
+        groupProfiles: {},
         cloudMaxWidthPx: 1280,
         cloudJpegQuality: 45
     },
@@ -187,7 +195,9 @@ const DEFAULT_SETTINGS = {
         leaseTtlMs: LEASE_DEFAULTS.leaseTtlMs,
         leaseRenewIntervalMs: LEASE_DEFAULTS.leaseRenewIntervalMs,
         staleReconcileMs: LEASE_DEFAULTS.staleReconcileMs,
-        strictWanLease: false
+        strictWanLease: false,
+        allowLanOrigins: true,
+        trustedLanOrigins: 'localhost,127.0.0.1,.local,192.168.,10.,172.16.,100.'
     },
     signalingEdge: {
         activeProvider: 'native_p2p_tunnel',
@@ -814,6 +824,21 @@ function readDB() {
                 dirty = true;
             }
         }
+        // Backfill missing nested display & security keys from DEFAULT_SETTINGS for existing databases
+        if (!parsed.settings) { parsed.settings = {}; dirty = true; }
+        ['display', 'security'].forEach((section) => {
+            if (!parsed.settings[section] || typeof parsed.settings[section] !== 'object') {
+                parsed.settings[section] = { ...DEFAULT_SETTINGS[section] };
+                dirty = true;
+            } else {
+                for (const [k, v] of Object.entries(DEFAULT_SETTINGS[section])) {
+                    if (parsed.settings[section][k] === undefined) {
+                        parsed.settings[section][k] = (v && typeof v === 'object' && !Array.isArray(v)) ? { ...v } : v;
+                        dirty = true;
+                    }
+                }
+            }
+        });
         if (purgeOldLogs(parsed)) dirty = true;
         if (dirty) writeDB(parsed);
         return parsed;

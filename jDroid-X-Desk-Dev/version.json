@@ -1,9 +1,9 @@
 {
-    "version":  "2.5.5.39",
+    "version":  "2.5.5.41",
     "releaseDate":  "2026-12-29",
-    "exeSize":  1179128,
-    "sha256":  "c31485524254fa6c21a8a6f3a1eb99a3d9622dd8c39961fdbe4151a123da3851",
+    "exeSize":  1122808,
+    "sha256":  "31476d5febd5dcc864e198c0440e9959d0c7a6574fc6a2a8a989a1afc64d665b",
     "minDeskSupported":  true,
     "exeUrl":  "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main/jDroid-X-Desk-Dev/jDroid-X-Desk.exe",
-    "description":  "jDroid-X-Desk v2.5.5.39: Fix missing Desk1 frame (X-Session-Token parity on pull_bin/pull_frame, transient stream_bin EOF fallback, canvas visibility guard, live LAN/WAN HOST+VIEW HUD), decouple 12ms input polling from host-only 30 FPS screen encoding, always poll local :7700 loopback, and add compile-fail version rollback"
+    "description":  "jDroid-X-Desk v2.5.5.41: Fix missing Desk1 frame (X-Session-Token parity on pull_bin/pull_frame, transient stream_bin EOF fallback, canvas visibility guard, live LAN/WAN HOST+VIEW HUD), decouple 12ms input polling from host-only 30 FPS screen encoding, always poll local :7700 loopback, and add compile-fail version rollback"
 }

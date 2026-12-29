@@ -2458,10 +2458,10 @@ body.light-theme .web-marquee-footer {
     .web-marquee-footer {
         display: none;
     }
-    body.stream-active .bottom-nav {
+    body.stream-active:not(.disable-landscape-autohide-nav) .bottom-nav {
         display: none !important;
     }
-    body.stream-active .main-wrapper {
+    body.stream-active:not(.disable-landscape-autohide-nav) .main-wrapper {
         padding-bottom: 0 !important;
     }
     body.stream-active .desk-action-ribbon {

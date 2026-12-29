@@ -620,6 +620,8 @@ namespace JDroidXDesk.Native
         public int leaseTtlMs { get; set; }
         public int leaseRenewIntervalMs { get; set; }
         public bool strictWanLease { get; set; }
+        public bool allowLanOrigins { get; set; }
+        public string trustedLanOrigins { get; set; }
         public SecuritySettings()
         {
             otpPrefix = "JDX-";
@@ -628,6 +630,8 @@ namespace JDroidXDesk.Native
             leaseTtlMs = 90000;
             leaseRenewIntervalMs = 30000;
             strictWanLease = false;
+            allowLanOrigins = true;
+            trustedLanOrigins = "localhost,127.0.0.1,.local,192.168.,10.,172.16.,100.";
         }
     }
 
@@ -641,6 +645,14 @@ namespace JDroidXDesk.Native
         public int cloudJpegQuality { get; set; }
         public int mobileBreakpointPx { get; set; }
         public int tabletBreakpointPx { get; set; }
+        public string defaultTouchMode { get; set; }
+        public int touchLongPressMs { get; set; }
+        public int touchMoveThresholdPx { get; set; }
+        public double trackpadSensitivity { get; set; }
+        public int touchMoveThrottleMs { get; set; }
+        public double pinchMaxZoom { get; set; }
+        public bool autoHideNavInLandscapeStream { get; set; }
+        public Dictionary<string, object> groupProfiles { get; set; }
         public DisplaySettings()
         {
             quality = "balanced";
@@ -651,6 +663,14 @@ namespace JDroidXDesk.Native
             cloudJpegQuality = 45;
             mobileBreakpointPx = 520;
             tabletBreakpointPx = 768;
+            defaultTouchMode = "direct";
+            touchLongPressMs = 520;
+            touchMoveThresholdPx = 10;
+            trackpadSensitivity = 1.6;
+            touchMoveThrottleMs = 25;
+            pinchMaxZoom = 3.0;
+            autoHideNavInLandscapeStream = true;
+            groupProfiles = new Dictionary<string, object>();
         }
     }
 
