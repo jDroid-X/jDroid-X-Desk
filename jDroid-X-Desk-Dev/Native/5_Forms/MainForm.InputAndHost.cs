@@ -384,16 +384,17 @@ namespace JDroidXDesk.Native
                                 string gwPollUrl = "http://127.0.0.1:" + gwPort;
                                 if (!pollTargets.Contains(gwPollUrl)) pollTargets.Add(gwPollUrl);
                             }
-                            // Only poll public Cloudflare domain when NO local gateway is healthy (avoids 600ms-3500ms self-hairpin stall!)
-                            if (pollTargets.Count == 0 && !string.IsNullOrEmpty(cfgDomain))
-                            {
-                                pollTargets.Add(cfgDomain);
-                            }
+                            // Include public Cloudflare domain when an input session is active (or when no local gateway is healthy)
+                            // so WAN-relayed mouse/keyboard inputs on desk.jdroid-x.com are never stranded by local :7700!
                             int pollSeq = Interlocked.Increment(ref cloudInputPollCounter);
+                            if (!string.IsNullOrEmpty(cfgDomain) && (pollTargets.Count == 0 || (isInputActive && (pollSeq % 4 == 0))))
+                            {
+                                if (!pollTargets.Contains(cfgDomain)) pollTargets.Add(cfgDomain);
+                            }
                             string pollBaseUrl = pollTargets.Count > 0
                                 ? pollTargets[(pollSeq & 0x7FFFFFFF) % pollTargets.Count]
                                 : cfgDomain;
-                            RelayWebSocketClient.EnsureHostChannel(pollBaseUrl, myIdForPoll, delegate(string wsJson) {
+                            Action<string> onWsInput = delegate(string wsJson) {
                                 try
                                 {
                                     JavaScriptSerializer wsSer = new JavaScriptSerializer();
@@ -405,7 +406,12 @@ namespace JDroidXDesk.Native
                                     }
                                 }
                                 catch { }
-                            });
+                            };
+                            RelayWebSocketClient.EnsureHostChannel(pollBaseUrl, myIdForPoll, onWsInput);
+                            if (isInputActive && !string.IsNullOrEmpty(cfgDomain) && !string.Equals(pollBaseUrl, cfgDomain, StringComparison.OrdinalIgnoreCase))
+                            {
+                                RelayWebSocketClient.EnsureHostChannel(cfgDomain, myIdForPoll, onWsInput);
+                            }
                             ThreadPool.QueueUserWorkItem(delegate {
                                 try
                                 {
@@ -1688,29 +1694,10 @@ namespace JDroidXDesk.Native
 
                                         string updateFilePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "jDroid-X-Desk.exe.update");
                                         string dlUrl = rUrl + "/api/download-exe";
-                                        using (WebClient wc = new WebClient())
+                                        string dlErr;
+                                        if (AutoUpdateManager.DownloadUpdatePackage(dlUrl, updateFilePath, remoteExeSize, null, out dlErr))
                                         {
-                                            wc.DownloadFile(dlUrl, updateFilePath);
-                                        }
-
-                                        if (File.Exists(updateFilePath))
-                                        {
-                                            FileInfo fi = new FileInfo(updateFilePath);
-                                            if (fi.Length == remoteExeSize)
-                                            {
-                                                byte[] mz = new byte[2];
-                                                using (FileStream fs = new FileStream(updateFilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-                                                {
-                                                    fs.Read(mz, 0, 2);
-                                                }
-
-                                                if (mz[0] == 0x4D && mz[1] == 0x5A) // 'MZ' PE header verification
-                                                {
-                                                    DispatchToUi(() => {
-                                                        PromptRestartForUpdate(updateFilePath, remoteExeSizeKb, localExeSizeKb);
-                                                    });
-                                                }
-                                            }
+                                            HandleDownloadedUpdateReady(updateFilePath, "Peer Desk Sync " + verLabel.Trim());
                                         }
                                         break;
                                     }
@@ -1724,32 +1711,21 @@ namespace JDroidXDesk.Native
             });
         }
 
-        private void PromptRestartForUpdate(string updateFilePath, long remoteKb, long localKb)
-        {
-            int choice = ModernMultiOptionDialog.Show(
-                this,
-                "jDroid-X-Desk Auto-Update Ready",
-                string.Format("Both Desks Synchronization:\n\nRemote Desk is running a newer synchronized build ({0} KB vs local {1} KB).\nThe update package has been downloaded in background.\n\nRestart now to synchronize features and functions with Remote Desk?", remoteKb, localKb),
-                new string[] { "⚡ Restart & Sync Now", "Later" }
-            );
-
-            if (choice == 0)
-            {
-                ApplyUpdateAndRestart(updateFilePath);
-            }
-        }
-
         private void ApplyUpdateAndRestart(string updateFilePath)
         {
             try
             {
+                AutoUpdateManager.IsUpdatingRestart = true;
                 isSessionActive = false;
                 AbortSessionConnection("Application restarting for update");
-                bool preserveTray = MainForm.IsHeadlessMode || (trayIcon != null && trayIcon.Visible && !this.Visible && (miniDeskForm == null || !miniDeskForm.Visible));
-                AutoUpdateManager.ApplyUpdateAndRestart(Application.ExecutablePath, updateFilePath, preserveTray);
+                bool isTrayOnly = (trayIcon != null && trayIcon.Visible && !this.Visible && (miniDeskForm == null || !miniDeskForm.Visible));
+                bool isMiniVisible = (miniDeskForm != null && !miniDeskForm.IsDisposed && miniDeskForm.Visible);
+                string launchModeArg = AutoUpdateManager.GetCurrentLaunchModeArg(MainForm.IsHeadlessMode, isTrayOnly, isMiniVisible);
+                AutoUpdateManager.ApplyUpdateAndRestart(Application.ExecutablePath, updateFilePath, launchModeArg);
             }
             catch (Exception ex)
             {
+                AutoUpdateManager.IsUpdatingRestart = false;
                 ShowToast("Update Error", "Failed to apply update: " + ex.Message, "error");
             }
         }
@@ -2885,7 +2861,7 @@ namespace JDroidXDesk.Native
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
-            if (e.CloseReason == CloseReason.UserClosing)
+            if (e.CloseReason == CloseReason.UserClosing && !AutoUpdateManager.IsUpdatingRestart)
             {
                 e.Cancel = true;
                 this.Hide();

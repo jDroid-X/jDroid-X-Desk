@@ -23,11 +23,18 @@ namespace JDroidXDesk.Native
     {
         public string deskId { get; set; }
         public string formattedDeskId { get; set; }
+        public string legacyDeskId { get; set; }
         public string endpoint { get; set; }
         public string ip { get; set; }
         public int port { get; set; }
         public string machineName { get; set; }
         public string tunnelUrl { get; set; }
+        public string deviceTypeCode { get; set; }
+        public string deviceTypeLabel { get; set; }
+        public string connectionCode { get; set; }
+        public string zoneId { get; set; }
+        public string locationTag { get; set; }
+        public string trustGroup { get; set; }
         public DateTime lastSeen { get; set; }
         public bool isOnline { get { return (DateTime.UtcNow - lastSeen).TotalSeconds < 15; } }
     }
@@ -121,7 +128,17 @@ namespace JDroidXDesk.Native
             try { if (_udpBroadcastSender != null) _udpBroadcastSender.Close(); } catch { }
         }
 
-        public void RegisterDiscoveredDesk(string deskId, string endpoint, string machineName = "", string tunnelUrl = "")
+        public void RegisterDiscoveredDesk(
+            string deskId,
+            string endpoint,
+            string machineName = "",
+            string tunnelUrl = "",
+            string legacyDeskId = "",
+            string deviceTypeCode = "01",
+            string connectionCode = "1",
+            string zoneId = "",
+            string locationTag = "",
+            string trustGroup = "Personal")
         {
             if (string.IsNullOrEmpty(deskId) || string.IsNullOrEmpty(endpoint)) return;
             bool isTunnelOnly = deskId.EndsWith("_tunnel", StringComparison.OrdinalIgnoreCase);
@@ -129,6 +146,7 @@ namespace JDroidXDesk.Native
             string cleanId = DeskIdentityService.Instance.NormalizeId(baseRawId);
             if (string.IsNullOrEmpty(cleanId)) return;
             string formattedId = DeskIdentityService.Instance.FormatId(baseRawId);
+            string cleanLegacy = string.IsNullOrEmpty(legacyDeskId) ? "" : DeskIdentityService.Instance.NormalizeId(legacyDeskId);
 
             if (isTunnelOnly)
             {
@@ -136,6 +154,7 @@ namespace JDroidXDesk.Native
                 {
                     _discoveredEndpoints[cleanId + "_tunnel"] = endpoint;
                     _discoveredEndpoints[formattedId + "_tunnel"] = endpoint;
+                    if (!string.IsNullOrEmpty(cleanLegacy)) _discoveredEndpoints[cleanLegacy + "_tunnel"] = endpoint;
                     DiscoveredDeskInfo existing;
                     if (_discoveredDesks.TryGetValue(cleanId, out existing))
                     {
@@ -161,6 +180,11 @@ namespace JDroidXDesk.Native
                 _discoveredEndpoints[deskId] = endpoint;
                 _discoveredEndpoints[cleanId] = endpoint;
                 _discoveredEndpoints[formattedId] = endpoint;
+                if (!string.IsNullOrEmpty(cleanLegacy))
+                {
+                    _discoveredEndpoints[cleanLegacy] = endpoint;
+                    _discoveredEndpoints[DeskIdentityService.Instance.FormatId(cleanLegacy)] = endpoint;
+                }
 
                 DiscoveredDeskInfo info;
                 if (!_discoveredDesks.TryGetValue(cleanId, out info))
@@ -170,9 +194,16 @@ namespace JDroidXDesk.Native
                 }
                 info.deskId = cleanId;
                 info.formattedDeskId = formattedId;
+                info.legacyDeskId = string.IsNullOrEmpty(cleanLegacy) ? info.legacyDeskId : DeskIdentityService.Instance.FormatId(cleanLegacy);
                 info.endpoint = endpoint;
                 info.ip = ip;
                 info.port = port;
+                info.deviceTypeCode = string.IsNullOrEmpty(deviceTypeCode) ? "01" : deviceTypeCode;
+                info.deviceTypeLabel = DeskIdentityService.GetDeviceTypeLabel(info.deviceTypeCode);
+                info.connectionCode = string.IsNullOrEmpty(connectionCode) ? "1" : connectionCode;
+                info.zoneId = zoneId ?? "";
+                info.locationTag = string.IsNullOrEmpty(locationTag) ? "WiFi LAN" : locationTag;
+                info.trustGroup = string.IsNullOrEmpty(trustGroup) ? "Personal" : trustGroup;
                 if (!string.IsNullOrEmpty(machineName)) info.machineName = machineName;
                 else if (string.IsNullOrEmpty(info.machineName)) info.machineName = "Remote Desk " + formattedId;
                 if (!string.IsNullOrEmpty(tunnelUrl))
@@ -185,7 +216,7 @@ namespace JDroidXDesk.Native
             }
         }
 
-        public List<DiscoveredDeskInfo> GetDiscoveredDesks()
+        public List<DiscoveredDeskInfo> GetDiscoveredDesks(bool includeHidden = false)
         {
             List<DiscoveredDeskInfo> list = new List<DiscoveredDeskInfo>();
             DateTime cutoff = DateTime.UtcNow.AddSeconds(-45);
@@ -198,17 +229,24 @@ namespace JDroidXDesk.Native
                     {
                         expiredKeys.Add(kvp.Key);
                     }
-                    else
+                    else if (includeHidden || !string.Equals(kvp.Value.trustGroup, "Public-Hidden", StringComparison.OrdinalIgnoreCase))
                     {
                         list.Add(new DiscoveredDeskInfo
                         {
                             deskId = kvp.Value.deskId,
                             formattedDeskId = kvp.Value.formattedDeskId,
+                            legacyDeskId = kvp.Value.legacyDeskId,
                             endpoint = kvp.Value.endpoint,
                             ip = kvp.Value.ip,
                             port = kvp.Value.port,
                             machineName = kvp.Value.machineName,
                             tunnelUrl = kvp.Value.tunnelUrl,
+                            deviceTypeCode = kvp.Value.deviceTypeCode,
+                            deviceTypeLabel = kvp.Value.deviceTypeLabel,
+                            connectionCode = kvp.Value.connectionCode,
+                            zoneId = kvp.Value.zoneId,
+                            locationTag = kvp.Value.locationTag,
+                            trustGroup = kvp.Value.trustGroup,
                             lastSeen = kvp.Value.lastSeen
                         });
                     }
@@ -339,8 +377,13 @@ namespace JDroidXDesk.Native
                     {
                         string localIp = GetPrimaryLocalIp();
                         string activeTun = (CloudflareTunnelEngine.IsRunning && !string.IsNullOrEmpty(CloudflareTunnelEngine.ActiveTunnelUrl)) ? CloudflareTunnelEngine.ActiveTunnelUrl : "";
-                        string beaconMsg = string.Format("JDX_BEACON|{0}|{1}|{2}|{3}|{4}",
-                            _localDeskId, localIp, _localHttpPort, Environment.MachineName, activeTun);
+                        DeskIdentityInfo ident = DeskIdentityService.Instance.GetOrCreateIdentity();
+                        string zoneId = ident.Zone != null ? ident.Zone.ZoneId : "";
+                        string connCode = ident.Zone != null ? ident.Zone.ConnectionCode : "1";
+                        string beaconMsg = string.Format("JDX_BEACON|{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}|{9}|{10}",
+                            _localDeskId, localIp, _localHttpPort, Environment.MachineName, activeTun,
+                            ident.LegacyDeskId ?? "", ident.DeviceTypeCode ?? "01", connCode, zoneId,
+                            (ident.LocationTag ?? "").Replace("|", " "), (ident.TrustGroup ?? "Personal").Replace("|", " "));
                         byte[] data = System.Text.Encoding.UTF8.GetBytes(beaconMsg);
                         SendUdpBroadcast(data);
                     }
@@ -381,6 +424,12 @@ namespace JDroidXDesk.Native
                                 string senderPort = parts[3];
                                 string machineName = (parts.Length >= 5) ? parts[4] : "";
                                 string senderTun = (parts.Length >= 6) ? parts[5] : "";
+                                string legacyId = (parts.Length >= 7) ? parts[6] : "";
+                                string devTypeCode = (parts.Length >= 8) ? parts[7] : "01";
+                                string connCode = (parts.Length >= 9) ? parts[8] : "1";
+                                string zoneId = (parts.Length >= 10) ? parts[9] : "";
+                                string locationTag = (parts.Length >= 11) ? parts[10] : "";
+                                string trustGroup = (parts.Length >= 12) ? parts[11] : "Personal";
 
                                 if (!string.IsNullOrEmpty(_localDeskId) && senderDeskId.Replace("-", "") == _localDeskId.Replace("-", ""))
                                     continue;
@@ -391,7 +440,7 @@ namespace JDroidXDesk.Native
                                 }
 
                                 string endpoint = string.Format("http://{0}:{1}", senderIp, senderPort);
-                                RegisterDiscoveredDesk(senderDeskId, endpoint, machineName, senderTun);
+                                RegisterDiscoveredDesk(senderDeskId, endpoint, machineName, senderTun, legacyId, devTypeCode, connCode, zoneId, locationTag, trustGroup);
                                 if (!string.IsNullOrEmpty(senderTun))
                                 {
                                     RegisterDiscoveredDesk(senderDeskId + "_tunnel", senderTun, machineName, senderTun);

@@ -263,14 +263,24 @@
       }
     }
   },
-  "devices": [],
+  "devices": [
+    {
+      "id": "JDX-102-113-159-052",
+      "name": "jDroid-X-9052",
+      "ip": "127.0.0.1",
+      "groupId": "grp-1",
+      "group": "Workstations",
+      "status": "ONLINE",
+      "accessLevel": "Full Control"
+    }
+  ],
   "groups": [
     {
       "id": "grp-1",
       "name": "Workstations",
       "desc": "Saved remote workstations",
       "description": "Saved remote workstations",
-      "members": 0
+      "members": 1
     },
     {
       "id": "grp-2",
@@ -7438,7 +7448,14 @@
       "ip": "10.0.0.0/16"
     }
   ],
-  "contacts": [],
+  "contacts": [
+    {
+      "id": "aa5866e39d2f43bfabdf92fcbdc68513",
+      "name": "Workstation 361-094-483",
+      "remoteId": "361-094-483",
+      "group": "Quick Connect"
+    }
+  ],
   "notifications": [
     {
       "id": "notif-1",
@@ -7456,6 +7473,18 @@
     }
   ],
   "logs": [
+    {
+      "timestamp": "2026-12-30 16:27:19",
+      "type": "CONTACT_ADD",
+      "action": "MINI_DESK",
+      "details": "Added contact 361-094-483"
+    },
+    {
+      "timestamp": "2026-12-30 16:27:00",
+      "type": "CLOUD_SYNC",
+      "action": "GITHUB_OK",
+      "details": "Connected to GitHub SSOT: https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main"
+    },
     {
       "timestamp": "2026-12-29 12:41:18",
       "type": "CLOUD_SYNC",
@@ -7497,30 +7526,6 @@
       "type": "CLOUD_SYNC",
       "action": "GITHUB_OK",
       "details": "Connected to GitHub SSOT: https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main"
-    },
-    {
-      "timestamp": "2026-12-23 16:10:44",
-      "type": "CLOUD_SYNC",
-      "action": "GITHUB_OK",
-      "details": "Connected to GitHub SSOT: https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main"
-    },
-    {
-      "timestamp": "2026-12-23 08:41:03",
-      "type": "CLOUD_SYNC",
-      "action": "GITHUB_OK",
-      "details": "Connected to GitHub SSOT: https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main"
-    },
-    {
-      "id": "REQ-1798528280192-1",
-      "level": "INFO",
-      "stage": "HTTP_TRAFFIC",
-      "method": "GET",
-      "url": "/api/hardware-id",
-      "ip": "127.0.0.1",
-      "statusCode": 200,
-      "rttMs": 3,
-      "msg": "[IN/OUT] GET /api/hardware-id -> HTTP 200 (3ms) from 127.0.0.1",
-      "timestamp": "2026-12-29T07:11:20.192Z"
     }
   ],
   "sessions_active": [],

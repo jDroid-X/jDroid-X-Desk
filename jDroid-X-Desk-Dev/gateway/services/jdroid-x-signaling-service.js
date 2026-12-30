@@ -17,8 +17,10 @@ const crypto = require('crypto');
 const { EventEmitter } = require('events');
 const dbContext = require('../../models/db-context');
 
-// Desk ID Regex: Matches XXX-XXX-XXX, 9 digits, JXD-XXX-XXX-XXX, or JXD/JDX-XXXX-XXXX
-const DESK_ID_REGEX = /^(?:(?:JXD|JDX)-)?(?:\d{3}-\d{3}-\d{3}|\d{9}|[A-Z0-9]{4}-[A-Z0-9]{4})$/i;
+const DeskIdentityService = require('./desk-identity-service');
+
+// Desk ID Regex: Matches 12-digit JDX-###-###-###-###, legacy 9-digit XXX-XXX-XXX, or JXD-XXXX-XXXX
+const DESK_ID_REGEX = /^(?:JDX-\d{3}-\d{3}-\d{3}-\d{3}|JDX\d{12}|(?:(?:JXD|JDX)-)?(?:\d{3}-\d{3}-\d{3}|\d{9}|[A-Z0-9]{4}-[A-Z0-9]{4}))$/i;
 
 class JDroidXSignalingService extends EventEmitter {
     constructor(config = {}) {
@@ -54,15 +56,26 @@ class JDroidXSignalingService extends EventEmitter {
      * Enforces Validation 1.2 (Hardware uniqueness & 9-digit syntax).
      */
     registerPresence(payload = {}) {
-        const { deskId, name, localIp, publicIp, tunnelUrl, os, version, capabilities, p2pPort, publicEp } = payload;
+        const {
+            deskId, legacyDeskId, name, localIp, publicIp, tunnelUrl, os, version,
+            capabilities, p2pPort, publicEp, deviceTypeCode, connectionCode,
+            zoneId, ssid, subnet, locationTag, trustGroup
+        } = payload;
         const cleanId = (deskId || '').trim();
 
-        if (!cleanId || !DESK_ID_REGEX.test(cleanId)) {
+        if (!cleanId || (!DESK_ID_REGEX.test(cleanId) && !DeskIdentityService.isValidDeskId(cleanId))) {
             return {
                 success: false,
-                error: 'Invalid Desk ID. Must be a 9-digit code (e.g. 984-102-391).'
+                error: 'Invalid Desk ID. Must be JDX-###-###-###-### or a 9-digit code (e.g. 984-102-391).'
             };
         }
+
+        const decoded = DeskIdentityService.decodeJdxId(cleanId);
+        const resolvedDevType = deviceTypeCode || (decoded && decoded.deviceTypeCode) || '01';
+        const devMeta = DeskIdentityService.DEVICE_TYPES[resolvedDevType] || DeskIdentityService.DEVICE_TYPES['10'];
+        const resolvedConnCode = connectionCode || (decoded && decoded.connectionCode) || '1';
+        const hostZone = DeskIdentityService.getNetworkZoneInfo();
+        const resolvedZoneId = zoneId || hostZone.zoneId;
 
         const now = Date.now();
         let defaultTunnel = 'https://desk.jdroid-x.com';
@@ -82,20 +95,35 @@ class JDroidXSignalingService extends EventEmitter {
 
         const nodeRecord = {
             deskId: cleanId,
+            legacyDeskId: legacyDeskId ? DeskIdentityService.formatId(legacyDeskId) : '',
             name: name || `jDroid-X-${cleanId.replace(/\D/g, '').slice(-4) || 'Desk'}`,
             publicIp: publicIp || (publicEp ? publicEp.split(':')[0] : '127.0.0.1'),
             localIp: localIp || '127.0.0.1',
             tunnelUrl: tunnelUrl || defaultTunnel,
             p2pPort: p2pPort || (publicEp && publicEp.includes(':') ? parseInt(publicEp.split(':')[1], 10) : 0),
             publicEp: publicEp || '',
+            deviceTypeCode: resolvedDevType,
+            deviceTypeTag: devMeta.tag,
+            deviceTypeLabel: devMeta.label,
+            deviceTypeIcon: devMeta.icon,
+            connectionCode: resolvedConnCode,
+            connectionLabel: DeskIdentityService.CONNECTION_TYPES[resolvedConnCode] || 'WiFi LAN',
+            zoneId: resolvedZoneId,
+            ssid: ssid || hostZone.ssid,
+            subnet: subnet || hostZone.subnet,
+            locationTag: locationTag || ssid || hostZone.ssid || 'Default Zone',
+            trustGroup: trustGroup || 'Personal',
             status: 'ONLINE',
             lastHeartbeat: now,
-            os: os || 'Windows',
+            os: os || (decoded && decoded.osLabel) || 'Windows',
             version: version || defaultVersion,
             capabilities: capabilities || { webrtc: true, p2p: true, dxgi: true, audio: true, fileTransfer: true }
         };
 
         this.signalingDirectory.set(cleanId, nodeRecord);
+        if (nodeRecord.legacyDeskId && nodeRecord.legacyDeskId !== cleanId) {
+            this.signalingDirectory.set(nodeRecord.legacyDeskId, nodeRecord);
+        }
 
         // Synchronize with database.json registered devices (maintaining relational Group -> Device integrity)
         try {
@@ -103,15 +131,25 @@ class JDroidXSignalingService extends EventEmitter {
             db.devices = db.devices || [];
             db.groups = db.groups || [{ id: 'grp-1', name: 'Core Workstations', description: 'Primary enterprise production nodes', members: 0 }];
             const defaultGroup = db.groups[0];
-            let device = db.devices.find(d => d.id === cleanId || d.remoteId === cleanId);
+            let device = db.devices.find(d =>
+                d.id === cleanId ||
+                d.remoteId === cleanId ||
+                (nodeRecord.legacyDeskId && (d.id === nodeRecord.legacyDeskId || d.remoteId === nodeRecord.legacyDeskId))
+            );
             if (!device) {
                 device = {
                     id: cleanId,
                     remoteId: cleanId,
+                    legacyDeskId: nodeRecord.legacyDeskId || '',
                     name: nodeRecord.name,
                     ip: nodeRecord.publicIp,
                     groupId: defaultGroup ? defaultGroup.id : 'grp-1',
                     group: defaultGroup ? defaultGroup.name : 'Core Workstations',
+                    deviceTypeCode: nodeRecord.deviceTypeCode,
+                    deviceTypeLabel: nodeRecord.deviceTypeLabel,
+                    zoneId: nodeRecord.zoneId,
+                    locationTag: nodeRecord.locationTag,
+                    trustGroup: nodeRecord.trustGroup,
                     status: 'ONLINE',
                     accessLevel: 'Full Control',
                     lastSeen: now,
@@ -124,6 +162,13 @@ class JDroidXSignalingService extends EventEmitter {
                 }
                 dbContext.writeDB(db);
             } else {
+                device.remoteId = cleanId;
+                if (nodeRecord.legacyDeskId) device.legacyDeskId = nodeRecord.legacyDeskId;
+                device.deviceTypeCode = nodeRecord.deviceTypeCode;
+                device.deviceTypeLabel = nodeRecord.deviceTypeLabel;
+                device.zoneId = nodeRecord.zoneId;
+                device.locationTag = nodeRecord.locationTag;
+                device.trustGroup = nodeRecord.trustGroup;
                 device.status = 'ONLINE';
                 device.lastSeen = now;
                 if (!device.groupId && defaultGroup) {

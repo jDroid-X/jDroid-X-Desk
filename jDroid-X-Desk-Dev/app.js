@@ -344,11 +344,13 @@ class AppController {
     }
 
     getLocalDeviceId() {
-        return this.systemModel?.deviceId || 
+        const sysId = this.systemModel?.deviceId;
+        const resolved = (sysId && sysId !== 'JDX-INIT-0000') ? sysId : '';
+        return resolved ||
                document.getElementById('local-device-id')?.textContent?.trim() || 
                document.getElementById('portal-local-device-id')?.textContent?.trim() || 
                document.getElementById('ribbon-local-desk-id')?.textContent?.trim() ||
-               '';
+               (typeof DeskIdentityCodec !== 'undefined' ? DeskIdentityCodec.getOrCreateBrowserIdentity().deskId : '');
     }
 
     validateTargetNotSelf(targetId) {
@@ -360,7 +362,7 @@ class AppController {
         const cleanHost = myDeskId.replace(/\D/g, '');
         const isLoopback = /^((HTTPS?:\/\/)?(LOCALHOST|127\.0\.0\.1|\[::1\])(:\d+)?(\/.*)?)$/i.test(raw);
         if (isLoopback) return true;
-        if (!isPlaceholder && (raw === myDeskId || (cleanTarget.length === 9 && cleanTarget === cleanHost))) return true;
+        if (!isPlaceholder && (raw === myDeskId || ((cleanTarget.length === 9 || cleanTarget.length === 12) && cleanTarget === cleanHost))) return true;
         return false;
     }
 

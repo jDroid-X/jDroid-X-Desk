@@ -200,12 +200,12 @@ namespace JDroidXDesk.Native
                 string raw = txtTargetId.Text.Trim();
                 bool isDirect = raw.Contains(".") || raw.Contains(":") || raw.ToLowerInvariant().StartsWith("http");
                 string digits = Regex.Replace(raw, @"\D", "");
-                if (!isDirect && digits.Length == 9 && !raw.Contains("-"))
+                if (!isDirect && (digits.Length == 9 || digits.Length == 12) && !raw.Contains("-"))
                 {
                     try
                     {
                         isFormattingTxtTarget = true;
-                        txtTargetId.Text = string.Format("{0}-{1}-{2}", digits.Substring(0, 3), digits.Substring(3, 3), digits.Substring(6, 3));
+                        txtTargetId.Text = DeskIdentityService.Instance.FormatId(digits);
                         txtTargetId.SelectionStart = txtTargetId.Text.Length;
                     }
                     finally { isFormattingTxtTarget = false; }
@@ -1504,18 +1504,22 @@ namespace JDroidXDesk.Native
                     if (matched != null) connectedTargetDesktop = matched;
                     else
                     {
-                        // Non-blocking human-in-the-loop typo check against known workstations
+                        // Non-blocking human-in-the-loop typo & check-digit check
                         string cleanEntered = DeskIdentityService.Instance.NormalizeId(targetId);
-                        if (cleanEntered.Length == 9)
+                        if (cleanEntered.Length == 12 && !DeskIdentityService.Instance.IsValidDeskId(targetId))
+                        {
+                            ModernNotificationToast.ShowToast("Possible JDX Check-Digit Mismatch", string.Format("'{0}' failed the 12-digit check digit. Please verify the Desk ID.", targetId), "warning");
+                        }
+                        if (cleanEntered.Length == 9 || cleanEntered.Length == 12)
                         {
                             foreach (var kd in dynamicDesktops)
                             {
                                 if (kd == null || string.IsNullOrEmpty(kd.RemoteId)) continue;
                                 string cleanKd = DeskIdentityService.Instance.NormalizeId(kd.RemoteId);
-                                if (cleanKd.Length == 9 && cleanKd != cleanEntered)
+                                if (cleanKd.Length == cleanEntered.Length && cleanKd != cleanEntered)
                                 {
                                     int diff = 0;
-                                    for (int ci = 0; ci < 9; ci++) if (cleanKd[ci] != cleanEntered[ci]) diff++;
+                                    for (int ci = 0; ci < cleanEntered.Length; ci++) if (cleanKd[ci] != cleanEntered[ci]) diff++;
                                     if (diff <= 2)
                                     {
                                         ModernNotificationToast.ShowToast("Possible Desk ID Typo", string.Format("Connecting to {0}. Did you mean {1} ({2})?", targetId, kd.RemoteId, kd.Name), "warning");
@@ -1735,6 +1739,16 @@ namespace JDroidXDesk.Native
             else if (wasConnected)
             {
                 ShowToast(string.Format("Session closed. Duration: {0}s", (int)duration.TotalSeconds));
+            }
+
+            if (autoApplyPendingUpdateOnDisconnect && !AutoUpdateManager.IsUpdatingRestart &&
+                !string.IsNullOrEmpty(pendingUpdateFilePath) && File.Exists(pendingUpdateFilePath))
+            {
+                string applyPath = pendingUpdateFilePath;
+                autoApplyPendingUpdateOnDisconnect = false;
+                pendingUpdateFilePath = null;
+                try { if (nonBlockingUpdatePrompt != null && !nonBlockingUpdatePrompt.IsDisposed) nonBlockingUpdatePrompt.Close(); } catch { }
+                ApplyUpdateAndRestart(applyPath);
             }
         }
 

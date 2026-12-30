@@ -208,6 +208,7 @@ namespace JDroidXDesk.Native
             } catch (Exception) {}
 
             this.FormClosing += (s, e) => {
+                if (AutoUpdateManager.IsUpdatingRestart) return;
                 if (e.CloseReason == CloseReason.UserClosing)
                 {
                     if (mainForm != null && mainForm.IsSessionActive)

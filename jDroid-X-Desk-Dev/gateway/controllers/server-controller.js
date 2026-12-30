@@ -23,6 +23,7 @@ const { registerSignalingRoutes } = require('../routes/signaling-routes');
 const { registerAuthInvitesRoutes } = require('../routes/auth-invites-routes');
 const { registerRelayStreamRoutes } = require('../routes/relay-stream-routes');
 const { registerSystemHealthRoutes } = require('../routes/system-health-routes');
+const { registerLanZoneRoutes } = require('../routes/lan-zone-routes');
 const { SecurityGuardService } = require('../services/security-guard-service');
 const securityGuard = new SecurityGuardService();
 
@@ -437,6 +438,7 @@ class ServerController {
         registerAuthInvitesRoutes(app, { readDB, writeDB, signalingService: anydeskSignalingOrchestrator, securityGuard });
         registerRelayStreamRoutes(app, { readDB, signalingService: anydeskSignalingOrchestrator });
         registerSystemHealthRoutes(app, { readDB, getNativePort: dbContext.getNativePort, getTunnelConfig: dbContext.getTunnelConfig });
+        registerLanZoneRoutes(app, { readDB, writeDB, signalingService: anydeskSignalingOrchestrator });
 
         // ==========================================
         // 5c. CERTIFICATES & TRUST STORE (BRD Section 3 Cryptographic Handshake)

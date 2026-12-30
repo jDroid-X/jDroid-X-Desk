@@ -523,6 +523,11 @@ namespace JDroidXDesk.Native
         private System.Windows.Forms.Timer sessionTelemetryTimer;
 
         private System.Windows.Forms.Timer connectingAnimationTimer;
+        private System.Windows.Forms.Timer autoUpdateBackgroundTimer;
+        private string pendingUpdateFilePath = null;
+        private bool autoApplyPendingUpdateOnDisconnect = false;
+        private volatile bool isBackgroundUpdateCheckInFlight = false;
+        private Form nonBlockingUpdatePrompt = null;
         private int connectingPulseFrame = 0;
         public int ConnectionTimeoutSeconds
         {
@@ -2000,6 +2005,151 @@ namespace JDroidXDesk.Native
             AutoUpdateManager.CheckForUpdatesInteractive(this, url, silent);
         }
 
+        private void StartBackgroundAutoUpdateScheduler()
+        {
+            try
+            {
+                if (autoUpdateBackgroundTimer != null)
+                {
+                    autoUpdateBackgroundTimer.Stop();
+                    autoUpdateBackgroundTimer.Dispose();
+                }
+
+                bool isWarmup = true;
+                autoUpdateBackgroundTimer = new System.Windows.Forms.Timer();
+                autoUpdateBackgroundTimer.Interval = 15000; // 15s startup warmup
+                autoUpdateBackgroundTimer.Tick += (s, e) => {
+                    if (isWarmup)
+                    {
+                        isWarmup = false;
+                        autoUpdateBackgroundTimer.Interval = 30 * 60 * 1000; // 30 minutes thereafter
+                    }
+                    RunSilentBackgroundUpdateCheck();
+                };
+                autoUpdateBackgroundTimer.Start();
+            }
+            catch { }
+        }
+
+        private void RunSilentBackgroundUpdateCheck()
+        {
+            if (isBackgroundUpdateCheckInFlight || AutoUpdateManager.IsUpdatingRestart) return;
+            if (InstallationManager.IsDevWorkspaceDirectory()) return;
+            if (db != null && db.Settings != null && db.Settings.general != null && !db.Settings.general.autoUpdate) return;
+
+            isBackgroundUpdateCheckInFlight = true;
+            string url = (db != null && db.Settings != null && db.Settings.connection != null) ? db.Settings.connection.githubBackendUrl : null;
+
+            ThreadPool.QueueUserWorkItem(delegate {
+                try
+                {
+                    UpdateCheckResult res = AutoUpdateManager.CheckForUpdate(url);
+                    if (res != null && res.UpdateAvailable && !string.IsNullOrEmpty(res.DownloadUrl))
+                    {
+                        string updateFilePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "jDroid-X-Desk.exe.update");
+                        string dlErr;
+                        if (AutoUpdateManager.DownloadUpdatePackage(res.DownloadUrl, updateFilePath, res.RemoteFileSize, res.RemoteSha256, out dlErr))
+                        {
+                            string label = !string.IsNullOrEmpty(res.RemoteVersion) ? ("v" + res.RemoteVersion) : "Latest";
+                            HandleDownloadedUpdateReady(updateFilePath, label);
+                        }
+                    }
+                }
+                catch { }
+                finally
+                {
+                    isBackgroundUpdateCheckInFlight = false;
+                }
+            });
+        }
+
+        private void HandleDownloadedUpdateReady(string updateFilePath, string sourceLabel)
+        {
+            if (string.IsNullOrEmpty(updateFilePath) || !File.Exists(updateFilePath)) return;
+            DispatchToUi(() => {
+                if (AutoUpdateManager.IsUpdatingRestart) return;
+                pendingUpdateFilePath = updateFilePath;
+                if (!isSessionActive && currentConnectionState == SessionConnectionState.Disconnected)
+                {
+                    ShowToast("Updating Application", string.Format("Applying update ({0}) and restarting...", sourceLabel), "info");
+                    ApplyUpdateAndRestart(updateFilePath);
+                }
+                else
+                {
+                    autoApplyPendingUpdateOnDisconnect = true;
+                    ShowNonBlockingUpdatePrompt(updateFilePath, sourceLabel);
+                }
+            });
+        }
+
+        private void ShowNonBlockingUpdatePrompt(string updateFilePath, string sourceLabel)
+        {
+            try
+            {
+                if (nonBlockingUpdatePrompt != null && !nonBlockingUpdatePrompt.IsDisposed)
+                {
+                    nonBlockingUpdatePrompt.BringToFront();
+                    return;
+                }
+
+                Form banner = new Form();
+                banner.Text = "jDroid-X-Desk Update Ready";
+                banner.Size = new Size(430, 145);
+                banner.FormBorderStyle = FormBorderStyle.FixedToolWindow;
+                banner.StartPosition = FormStartPosition.Manual;
+                banner.TopMost = true;
+                banner.ShowInTaskbar = false;
+                banner.BackColor = Color.FromArgb(248, 250, 252);
+
+                Rectangle wa = Screen.PrimaryScreen.WorkingArea;
+                banner.Location = new Point(wa.Right - banner.Width - 18, wa.Bottom - banner.Height - 18);
+
+                Label lbl = new Label();
+                lbl.Text = string.Format("Update ready ({0}). A remote session is active.\r\nIt will auto-apply when this session ends, or restart now.", sourceLabel);
+                lbl.Font = new Font("Segoe UI", 9.5f);
+                lbl.ForeColor = Color.FromArgb(15, 23, 42);
+                lbl.Location = new Point(16, 14);
+                lbl.Size = new Size(390, 44);
+
+                Button btnNow = new Button();
+                btnNow.Text = "⚡ Restart Now";
+                btnNow.BackColor = Color.FromArgb(16, 185, 129);
+                btnNow.ForeColor = Color.White;
+                btnNow.FlatStyle = FlatStyle.Flat;
+                btnNow.FlatAppearance.BorderSize = 0;
+                btnNow.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
+                btnNow.Size = new Size(140, 32);
+                btnNow.Location = new Point(16, 68);
+                btnNow.Click += (s, e) => {
+                    autoApplyPendingUpdateOnDisconnect = false;
+                    try { banner.Close(); } catch { }
+                    ApplyUpdateAndRestart(updateFilePath);
+                };
+
+                Button btnDefer = new Button();
+                btnDefer.Text = "⏳ Apply When Session Ends";
+                btnDefer.BackColor = Color.FromArgb(226, 232, 240);
+                btnDefer.ForeColor = Color.FromArgb(30, 41, 59);
+                btnDefer.FlatStyle = FlatStyle.Flat;
+                btnDefer.FlatAppearance.BorderSize = 0;
+                btnDefer.Font = new Font("Segoe UI", 9f);
+                btnDefer.Size = new Size(210, 32);
+                btnDefer.Location = new Point(166, 68);
+                btnDefer.Click += (s, e) => {
+                    autoApplyPendingUpdateOnDisconnect = true;
+                    try { banner.Close(); } catch { }
+                };
+
+                banner.Controls.Add(lbl);
+                banner.Controls.Add(btnNow);
+                banner.Controls.Add(btnDefer);
+                banner.FormClosed += (s, e) => { nonBlockingUpdatePrompt = null; };
+                nonBlockingUpdatePrompt = banner;
+                banner.Show(this);
+            }
+            catch { }
+        }
+
         public void InstallToUserFolder()
         {
             if (InstallationManager.IsRunningFromStandardDirectory())
@@ -2359,6 +2509,8 @@ namespace JDroidXDesk.Native
 
             BuildAntigravityLayout();
             SetupTraySupervisor();
+            AutoUpdateManager.CleanupUpdateArtifacts(Application.ExecutablePath);
+            StartBackgroundAutoUpdateScheduler();
 
             // Wire Remote Relay Window Wake/Restore Event & Viewer Activity Wakeup
             try

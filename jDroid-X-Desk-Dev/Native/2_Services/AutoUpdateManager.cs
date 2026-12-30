@@ -24,6 +24,7 @@ namespace JDroidXDesk.Native
 
     public static class AutoUpdateManager
     {
+        public static volatile bool IsUpdatingRestart = false;
         private const string DEFAULT_SSOT_URL = "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main/jDroid-X-Desk-Dev";
         private const string DEFAULT_EXE_URL = "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main/jDroid-X-Desk-Dev/jDroid-X-Desk.exe";
 
@@ -353,50 +354,12 @@ namespace JDroidXDesk.Native
                         return;
                     }
 
-                    // Verify valid PE executable file + expected size & SHA-256 when provided
-                    try
+                    string verifyErr;
+                    if (!VerifyDownloadedUpdate(tempUpdateFile, expectedSize, expectedSha256, out verifyErr))
                     {
-                        using (FileStream fs = File.OpenRead(tempUpdateFile))
-                        {
-                            if (fs.Length < 50000 || fs.ReadByte() != 'M' || fs.ReadByte() != 'Z')
-                            {
-                                fs.Close();
-                                File.Delete(tempUpdateFile);
-                                progressForm.Close();
-                                MessageBox.Show(owner, "Downloaded binary verification failed. Update aborted.", "Update Verification Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                                return;
-                            }
-                            if (expectedSize > 50000 && fs.Length != expectedSize)
-                            {
-                                fs.Close();
-                                File.Delete(tempUpdateFile);
-                                progressForm.Close();
-                                MessageBox.Show(owner, string.Format("Downloaded binary size mismatch (got {0:N0}, expected {1:N0}). Update aborted.", fs.Length, expectedSize), "Update Verification Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                                return;
-                            }
-                            if (!string.IsNullOrEmpty(expectedSha256))
-                            {
-                                fs.Position = 0;
-                                using (var sha = System.Security.Cryptography.SHA256.Create())
-                                {
-                                    byte[] hash = sha.ComputeHash(fs);
-                                    string actualHex = BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant();
-                                    if (!string.Equals(actualHex, expectedSha256.Trim(), StringComparison.OrdinalIgnoreCase))
-                                    {
-                                        fs.Close();
-                                        File.Delete(tempUpdateFile);
-                                        progressForm.Close();
-                                        MessageBox.Show(owner, "Downloaded binary SHA-256 checksum mismatch. Update aborted.", "Update Verification Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                                        return;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    catch (Exception vEx)
-                    {
+                        try { if (File.Exists(tempUpdateFile)) File.Delete(tempUpdateFile); } catch { }
                         progressForm.Close();
-                        MessageBox.Show(owner, "Verification error: " + vEx.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        MessageBox.Show(owner, (verifyErr ?? "Downloaded binary verification failed.") + " Update aborted.", "Update Verification Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
                         return;
                     }
 
@@ -423,31 +386,149 @@ namespace JDroidXDesk.Native
             }
         }
 
-        public static void ApplyUpdateAndRestart(string targetExe, string updateFile, bool preserveTray = false)
+        public static void CleanupUpdateArtifacts(string targetExePath = null)
         {
             try
             {
+                string exe = !string.IsNullOrEmpty(targetExePath) ? targetExePath : Assembly.GetExecutingAssembly().Location;
+                if (string.IsNullOrEmpty(exe)) return;
+                string bakFile = exe + ".bak";
+                string updFile = exe + ".update";
+                if (File.Exists(bakFile)) { try { File.Delete(bakFile); } catch { } }
+                if (File.Exists(updFile)) { try { File.Delete(updFile); } catch { } }
+            }
+            catch { }
+        }
+
+        public static string GetCurrentLaunchModeArg(bool isHeadless, bool isTrayOnly, bool isMiniVisible)
+        {
+            if (isHeadless || isTrayOnly) return "--tray";
+            if (isMiniVisible) return "--mini";
+            return "--desk";
+        }
+
+        public static bool VerifyDownloadedUpdate(string filePath, long expectedSize, string expectedSha256, out string errorMsg)
+        {
+            errorMsg = null;
+            try
+            {
+                if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
+                {
+                    errorMsg = "Downloaded update file not found.";
+                    return false;
+                }
+
+                using (FileStream fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                {
+                    if (fs.Length < 50000 || fs.ReadByte() != 'M' || fs.ReadByte() != 'Z')
+                    {
+                        errorMsg = "Downloaded binary verification failed (invalid PE/MZ header).";
+                        return false;
+                    }
+                    if (expectedSize > 50000 && fs.Length != expectedSize)
+                    {
+                        errorMsg = string.Format("Downloaded binary size mismatch (got {0:N0}, expected {1:N0}).", fs.Length, expectedSize);
+                        return false;
+                    }
+                    if (!string.IsNullOrEmpty(expectedSha256))
+                    {
+                        fs.Position = 0;
+                        using (var sha = System.Security.Cryptography.SHA256.Create())
+                        {
+                            byte[] hash = sha.ComputeHash(fs);
+                            string actualHex = BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant();
+                            if (!string.Equals(actualHex, expectedSha256.Trim(), StringComparison.OrdinalIgnoreCase))
+                            {
+                                errorMsg = "Downloaded binary SHA-256 checksum mismatch.";
+                                return false;
+                            }
+                        }
+                    }
+                }
+                return true;
+            }
+            catch (Exception ex)
+            {
+                errorMsg = "Verification error: " + ex.Message;
+                return false;
+            }
+        }
+
+        public static bool DownloadUpdatePackage(string downloadUrl, string targetUpdateFile, long expectedSize, string expectedSha256, out string errorMsg)
+        {
+            errorMsg = null;
+            try
+            {
+                try { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; } catch { }
+                string dir = Path.GetDirectoryName(targetUpdateFile);
+                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
+                if (File.Exists(targetUpdateFile)) { try { File.Delete(targetUpdateFile); } catch { } }
+
+                using (WebClient wc = new WebClient())
+                {
+                    wc.Headers[HttpRequestHeader.UserAgent] = "jDroid-X-Desk-Client";
+                    wc.DownloadFile(downloadUrl, targetUpdateFile);
+                }
+
+                if (!VerifyDownloadedUpdate(targetUpdateFile, expectedSize, expectedSha256, out errorMsg))
+                {
+                    try { if (File.Exists(targetUpdateFile)) File.Delete(targetUpdateFile); } catch { }
+                    return false;
+                }
+                return true;
+            }
+            catch (Exception ex)
+            {
+                errorMsg = ex.Message;
+                try { if (File.Exists(targetUpdateFile)) File.Delete(targetUpdateFile); } catch { }
+                return false;
+            }
+        }
+
+        public static void ApplyUpdateAndRestart(string targetExe, string updateFile, bool preserveTray = false)
+        {
+            ApplyUpdateAndRestart(targetExe, updateFile, preserveTray ? "--tray" : "--desk");
+        }
+
+        public static void ApplyUpdateAndRestart(string targetExe, string updateFile, string launchModeArg)
+        {
+            try
+            {
+                IsUpdatingRestart = true;
                 int currentPid = Process.GetCurrentProcess().Id;
                 string scriptPath = Path.Combine(Path.GetTempPath(), "jdroid_update_" + Guid.NewGuid().ToString("N") + ".bat");
-                string launchArgs = preserveTray ? " --tray" : "";
+                string bakFile = targetExe + ".bak";
+                string launchArgs = string.IsNullOrEmpty(launchModeArg) ? "" : (" " + launchModeArg.Trim());
 
                 string batCode = "@echo off\r\n" +
                                  "set PID=" + currentPid + "\r\n" +
                                  "set TARGET=\"" + targetExe + "\"\r\n" +
                                  "set UPDATE=\"" + updateFile + "\"\r\n" +
+                                 "set BAK=\"" + bakFile + "\"\r\n" +
+                                 "set /a TRIES=0\r\n" +
                                  ":wait_loop\r\n" +
-                                 "tasklist /fi \"PID eq %PID%\" 2>nul | find \"%PID%\" >nul\r\n" +
+                                 "set /a TRIES+=1\r\n" +
+                                 "tasklist /fi \"IMAGENAME eq jDroid-X-Desk.exe\" 2>nul | find /i \"jDroid-X-Desk.exe\" >nul\r\n" +
                                  "if %ERRORLEVEL% equ 0 (\r\n" +
+                                 "    if %TRIES% lss 15 (\r\n" +
+                                 "        timeout /t 1 /nobreak >nul\r\n" +
+                                 "        goto wait_loop\r\n" +
+                                 "    )\r\n" +
+                                 "    taskkill /F /IM jDroid-X-Desk.exe >nul 2>&1\r\n" +
                                  "    timeout /t 1 /nobreak >nul\r\n" +
-                                 "    goto wait_loop\r\n" +
                                  ")\r\n" +
-                                 "timeout /t 1 /nobreak >nul\r\n" +
+                                 "if exist %BAK% del /f /q %BAK% >nul 2>&1\r\n" +
+                                 "move /y %TARGET% %BAK% >nul 2>&1\r\n" +
                                  "move /y %UPDATE% %TARGET% >nul 2>&1\r\n" +
                                  "if errorlevel 1 (\r\n" +
                                  "    copy /y %UPDATE% %TARGET% >nul 2>&1\r\n" +
-                                 "    if errorlevel 1 goto restart_only\r\n" +
+                                 "    if errorlevel 1 (\r\n" +
+                                 "        if not exist %TARGET% if exist %BAK% move /y %BAK% %TARGET% >nul 2>&1\r\n" +
+                                 "        goto restart_only\r\n" +
+                                 "    )\r\n" +
+                                 "    del /f /q %UPDATE% >nul 2>&1\r\n" +
                                  ")\r\n" +
-                                 "del /f /q %UPDATE% >nul 2>&1\r\n" +
+                                 "if exist %BAK% del /f /q %BAK% >nul 2>&1\r\n" +
                                  ":restart_only\r\n" +
                                  "powershell -NoProfile -ExecutionPolicy Bypass -Command \"Unblock-File -Path %TARGET% -ErrorAction SilentlyContinue\"\r\n" +
                                  "start \"\" %TARGET%" + launchArgs + "\r\n" +
@@ -468,7 +549,7 @@ namespace JDroidXDesk.Native
 
         private static void LaunchUpdateBatchAndExit(string targetExe, string updateFile)
         {
-            ApplyUpdateAndRestart(targetExe, updateFile, false);
+            ApplyUpdateAndRestart(targetExe, updateFile, "--desk");
         }
     }
 }

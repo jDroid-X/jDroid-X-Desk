@@ -1,0 +1,24 @@
+================================================================================
+SCREEN REQUIREMENT & CHANGE LOG: Same-WiFi DeskID & 10-Type Device Segregation
+================================================================================
+Date: 2026-12-30
+Tier Scope: Web ⊂ Mini ⊂ Desk (SSOT: config/tier-features-registry.json)
+
+1. 12-Digit Structured DeskID Codec (JDX-###-###-###-###)
+   - Segment 1 (###): Region (1-9) + Device Type (01-10)
+   - Segment 2 (###): Connection Type (1-6,9) + OS (1-7,9) + Tier (1=Web, 2=Mini, 3=Desk)
+   - Segment 3-4 (###-###): 5-digit Hardware/Storage Serial + Weighted Mod-10 Check Digit
+   - Backward Compatibility: Legacy 9-digit (###-###-###) preserved as legacyDeskId alias;
+     jdroid-x-signaling-service.js deduplicates & upgrades 9-digit db.devices in-place.
+
+2. 10-Type Device Taxonomy
+   - 01 Desktop | 02 Laptop | 03 Mobile | 04 Tablet | 05 Smart TV/Display
+   - 06 Server/VM | 07 SBC/IoT | 08 Kiosk/POS | 09 Browser/PWA | 10 Other
+
+3. Dual-Signal Same-WiFi Zone Matching & Location Mapping
+   - Desk/Mini: Native SSID/BSSID (SHA-256) + Default Gateway MAC (route print 0.0.0.0 + arp -a)
+     + Subnet + UDP 8089 JDX_BEACON + MainForm.ConsoleView.cs 9/12-digit format & typo check.
+   - Web/Mobile: /api/lan/zone, /api/lan/peers, /api/lan/zone/register, /api/lan/location
+     (using DeskIdentityService.getIdentityFilePath() SSOT), Public-Hidden trustGroup filter,
+     admin.html parity, and WifiZoneView WebRTC local ICE RTT probe.
+================================================================================

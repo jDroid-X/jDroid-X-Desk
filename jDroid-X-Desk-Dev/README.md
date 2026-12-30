@@ -52,20 +52,20 @@
 
 ---
 
-## 🏛️ Repository Layout (`Dev` / `Prd` / `Desk` / `DeskBridge`)
+## 🏛️ Repository Layout (`Dev` / `Prd` / `Desk` / `gateway`)
 
-The repository separates development source, background server/bridge services, and generated production artifacts:
+The repository separates development source, background gateway/bridge services, and generated production artifacts:
 
 | Folder | Role | Tracked in Git |
 |---|---|---|
-| **`jDroid-X-Desk-Dev/`** | Master development workspace (`Desk` remote control app, Native C# `Native/`, web UI, shared SSOT `models/db-context.js`, `database.json`, `config/tier-features-registry.json`, `tests/`, `docs/`, `requirement/`). | Yes |
-| **`jDroid-X-Desk-Dev/DeskBridge/`** | Background server, relay, tunnel, signaling & supervision service (`server.js`, `cloudflared.exe`, `colab_relay_server.py`, `windows_rdp.yaml`, `controllers/server-controller.js`, `routes/`, backend `services/`, tunnel/daemon `scripts/`). | Yes (binaries/logs ignored) |
-| **`jDroid-X-Desk-Prd/`** | Generated, leak-sanitized production build mirroring the `Desk + DeskBridge/` topology (no `Native/`, `compile_native.bat`, `tests/`, `docs/`, `requirement/`, logs, or dev credentials; `database.json` sanitized and re-embedded in `jDroid-X-Desk.exe`). | No (`.gitignore`d) |
+| **`jDroid-X-Desk-Dev/`** | Master development workspace (`Desk` remote control app, Native C# `Native/`, web UI, shared SSOT `models/db-context.js`, `models/desk-identity-codec.js`, `database.json`, `config/tier-features-registry.json`, `tests/`, `docs/`, `requirement/`). | Yes |
+| **`jDroid-X-Desk-Dev/gateway/`** | Background server, relay, tunnel, signaling & supervision service (`server.js`, `cloudflared.exe`, `colab_relay_server.py`, `windows_rdp.yaml`, `controllers/server-controller.js`, `routes/`, backend `services/`, tunnel/daemon `scripts/`). *(Legacy `DeskBridge/` path retained as fallback in `DependencySupervisor.cs`.)* | Yes (binaries/logs ignored) |
+| **`jDroid-X-Desk-Prd/`** | Generated, leak-sanitized production build mirroring the `Desk + gateway/` topology (no `Native/`, `compile_native.bat`, `tests/`, `docs/`, `requirement/`, logs, or dev credentials; `database.json` sanitized and re-embedded in `jDroid-X-Desk.exe`). | No (`.gitignore`d) |
 
 ### Key Commands (run from `jDroid-X-Desk-Dev/`)
-- **Start Bridge Gateway:** `npm start` (`node DeskBridge/server.js`) — Express serves `Desk` UI from parent root on `:7700` and blocks `/DeskBridge/*` with `HTTP 403`.
+- **Start Bridge Gateway:** `npm start` (`node gateway/server.js`) — Express serves `Desk` UI from parent root on `:7700` and blocks `/gateway/*` sensitive files with `HTTP 403`.
 - **Compile Native App:** `compile_native.bat` (set `NO_BUMP=1` to skip version bump).
-- **Build & Self-Test:** `npm test` (dual-path aware for `DeskBridge/`).
+- **Syntax Check:** `npm test` (`node --check gateway/server.js`).
 
 ---
 
@@ -98,8 +98,9 @@ jDroid-X-Desk implements the complete 8-phase operational lifecycle defined in t
 The user experience has been streamlined into an intuitive **2-Step Interface**:
 
 ### Step 1: Connection Hub & Address Book (Screen 1)
-- **This Desk Card**: Displays the persistent, hardware-grounded 9-digit Desk ID (`XXX-XXX-XXX`) with 1-click clipboard copy (equipped with automatic fallback for non-HTTPS environments).
-- **Remote Desk Card**: Formatted connection input with dynamic digit masking (`___-___-___`) and an anti-mirror recursion guard preventing accidental self-connections.
+- **This Desk Card**: Displays the persistent, hardware-grounded **12-digit Structured Desk ID (`JDX-###-###-###-###`)** encoding Region, 10-Type Device (`01–10`), Connection, OS, Tier, and Weighted Mod-10 Check Digit — alongside the backward-compatible **9-digit Legacy Alias (`XXX-XXX-XXX`)** with 1-click clipboard copy.
+- **Same-WiFi Zone & 10-Type Device Segregation**: Dual-signal `ZONE-*` grouping (`SSID/BSSID + Gateway MAC + Subnet` on Desk/Mini; `/api/lan/zone` + `/api/lan/peers` + WebRTC ICE RTT `<10ms` probe for Web/Mobile) separating Desktop, Laptop, Mobile, Tablet, Smart TV, Server/VM, SBC/IoT, Kiosk/POS, Browser/PWA, and Other devices with editable Location Tags and `Public-Hidden` trust filtering.
+- **Remote Desk Card**: Formatted connection input accepting both `JDX-###-###-###-###` and `XXX-XXX-XXX` with an anti-mirror recursion guard preventing accidental self-connections.
 - **Recent Sessions & Fleet Book**: Relational workstation cards showing status, ping, and 1-click reconnect.
 - **Edge Presence Pill**: Live indicator verifying synchronization with `https://desk.jdroid-x.com`.
 
