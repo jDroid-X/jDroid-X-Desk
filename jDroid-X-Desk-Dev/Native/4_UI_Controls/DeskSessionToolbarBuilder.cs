@@ -32,14 +32,7 @@ namespace JDroidXDesk.Native
     {
         public static string FormatDeskIdIfNineDigits(string raw)
         {
-            if (string.IsNullOrEmpty(raw)) return "";
-            string trimmed = raw.Trim();
-            bool isDirect = trimmed.Contains(".") || trimmed.Contains(":") || trimmed.StartsWith("http", StringComparison.OrdinalIgnoreCase);
-            if (isDirect) return trimmed;
-            string digits = Regex.Replace(trimmed, @"\D", "");
-            if (digits.Length == 9)
-                return string.Format("{0}-{1}-{2}", digits.Substring(0, 3), digits.Substring(3, 3), digits.Substring(6, 3));
-            return trimmed;
+            return DeskIdentityService.Instance.FormatId(raw);
         }
 
         /// <summary>
@@ -132,9 +125,9 @@ namespace JDroidXDesk.Native
                 }
             }
 
-            if (!isIpOrUrl && cleanTarget.Length != 9)
+            if (!isIpOrUrl && cleanTarget.Length != 9 && cleanTarget.Length != 12)
             {
-                errorMessage = "Desk ID must be 9 digits (e.g., 370-328-437) or a valid LAN IP.";
+                errorMessage = "Desk ID must be 12 digits (JDX-###-###-###-###), 9 digits, or a valid LAN IP.";
                 return false;
             }
 

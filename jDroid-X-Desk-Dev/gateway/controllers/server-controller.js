@@ -1010,7 +1010,7 @@ class ServerController {
             const localPort = dbContext.getNativePort(db);
             const localDesks = devices.map(d => ({
                 deskId: d.id,
-                formattedDeskId: (d.id && d.id.length === 9) ? `${d.id.slice(0,3)}-${d.id.slice(3,6)}-${d.id.slice(6,9)}` : d.id,
+                formattedDeskId: DeskIdentityService.formatId(d.id),
                 machineName: d.name || 'Remote Desk',
                 endpoint: d.ip ? `http://${d.ip}:${localPort}` : '',
                 ip: d.ip || '',

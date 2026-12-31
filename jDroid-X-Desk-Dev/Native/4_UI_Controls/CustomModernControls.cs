@@ -276,7 +276,7 @@ namespace JDroidXDesk.Native
             g.SmoothingMode = SmoothingMode.AntiAlias;
             Color curBorder = innerBox.Focused ? (FocusBorderColor != Color.Empty ? FocusBorderColor : ThemePalette.ColorAccentSky) : (BorderColor != Color.Empty ? BorderColor : ThemePalette.ColorBorderCard);
             string digits = Regex.Replace(innerBox.Text, @"[^\d]", "");
-            if (digits.Length == 9) curBorder = Color.FromArgb(16, 185, 129);
+            if (digits.Length == 9 || digits.Length == 12) curBorder = Color.FromArgb(16, 185, 129);
 
             Rectangle rect = new Rectangle(0, 0, this.Width - 1, this.Height - 1);
             using (GraphicsPath path = ThemePalette.CreateRoundedPath(rect, 6))

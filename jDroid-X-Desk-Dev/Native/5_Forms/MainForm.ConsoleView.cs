@@ -224,7 +224,7 @@ namespace JDroidXDesk.Native
                     return;
                 }
                 if (string.IsNullOrEmpty(txtTargetId.Text.Trim())) {
-                    ShowToast("Please enter a 9-digit Remote Desk ID to connect.");
+                    ShowToast("Please enter a Remote Desk ID (e.g. JDX-102-113-908-157) to connect.");
                     txtTargetId.Focus();
                     return;
                 }
@@ -1610,8 +1610,8 @@ namespace JDroidXDesk.Native
         public DiscoveredDeskInfo FindNearMatchOnlineDesk(string targetId)
         {
             if (string.IsNullOrEmpty(targetId)) return null;
-            string cleanTarget = targetId.Replace("-", "").Replace(" ", "").Trim();
-            if (cleanTarget.Length != 9) return null;
+            string cleanTarget = Regex.Replace(targetId, @"\D", "");
+            if (cleanTarget.Length != 9 && cleanTarget.Length != 12) return null;
 
             List<DiscoveredDeskInfo> desks = LanDiscoveryEngine.Instance.GetDiscoveredDesks();
             if (desks == null || desks.Count == 0) return null;
@@ -1621,12 +1621,12 @@ namespace JDroidXDesk.Native
             foreach (DiscoveredDeskInfo d in desks)
             {
                 if (d == null || !d.isOnline) continue;
-                string cand = (d.deskId ?? d.formattedDeskId ?? "").Replace("-", "").Replace(" ", "").Trim();
-                if (cand.Length != 9) continue;
+                string cand = Regex.Replace(d.deskId ?? d.formattedDeskId ?? "", @"\D", "");
+                if (cand.Length != cleanTarget.Length) continue;
                 if (cand == cleanTarget) return null; // exact match exists
 
                 int diff = 0;
-                for (int i = 0; i < 9; i++)
+                for (int i = 0; i < cleanTarget.Length; i++)
                 {
                     if (cand[i] != cleanTarget[i]) diff++;
                 }

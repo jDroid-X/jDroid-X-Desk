@@ -1289,7 +1289,7 @@ namespace JDroidXDesk.Native
         {
             if (string.IsNullOrEmpty(targetId) || LanDiscoveryEngine.Instance == null) return false;
             string clean = System.Text.RegularExpressions.Regex.Replace(targetId, @"\D", "");
-            if (clean.Length != 9) return false;
+            if (clean.Length != 9 && clean.Length != 12) return false;
             try
             {
                 foreach (var d in LanDiscoveryEngine.Instance.GetDiscoveredDesks())
