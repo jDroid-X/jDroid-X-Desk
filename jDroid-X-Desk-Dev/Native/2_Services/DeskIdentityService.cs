@@ -105,9 +105,35 @@ namespace JDroidXDesk.Native
             }
             if (clean.Length == 9)
             {
-                return string.Format("{0}-{1}-{2}", clean.Substring(0, 3), clean.Substring(3, 3), clean.Substring(6, 3));
+                return string.Format("{0}{1}-{2}-{3}", JDX_PREFIX, clean.Substring(0, 3), clean.Substring(3, 3), clean.Substring(6, 3));
             }
             return trimmed;
+        }
+
+        /// <summary>
+        /// Progressive live-typing formatter for Partner Desk ID inputs (supports 12-digit JDX-###-###-###-### and 9-digit legacy).
+        /// Auto-prefixes JDX- when digits are entered without prefix; preserves direct IPs/hostnames.
+        /// </summary>
+        public string FormatInputDeskId(string rawInput)
+        {
+            if (string.IsNullOrWhiteSpace(rawInput)) return "";
+            string trimmed = rawInput.Trim();
+            string upper = trimmed.ToUpperInvariant();
+            if (trimmed.Contains(".") || trimmed.Contains(":") || upper.StartsWith("HTTP") || upper.Contains("LOCALHOST"))
+            {
+                return trimmed;
+            }
+            string digits = Regex.Replace(upper, @"[^\d]", "");
+            if (digits.Length == 0) return "";
+            if (digits.Length > 12) digits = digits.Substring(0, 12);
+
+            System.Text.StringBuilder sb = new System.Text.StringBuilder(JDX_PREFIX);
+            for (int i = 0; i < digits.Length; i++)
+            {
+                if (i > 0 && i % 3 == 0) sb.Append('-');
+                sb.Append(digits[i]);
+            }
+            return sb.ToString();
         }
 
         public bool IsValidDeskId(string rawId)

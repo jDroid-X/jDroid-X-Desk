@@ -1130,7 +1130,7 @@ namespace JDroidXDesk.Native
             {
                 Location = new Point(14, 34),
                 Size = new Size(320, 38),
-                PlaceholderText = "e.g. 582-109-431 or LAN IP",
+                PlaceholderText = "e.g. JDX-102-113-908-157 or LAN IP",
                 AutoFormatDeskId = true
             };
             // Hydrate last connected 9-digit Desk ID from DatabaseContext SSOT memory

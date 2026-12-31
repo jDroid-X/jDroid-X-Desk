@@ -198,14 +198,13 @@ namespace JDroidXDesk.Native
             txtTargetId.TextChanged += (s, e) => {
                 if (isFormattingTxtTarget) return;
                 string raw = txtTargetId.Text.Trim();
-                bool isDirect = raw.Contains(".") || raw.Contains(":") || raw.ToLowerInvariant().StartsWith("http");
-                string digits = Regex.Replace(raw, @"\D", "");
-                if (!isDirect && (digits.Length == 9 || digits.Length == 12) && !raw.Contains("-"))
+                string formatted = DeskIdentityService.Instance.FormatInputDeskId(raw);
+                if (!string.IsNullOrEmpty(formatted) && formatted != txtTargetId.Text)
                 {
                     try
                     {
                         isFormattingTxtTarget = true;
-                        txtTargetId.Text = DeskIdentityService.Instance.FormatId(digits);
+                        txtTargetId.Text = formatted;
                         txtTargetId.SelectionStart = txtTargetId.Text.Length;
                     }
                     finally { isFormattingTxtTarget = false; }

@@ -63,9 +63,25 @@
                 return `JDX-${clean.slice(0, 3)}-${clean.slice(3, 6)}-${clean.slice(6, 9)}-${clean.slice(9, 12)}`;
             }
             if (clean.length === 9) {
-                return `${clean.slice(0, 3)}-${clean.slice(3, 6)}-${clean.slice(6, 9)}`;
+                return `JDX-${clean.slice(0, 3)}-${clean.slice(3, 6)}-${clean.slice(6, 9)}`;
             }
             return t;
+        }
+
+        static formatInput(rawInput) {
+            if (!rawInput || typeof rawInput !== 'string') return '';
+            const trimmed = rawInput.trim();
+            const upper = trimmed.toUpperCase();
+            if (trimmed.includes('.') || trimmed.includes(':') || upper.startsWith('HTTP') || upper.includes('LOCALHOST')) {
+                return trimmed;
+            }
+            const digits = upper.replace(/\D/g, '').slice(0, 12);
+            if (!digits.length) return '';
+            const groups = [];
+            for (let i = 0; i < digits.length; i += 3) {
+                groups.push(digits.slice(i, i + 3));
+            }
+            return `JDX-${groups.join('-')}`;
         }
 
         static isValidDeskId(rawId) {

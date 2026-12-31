@@ -226,19 +226,16 @@ namespace JDroidXDesk.Native
                 if (AutoFormatDeskId && !isFormatting)
                 {
                     isFormatting = true;
-                    string digits = Regex.Replace(innerBox.Text, @"[^\d]", "");
-                    if (digits.Length > 9) digits = digits.Substring(0, 9);
-                    string formatted = digits;
-                    if (digits.Length > 6)
-                        formatted = string.Format("{0}-{1}-{2}", digits.Substring(0, 3), digits.Substring(3, 3), digits.Substring(6));
-                    else if (digits.Length > 3)
-                        formatted = string.Format("{0}-{1}", digits.Substring(0, 3), digits.Substring(3));
-                    if (formatted != innerBox.Text)
+                    try
                     {
-                        innerBox.Text = formatted;
-                        innerBox.SelectionStart = innerBox.Text.Length;
+                        string formatted = DeskIdentityService.Instance.FormatInputDeskId(innerBox.Text);
+                        if (formatted != innerBox.Text)
+                        {
+                            innerBox.Text = formatted;
+                            innerBox.SelectionStart = innerBox.Text.Length;
+                        }
                     }
-                    isFormatting = false;
+                    finally { isFormatting = false; }
                 }
                 this.Invalidate();
                 if (TextChangedCustom != null) TextChangedCustom(this, EventArgs.Empty);

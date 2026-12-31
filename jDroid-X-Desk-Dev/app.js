@@ -667,18 +667,10 @@ class AppController {
 
         if (portalTargetInput) {
             portalTargetInput.addEventListener('input', (e) => {
-                let val = e.target.value.trim().toUpperCase();
-                const isDirectEndpoint = val.includes('.') || val.includes(':') || val.startsWith('HTTP') || val.includes('LOCALHOST');
-                const digitsOnly = val.replace(/\D/g, '');
-                if (digitsOnly.length > 0 && !val.startsWith('JDX') && !isDirectEndpoint) {
-                    if (digitsOnly.length <= 3) {
-                        e.target.value = digitsOnly;
-                    } else if (digitsOnly.length <= 6) {
-                        e.target.value = digitsOnly.slice(0, 3) + '-' + digitsOnly.slice(3);
-                    } else {
-                        e.target.value = digitsOnly.slice(0, 3) + '-' + digitsOnly.slice(3, 6) + '-' + digitsOnly.slice(6, 9);
-                    }
-                }
+                const formatted = (typeof DeskIdentityCodec !== 'undefined')
+                    ? DeskIdentityCodec.formatInput(e.target.value)
+                    : e.target.value.trim().toUpperCase();
+                if (formatted !== e.target.value) e.target.value = formatted;
             });
 
             portalTargetInput.addEventListener('keydown', (e) => {
@@ -3285,21 +3277,11 @@ class AppController {
         this.hydrateRecentDeskIdsDatalist();
         if (targetInput && clearTargetBtn) {
             targetInput.addEventListener('input', (e) => {
-                let val = e.target.value.trim().toUpperCase();
-                clearTargetBtn.style.display = val.length > 0 ? 'inline-block' : 'none';
-
-                // Auto-format digits with hyphens (e.g. 582-109-431) - preserve direct IPs and hostnames
-                const isDirectEndpoint = val.includes('.') || val.includes(':') || val.startsWith('HTTP') || val.includes('LOCALHOST');
-                const digitsOnly = val.replace(/\D/g, '');
-                if (digitsOnly.length > 0 && !val.startsWith('JDX') && !isDirectEndpoint) {
-                    if (digitsOnly.length <= 3) {
-                        e.target.value = digitsOnly;
-                    } else if (digitsOnly.length <= 6) {
-                        e.target.value = `${digitsOnly.slice(0, 3)}-${digitsOnly.slice(3)}`;
-                    } else {
-                        e.target.value = `${digitsOnly.slice(0, 3)}-${digitsOnly.slice(3, 6)}-${digitsOnly.slice(6, 9)}`;
-                    }
-                }
+                const formatted = (typeof DeskIdentityCodec !== 'undefined')
+                    ? DeskIdentityCodec.formatInput(e.target.value)
+                    : e.target.value.trim().toUpperCase();
+                if (formatted !== e.target.value) e.target.value = formatted;
+                clearTargetBtn.style.display = e.target.value.length > 0 ? 'inline-block' : 'none';
             });
 
             clearTargetBtn.addEventListener('click', () => {
@@ -3321,13 +3303,14 @@ class AppController {
 
                 if (isDirectEndpoint) {
                     formattedId = inputId;
+                } else if (cleanOldId.length === 12) {
+                    formattedId = `JDX-${cleanOldId.slice(0,3)}-${cleanOldId.slice(3,6)}-${cleanOldId.slice(6,9)}-${cleanOldId.slice(9,12)}`;
                 } else if (cleanOldId.length === 9) {
-                    // Canonical wire format (9-digit XXX-XXX-XXX) ensures backward compatibility with v2.5.5.24+ peers
-                    formattedId = `${cleanOldId.slice(0,3)}-${cleanOldId.slice(3,6)}-${cleanOldId.slice(6,9)}`;
+                    formattedId = `JDX-${cleanOldId.slice(0,3)}-${cleanOldId.slice(3,6)}-${cleanOldId.slice(6,9)}`;
                 } else if (newStructureRegex.test(inputId)) {
                     formattedId = inputId;
                 } else {
-                    this.view.showToast('error', 'Invalid Address', 'Please enter a valid Device Address (e.g. JXD-381-422-623, 520-310-884, IP, or JXD-ABCD-1234).');
+                    this.view.showToast('error', 'Invalid Address', 'Please enter a valid Device Address (e.g. JDX-102-113-908-157, JDX-381-422-623, or LAN IP).');
                     return;
                 }
 
