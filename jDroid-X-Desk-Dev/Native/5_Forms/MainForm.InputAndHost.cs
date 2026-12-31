@@ -95,7 +95,7 @@ namespace JDroidXDesk.Native
                 try {
                     if (currentHostDesktop == null || string.IsNullOrEmpty(currentHostDesktop.RemoteId)) return;
                     bool relayEnabled = (db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.colabCloudRelay);
-                    List<string> candidateUrls = GetRelayCandidateUrls();
+                    List<string> candidateUrls = GetRelayCandidateUrls(null, true);
                     string localLanIp = "";
                     try
                     {
@@ -431,6 +431,7 @@ namespace JDroidXDesk.Native
                                         inputPollConsecutiveErrors = 0;
                                         string jsonStr = reader.ReadToEnd();
                                         JavaScriptSerializer ser = new JavaScriptSerializer();
+                                        ser.MaxJsonLength = 16 * 1024 * 1024;
                                         Dictionary<string, object> dict = ser.Deserialize<Dictionary<string, object>>(jsonStr);
                                         if (dict != null && dict.ContainsKey("success") && Convert.ToBoolean(dict["success"]))
                                         {
@@ -494,7 +495,7 @@ namespace JDroidXDesk.Native
                 if (db == null || db.Settings == null || db.Settings.connection == null || currentHostDesktop == null)
                     return;
 
-                List<string> candidateUrls = GetRelayCandidateUrls();
+                List<string> candidateUrls = GetRelayCandidateUrls(null, true);
                 Rectangle screenRect = GetActiveHostScreenBounds();
                 int sw = screenRect.Width;
                 int sh = screenRect.Height;
@@ -695,12 +696,14 @@ namespace JDroidXDesk.Native
 
                 if (type == "session_start")
                 {
+                    string src = ev.ContainsKey("sourceId") ? (ev["sourceId"] as string) : "Remote Desk";
+                    string viewerKey = string.IsNullOrWhiteSpace(src) ? "DEFAULT" : src.Trim();
+                    lock (activeHostViewers) { activeHostViewers.Add(viewerKey); }
                     isHostServingRemoteClient = true;
                     lastPushedFrameTick = 0;
                     try { TileCodecService.Instance.ResetDeltaCache(); } catch { }
                     try { if (hostWakeEvent != null) hostWakeEvent.Set(); } catch { }
                     StartScreenStreamer();
-                    string src = ev.ContainsKey("sourceId") ? (ev["sourceId"] as string) : "Remote Desk";
                     if (ev.ContainsKey("viewerLanUrl") && ev["viewerLanUrl"] != null)
                     {
                         string vLanUrl = Convert.ToString(ev["viewerLanUrl"]).Trim().TrimEnd('/');
@@ -729,7 +732,7 @@ namespace JDroidXDesk.Native
                             });
                         }
                     }
-                    if (miniDeskForm != null && !miniDeskForm.IsDisposed && !isSessionActive)
+                    if (miniDeskForm != null && !miniDeskForm.IsDisposed)
                     {
                         miniDeskForm.NotifyHostSessionActive(src);
                     }
@@ -737,12 +740,23 @@ namespace JDroidXDesk.Native
                 }
                 else if (type == "session_close")
                 {
-                    isHostServingRemoteClient = false;
-                    activeHostLanRelayUrl = null;
-                    StopScreenStreamer();
-                    if (miniDeskForm != null && !miniDeskForm.IsDisposed && !isSessionActive)
+                    string srcClose = ev.ContainsKey("sourceId") ? (ev["sourceId"] as string) : "";
+                    int remainingViewers = 0;
+                    lock (activeHostViewers)
                     {
-                        miniDeskForm.NotifyHostSessionClosed();
+                        if (!string.IsNullOrWhiteSpace(srcClose)) activeHostViewers.Remove(srcClose.Trim());
+                        else activeHostViewers.Clear();
+                        remainingViewers = activeHostViewers.Count;
+                    }
+                    if (remainingViewers == 0)
+                    {
+                        isHostServingRemoteClient = false;
+                        activeHostLanRelayUrl = null;
+                        StopScreenStreamer();
+                        if (miniDeskForm != null && !miniDeskForm.IsDisposed)
+                        {
+                            miniDeskForm.NotifyHostSessionClosed();
+                        }
                     }
                     return;
                 }
@@ -920,6 +934,10 @@ namespace JDroidXDesk.Native
                         ExecuteAdminCommand(cmd);
                     }
                 }
+                else if (type == "fs_request")
+                {
+                    ThreadPool.QueueUserWorkItem(delegate { HandleHostFsRequest(ev); });
+                }
                 else if (type == "session_close" || type == "disconnect")
                 {
                     string closeReason = ev.ContainsKey("reason") ? Convert.ToString(ev["reason"]) : "Remote desk closed the session.";
@@ -946,6 +964,166 @@ namespace JDroidXDesk.Native
                 }
             }
             catch { }
+        }
+
+        private void HandleHostFsRequest(Dictionary<string, object> ev)
+        {
+            string requestId = (ev != null && ev.ContainsKey("requestId")) ? Convert.ToString(ev["requestId"]) : "";
+            if (string.IsNullOrEmpty(requestId)) return;
+
+            JavaScriptSerializer ser = new JavaScriptSerializer();
+            ser.MaxJsonLength = 16 * 1024 * 1024;
+            Dictionary<string, object> resp = new Dictionary<string, object>();
+            resp["requestId"] = requestId;
+
+            if (!hostPermissionAllowFiles)
+            {
+                resp["success"] = false;
+                resp["error"] = "File transfer permission revoked by host.";
+            }
+            else
+            {
+                string action = ev.ContainsKey("action") ? Convert.ToString(ev["action"]).ToLowerInvariant() : "list";
+                string reqPath = ev.ContainsKey("path") ? Convert.ToString(ev["path"]) : "";
+                try
+                {
+                    if (action == "list")
+                    {
+                        int offset = ev.ContainsKey("offset") ? Convert.ToInt32(ev["offset"]) : 0;
+                        int limit = ev.ContainsKey("limit") ? Convert.ToInt32(ev["limit"]) : FileTransferService.DefaultPageSize;
+                        FileTransferService.FsListResult listRes = FileTransferService.ListDirectoryBatch(reqPath, offset, limit);
+                        resp["success"] = listRes.success;
+                        resp["error"] = listRes.error;
+                        resp["directory"] = listRes.directory;
+                        resp["parentDirectory"] = listRes.parentDirectory;
+                        resp["offset"] = listRes.offset;
+                        resp["limit"] = listRes.limit;
+                        resp["totalCount"] = listRes.totalCount;
+                        resp["hasMore"] = listRes.hasMore;
+                        resp["freeBytes"] = listRes.freeBytes;
+                        resp["files"] = listRes.files;
+                    }
+                    else if (action == "drives")
+                    {
+                        resp["success"] = true;
+                        resp["drives"] = FileTransferService.GetReadyDriveLines();
+                    }
+                    else if (action == "mkdir")
+                    {
+                        string folderName = ev.ContainsKey("folderName") ? FileTransferService.SanitizeFileName(Convert.ToString(ev["folderName"])) : "NewFolder";
+                        string baseDir = FileTransferService.ResolveSafeDirectory(reqPath, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+                        string target = Path.Combine(baseDir, folderName);
+                        if (!Directory.Exists(target)) Directory.CreateDirectory(target);
+                        resp["success"] = true;
+                        resp["directory"] = target;
+                    }
+                    else if (action == "chunk_get")
+                    {
+                        long offset = ev.ContainsKey("offset") ? Convert.ToInt64(ev["offset"]) : 0;
+                        int chunkSize = ev.ContainsKey("chunkSize") ? Math.Min(524288, Math.Max(4096, Convert.ToInt32(ev["chunkSize"]))) : FileTransferService.DefaultChunkSizeBytes;
+                        if (string.IsNullOrEmpty(reqPath) || !File.Exists(reqPath))
+                        {
+                            resp["success"] = false;
+                            resp["error"] = "Remote file not found.";
+                        }
+                        else
+                        {
+                            FileInfo fi = new FileInfo(reqPath);
+                            int toRead = (int)Math.Min(chunkSize, Math.Max(0, fi.Length - offset));
+                            byte[] buf = new byte[toRead];
+                            using (FileStream fs = new FileStream(reqPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                            {
+                                fs.Seek(offset, SeekOrigin.Begin);
+                                int read = fs.Read(buf, 0, toRead);
+                                if (read < toRead) Array.Resize(ref buf, read);
+                            }
+                            bool isFinal = (offset + buf.Length) >= fi.Length;
+                            resp["success"] = true;
+                            resp["fileName"] = fi.Name;
+                            resp["totalSize"] = fi.Length;
+                            resp["offset"] = offset;
+                            resp["isFinal"] = isFinal;
+                            resp["chunkBase64"] = Convert.ToBase64String(buf);
+                            if (isFinal) resp["sha256"] = FileTransferService.ComputeFileSha256(reqPath);
+                        }
+                    }
+                    else if (action == "chunk_put")
+                    {
+                        string transferId = ev.ContainsKey("transferId") ? Convert.ToString(ev["transferId"]) : Guid.NewGuid().ToString("N");
+                        string fileName = ev.ContainsKey("fileName") ? Convert.ToString(ev["fileName"]) : "upload.bin";
+                        long offset = ev.ContainsKey("offset") ? Convert.ToInt64(ev["offset"]) : 0;
+                        bool isFinal = !ev.ContainsKey("isFinal") || Convert.ToBoolean(ev["isFinal"]);
+                        string expectedSha = ev.ContainsKey("sha256") ? Convert.ToString(ev["sha256"]) : "";
+                        string conflictPolicy = ev.ContainsKey("conflictPolicy") ? Convert.ToString(ev["conflictPolicy"]) : "overwrite";
+                        string b64 = ev.ContainsKey("chunkBase64") ? Convert.ToString(ev["chunkBase64"]) : "";
+                        byte[] chunkBytes = string.IsNullOrEmpty(b64) ? new byte[0] : Convert.FromBase64String(b64);
+                        string targetDir = FileTransferService.ResolveSafeDirectory(reqPath, Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "transfers"));
+
+                        string finalPath, computedSha, errMsg;
+                        bool ok = FileTransferService.WriteChunkAndMaybeCommit(
+                            targetDir, transferId, fileName, offset, chunkBytes, isFinal, expectedSha, conflictPolicy,
+                            out finalPath, out computedSha, out errMsg);
+                        resp["success"] = ok;
+                        resp["error"] = errMsg;
+                        resp["finalPath"] = finalPath;
+                        resp["sha256"] = computedSha;
+                    }
+                    else if (action == "abort" || action == "fs_abort")
+                    {
+                        string transferId = ev.ContainsKey("transferId") ? Convert.ToString(ev["transferId"]) : "";
+                        string targetDir = FileTransferService.ResolveSafeDirectory(reqPath, Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "transfers"));
+                        if (!string.IsNullOrEmpty(transferId))
+                        {
+                            string tempPath = Path.Combine(targetDir, "temp_" + FileTransferService.SanitizeFileName(transferId) + ".part");
+                            try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+                        }
+                        resp["success"] = true;
+                        resp["status"] = "ABORTED";
+                    }
+                    else
+                    {
+                        resp["success"] = false;
+                        resp["error"] = "Unsupported fs_request action: " + action;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    resp["success"] = false;
+                    resp["error"] = ex.Message;
+                }
+            }
+
+            List<string> postUrls = new List<string>();
+            if (!string.IsNullOrEmpty(activeHostLanRelayUrl)) postUrls.Add(activeHostLanRelayUrl.TrimEnd('/'));
+            string cfgDomain = (relayController != null && !string.IsNullOrEmpty(relayController.ConfiguredDomain))
+                ? relayController.ConfiguredDomain.TrimEnd('/')
+                : "";
+            if (!string.IsNullOrEmpty(cfgDomain) && !postUrls.Contains(cfgDomain)) postUrls.Add(cfgDomain);
+            int localPort = (db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.localPort > 0) ? db.Settings.connection.localPort : 7700;
+            string localGw = "http://127.0.0.1:" + localPort;
+            if (!postUrls.Contains(localGw)) postUrls.Add(localGw);
+            string embGw = "http://127.0.0.1:" + EmbeddedRelayServer.Instance.Port;
+            if (!postUrls.Contains(embGw)) postUrls.Add(embGw);
+
+            string jsonBody = ser.Serialize(resp);
+            byte[] bodyData = System.Text.Encoding.UTF8.GetBytes(jsonBody);
+            foreach (string baseUrl in postUrls)
+            {
+                try
+                {
+                    HttpWebRequest req = (HttpWebRequest)WebRequest.Create(baseUrl + "/api/relay/files/fs-response");
+                    req.Method = "POST";
+                    req.ContentType = "application/json";
+                    req.Timeout = 2500;
+                    req.Proxy = null;
+                    using (Stream reqStream = req.GetRequestStream()) reqStream.Write(bodyData, 0, bodyData.Length);
+                    using (HttpWebResponse r = (HttpWebResponse)req.GetResponse())
+                    {
+                        if ((int)r.StatusCode >= 200 && (int)r.StatusCode < 300) break;
+                    }
+                }
+                catch { }
+            }
         }
 
         private void ExecuteAdminCommand(string cmd)
@@ -1177,8 +1355,6 @@ namespace JDroidXDesk.Native
                 payload["targetId"] = activeReceiverTargetId;
                 payload["sourceId"] = currentHostDesktop != null ? currentHostDesktop.RemoteId : "Remote Desk";
                 payload["sender"] = payload["sourceId"];
-                payload["unattended"] = true;
-                payload["unattendedAccess"] = true;
                 payload["event"] = details;
 
                 JavaScriptSerializer ser = new JavaScriptSerializer();
@@ -1319,7 +1495,6 @@ namespace JDroidXDesk.Native
                             req.Timeout = isLocalOrLan ? 450 : 4500;
                             req.Proxy = null;
                             req.Headers["X-Source-Id"] = srcId;
-                            req.Headers["X-Unattended-Access"] = "true";
                             req.Headers["X-Target-Id"] = activeReceiverTargetId;
                             string tok = activeSessionToken;
                             if (!string.IsNullOrEmpty(tok)) req.Headers["X-Session-Token"] = tok;
@@ -1878,6 +2053,11 @@ namespace JDroidXDesk.Native
                                 var parsed = ser.Deserialize<Dictionary<string, object>>(sr.ReadToEnd());
                                 if (parsed != null && parsed.ContainsKey("sessionToken") && parsed["sessionToken"] != null)
                                 {
+                                    string prevTok = activeSessionToken;
+                                    if (!string.IsNullOrEmpty(prevTok))
+                                    {
+                                        try { RevokeSessionLease(targetRemoteId); } catch { }
+                                    }
                                     activeSessionToken = parsed["sessionToken"].ToString();
                                     activeLeaseRelayUrl = rUrl;
                                     if (sessionLeaseRenewTimer != null) { try { sessionLeaseRenewTimer.Dispose(); } catch { } }
@@ -2162,6 +2342,7 @@ namespace JDroidXDesk.Native
                                                         if (currentConnectionState == SessionConnectionState.Connected && silentSec > 8.0)
                                                         {
                                                             RuntimeLogger.LogWarn("STREAM_BIN", rUrl + " EOF after " + silentSec.ToString("F1") + "s without frames; closing session.");
+                                                            isFrameReceiverActive = false;
                                                             DispatchToUi(() => {
                                                                 AbortSessionConnection("Connection Closed by Remote Desk (Stream Terminated).");
                                                                 ShowToast("Connection Closed", "Remote Desk disconnected or stopped streaming frames.", "warning");
@@ -2361,6 +2542,7 @@ namespace JDroidXDesk.Native
                                         {
                                             string jsonStr = reader.ReadToEnd();
                                             JavaScriptSerializer ser = new JavaScriptSerializer();
+                                        ser.MaxJsonLength = 16 * 1024 * 1024;
                                             Dictionary<string, object> dict = ser.Deserialize<Dictionary<string, object>>(jsonStr);
                                             if (dict != null && dict.ContainsKey("success") && Convert.ToBoolean(dict["success"]) && dict.ContainsKey("frame"))
                                             {

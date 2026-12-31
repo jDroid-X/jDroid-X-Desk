@@ -115,7 +115,7 @@ class DeskIdentityService {
             return `${JDX_PREFIX}${clean.slice(0, 3)}-${clean.slice(3, 6)}-${clean.slice(6, 9)}-${clean.slice(9, 12)}`;
         }
         if (clean.length === 9) {
-            return `${clean.slice(0, 3)}-${clean.slice(3, 6)}-${clean.slice(6, 9)}`;
+            return `${JDX_PREFIX}${clean.slice(0, 3)}-${clean.slice(3, 6)}-${clean.slice(6, 9)}`;
         }
         return trimmed;
     }

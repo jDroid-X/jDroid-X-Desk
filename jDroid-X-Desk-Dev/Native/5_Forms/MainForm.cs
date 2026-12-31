@@ -459,6 +459,7 @@ namespace JDroidXDesk.Native
         private readonly HashSet<string> approvedViewerIps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> rejectedViewerIps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private volatile bool isHostServingRemoteClient = false;
+        private readonly HashSet<string> activeHostViewers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private bool autoMinimizedForHostSession = false;
         public bool IsHostServingRemoteClient { get { return isHostServingRemoteClient; } }
 
@@ -2212,6 +2213,10 @@ namespace JDroidXDesk.Native
         public MainForm()
         {
             try { SessionElevationService.Instance.ConfigureUIPIBypass(); } catch { }
+            this.HandleCreated += (s, e) => { try { AddClipboardFormatListener(this.Handle); } catch { } };
+            this.HandleDestroyed += (s, e) => { try { RemoveClipboardFormatListener(this.Handle); } catch { } };
+            EngineScriptProvisioner.EnsureAllEngineScripts(AppDomain.CurrentDomain.BaseDirectory);
+            db = new DatabaseContext();
             try
             {
                 if (db != null && db.Settings != null && db.Settings.access != null)
@@ -2220,10 +2225,6 @@ namespace JDroidXDesk.Native
                 }
             }
             catch { }
-            this.HandleCreated += (s, e) => { try { AddClipboardFormatListener(this.Handle); } catch { } };
-            this.HandleDestroyed += (s, e) => { try { RemoveClipboardFormatListener(this.Handle); } catch { } };
-            EngineScriptProvisioner.EnsureAllEngineScripts(AppDomain.CurrentDomain.BaseDirectory);
-            db = new DatabaseContext();
 
             // Establish Single Source of Truth (SSOT) via DeskIdentityService (OOPS MVC)
             DeskIdentityInfo identity = DeskIdentityService.Instance.GetOrCreateIdentity(AppDomain.CurrentDomain.BaseDirectory);
@@ -3543,6 +3544,11 @@ namespace JDroidXDesk.Native
                 if (lbLocalFiles != null) { lbLocalFiles.BackColor = ThemePalette.ColorBgInput; lbLocalFiles.ForeColor = ThemePalette.ColorTextPrimary; }
                 if (lbRemoteFiles != null) { lbRemoteFiles.BackColor = ThemePalette.ColorBgInput; lbRemoteFiles.ForeColor = ThemePalette.ColorTextPrimary; }
                 if (lblLocalPath != null) lblLocalPath.ForeColor = ThemePalette.ColorTextSecondary;
+                if (lblRemotePath != null) lblRemotePath.ForeColor = ThemePalette.ColorTextSecondary;
+                if (lblTransferProgress != null) lblTransferProgress.ForeColor = ThemePalette.ColorTextSecondary;
+                if (btnLocalMore != null) { btnLocalMore.BackColor = ThemePalette.ColorBgCardHeader; btnLocalMore.ForeColor = ThemePalette.ColorTextSecondary; }
+                if (btnRemoteMore != null) { btnRemoteMore.BackColor = ThemePalette.ColorBgCardHeader; btnRemoteMore.ForeColor = ThemePalette.ColorTextSecondary; }
+                if (cboRemoteDrive != null) { cboRemoteDrive.BackColor = ThemePalette.ColorBgInput; cboRemoteDrive.ForeColor = ThemePalette.ColorTextPrimary; }
             }
 
             if (viewFleet != null)
@@ -4722,9 +4728,9 @@ namespace JDroidXDesk.Native
             }
         }
 
-        public List<string> GetRelayCandidateUrls(string targetId = null)
+        public List<string> GetRelayCandidateUrls(string targetId = null, bool isSelfRegistration = false)
         {
-            if (string.IsNullOrEmpty(targetId) && !string.IsNullOrEmpty(activeReceiverTargetId))
+            if (!isSelfRegistration && string.IsNullOrEmpty(targetId) && !string.IsNullOrEmpty(activeReceiverTargetId))
             {
                 targetId = activeReceiverTargetId;
             }

@@ -71,12 +71,21 @@
         static formatInput(rawInput) {
             if (!rawInput || typeof rawInput !== 'string') return '';
             const trimmed = rawInput.trim();
+            if (!trimmed) return '';
             const upper = trimmed.toUpperCase();
-            if (trimmed.includes('.') || trimmed.includes(':') || upper.startsWith('HTTP') || upper.includes('LOCALHOST')) {
+            if (trimmed.includes('.') || trimmed.includes(':') || trimmed.includes('/') || upper.startsWith('HTTP') || upper.includes('LOCALHOST')) {
+                return trimmed;
+            }
+            // Only auto-prefix JDX- when the user is entering digits or a JDX/JXD prefix;
+            // preserve non-JDX letters so hostnames like "localhost" or "pc1" are not wiped out mid-typing.
+            const startsLikeJdxOrDigits = /^(\d|J(D|DX|X|XD)?([-\s\d]|$))/i.test(upper);
+            if (!startsLikeJdxOrDigits) {
                 return trimmed;
             }
             const digits = upper.replace(/\D/g, '').slice(0, 12);
-            if (!digits.length) return '';
+            if (!digits.length) {
+                return /^J(D|DX|X|XD)?$/i.test(upper.replace(/[-\s]/g, '')) ? upper : '';
+            }
             const groups = [];
             for (let i = 0; i < digits.length; i += 3) {
                 groups.push(digits.slice(i, i + 3));

@@ -164,9 +164,15 @@ class ServerController {
             if (i === -1) return res.status(404).json({ success: false, error: 'Group not found.' });
             const newName = req.body.name.trim();
             db.groups[i] = { ...db.groups[i], name: newName, description: (req.body.description || '').trim(), updatedAt: new Date().toISOString() };
-            // Relational Integrity: Cascade group rename to all associated devices
+            // Relational Integrity: Cascade group rename across devices, contacts, and sessions
             if (Array.isArray(db.devices)) {
                 db.devices = db.devices.map(d => d.groupId === req.params.id ? { ...d, group: newName } : d);
+            }
+            if (Array.isArray(db.contacts)) {
+                db.contacts = db.contacts.map(c => c.groupId === req.params.id ? { ...c, group: newName } : c);
+            }
+            if (Array.isArray(db.sessions)) {
+                db.sessions = db.sessions.map(s => s.groupId === req.params.id ? { ...s, group: newName } : s);
             }
             writeDB(db);
             res.json({ success: true, data: db.groups[i] });
@@ -176,9 +182,15 @@ class ServerController {
             const db = readDB();
             if (!Array.isArray(db.groups)) db.groups = [];
             db.groups = db.groups.filter(g => g.id !== req.params.id);
-            // Relational Integrity: Detach deleted group from devices gracefully
+            // Relational Integrity: Detach deleted group from devices, contacts, and sessions gracefully
             if (Array.isArray(db.devices)) {
                 db.devices = db.devices.map(d => d.groupId === req.params.id ? { ...d, groupId: null, group: 'Unassigned' } : d);
+            }
+            if (Array.isArray(db.contacts)) {
+                db.contacts = db.contacts.map(c => c.groupId === req.params.id ? { ...c, groupId: null, group: 'Unassigned' } : c);
+            }
+            if (Array.isArray(db.sessions)) {
+                db.sessions = db.sessions.map(s => s.groupId === req.params.id ? { ...s, groupId: null, group: 'Unassigned' } : s);
             }
             writeDB(db);
             res.json({ success: true });
@@ -342,7 +354,11 @@ class ServerController {
 
         app.get('/api/contacts', (req, res) => {
             const db = readDB();
-            res.json({ success: true, data: db.contacts || [] });
+            let list = Array.isArray(db.contacts) ? [...db.contacts] : [];
+            if (req.query.groupId && req.query.groupId !== 'ALL') {
+                list = list.filter(c => c.groupId === req.query.groupId);
+            }
+            res.json({ success: true, data: list });
         });
 
         app.post('/api/contacts', validateBody(['name', 'remoteId']), (req, res) => {
@@ -353,7 +369,17 @@ class ServerController {
             if (dup) {
                 return res.status(409).json({ success: false, error: `Desk ${normRemoteId} is already saved in Favorites (${dup.name}).`, existing: dup });
             }
-            const c = { id: Date.now().toString(), name: req.body.name.trim(), remoteId: normRemoteId, groupId: req.body.groupId || null, group: req.body.group || 'Favorite Desks', addedAt: new Date().toISOString() };
+            const groups = Array.isArray(db.groups) ? db.groups : [];
+            let resolvedGroupId = req.body.groupId || null;
+            let resolvedGroupName = req.body.group || 'Favorite Desks';
+            if (resolvedGroupId) {
+                const matched = groups.find(g => g.id === resolvedGroupId);
+                if (!matched) {
+                    return res.status(400).json({ success: false, error: `Foreign Key Violation: groupId '${resolvedGroupId}' does not exist.` });
+                }
+                resolvedGroupName = matched.name;
+            }
+            const c = { id: Date.now().toString(), name: req.body.name.trim(), remoteId: normRemoteId, groupId: resolvedGroupId, group: resolvedGroupName, addedAt: new Date().toISOString() };
             db.contacts.push(c);
             writeDB(db);
             res.json({ success: true, data: c });
@@ -364,7 +390,20 @@ class ServerController {
             if (!Array.isArray(db.contacts)) db.contacts = [];
             const i = db.contacts.findIndex(c => c.id === req.params.id);
             if (i === -1) return res.status(404).json({ success: false, error: 'Contact not found.' });
-            db.contacts[i] = { ...db.contacts[i], ...req.body, updatedAt: new Date().toISOString() };
+            const patch = { ...(req.body || {}) };
+            if (patch.groupId !== undefined) {
+                if (patch.groupId === null || patch.groupId === '') {
+                    patch.groupId = null;
+                    if (!patch.group) patch.group = 'Unassigned';
+                } else {
+                    const matched = (Array.isArray(db.groups) ? db.groups : []).find(g => g.id === patch.groupId);
+                    if (!matched) {
+                        return res.status(400).json({ success: false, error: `Foreign Key Violation: groupId '${patch.groupId}' does not exist.` });
+                    }
+                    patch.group = matched.name;
+                }
+            }
+            db.contacts[i] = { ...db.contacts[i], ...patch, updatedAt: new Date().toISOString() };
             writeDB(db);
             res.json({ success: true, data: db.contacts[i] });
         });
@@ -792,6 +831,9 @@ class ServerController {
                 }
             }
             db.sessions = db.sessions.filter(s => s.id !== req.params.id);
+            if (Array.isArray(db.sessions_active)) db.sessions_active = db.sessions_active.filter(s => s.id !== req.params.id);
+            if (Array.isArray(db.chat_messages)) db.chat_messages = db.chat_messages.filter(m => m.sessionId !== req.params.id);
+            if (Array.isArray(db.file_transfers)) db.file_transfers = db.file_transfers.filter(f => f.sessionId !== req.params.id);
             writeDB(db);
             res.json({ success: true });
         });
@@ -837,7 +879,7 @@ class ServerController {
             }
 
             const providedPass = (req.body && req.body.password ? String(req.body.password).trim() : '');
-            if (providedPass) {
+            if (providedPass && isLocalHostTarget) {
                 if (providedPass === hostPasscode || providedPass.replace(/\D/g, '') === hostPasscode.replace(/\D/g, '')) {
                     isUnattended = true;
                     securityGuard.recordSuccess(clientIp, req.body.targetId);
@@ -1107,6 +1149,17 @@ class ServerController {
                     relayTransfers.delete(id);
                 }
             }
+            // 5. Purge stale devices (>120s) & start signals (>60s)
+            for (const [id, d] of relayDevices.entries()) {
+                if (d && d.lastSeen && (now - d.lastSeen > 120000)) {
+                    relayDevices.delete(id);
+                }
+            }
+            for (const [id, ts] of lastSessionStartSignal.entries()) {
+                if (ts && (now - ts > 60000)) {
+                    lastSessionStartSignal.delete(id);
+                }
+            }
         }, 60000);
         if (memoryCleanupTimer.unref) memoryCleanupTimer.unref();
 
@@ -1183,7 +1236,6 @@ class ServerController {
             if (rawBytes && rawBytes.length > 0) {
                 setRelayFrame(targetId, {
                     rawBytes,
-                    b64: rawBytes.toString('base64'),
                     timestamp: Date.now()
                 });
                 const clientIp = (req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for'] || req.ip || '').replace('::ffff:', '').split(',')[0].trim();
@@ -1199,6 +1251,11 @@ class ServerController {
         // JSON Base64 Stream Push
         app.post(['/api/relay/push_frame', '/api/relay/push'], (req, res) => {
             const targetId = (req.body && req.body.targetId) || req.query.targetId || req.headers['x-target-id'] || 'DEFAULT';
+            const db = readDB();
+            const leaseAuth = securityGuard.authorizeRelayRequest(req, targetId, db);
+            if (!leaseAuth.allowed) {
+                return res.status(leaseAuth.status || 401).json({ success: false, error: leaseAuth.error });
+            }
             const b64 = (req.body && (req.body.frame || req.body.b64)) || '';
             let rawBytes = null;
 
@@ -1217,22 +1274,25 @@ class ServerController {
             const clean = normalizeId(targetId);
             if (clean) relayDevices.set(clean, { id: targetId, ip: clientIp, lastSeen: Date.now() });
 
-            // Forward to local native relay if active
-            const db = readDB();
-            const nativePort = dbContext.getNativePort(db);
-            const postData = JSON.stringify(req.body || {});
-            const pReq = http.request(`http://127.0.0.1:${nativePort}/api/relay/push_frame`, {
-                method: 'POST',
-                timeout: 500,
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Content-Length': Buffer.byteLength(postData)
-                }
-            }, () => {});
-            pReq.on('timeout', () => { pReq.destroy(); });
-            pReq.on('error', () => {});
-            pReq.write(postData);
-            pReq.end();
+            // Forward to local native relay ONLY if target is local host
+            const hostIdentity = DeskIdentityService.getHostIdentity();
+            const isLocalTarget = (targetId === 'DEFAULT' || String(targetId).toLowerCase() === 'local' || (clean && clean === hostIdentity.cleanDeskId));
+            if (isLocalTarget) {
+                const nativePort = dbContext.getNativePort(db);
+                const postData = JSON.stringify(req.body || {});
+                const pReq = http.request(`http://127.0.0.1:${nativePort}/api/relay/push_frame`, {
+                    method: 'POST',
+                    timeout: 500,
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Content-Length': Buffer.byteLength(postData)
+                    }
+                }, () => {});
+                pReq.on('timeout', () => { pReq.destroy(); });
+                pReq.on('error', () => {});
+                pReq.write(postData);
+                pReq.end();
+            }
 
             res.status(200).json({ success: true, targetId, timestamp: Date.now() });
         });
@@ -1265,6 +1325,11 @@ class ServerController {
             let lastPingTime = Date.now();
 
             const streamTimer = setInterval(() => {
+                if (res.writableEnded || res.destroyed) {
+                    clearInterval(streamTimer);
+                    return;
+                }
+                if (res.writableLength > 2 * 1024 * 1024) return;
                 const cached = getRelayFrame(targetId);
                 if (cached && cached.rawBytes && cached.timestamp !== lastSentTimestamp) {
                     lastSentTimestamp = cached.timestamp;
@@ -1291,6 +1356,11 @@ class ServerController {
         // Binary Frame Stream Pull (Fastest 60 FPS viewport render with Differential Delta 304 Support)
         app.get(['/api/relay/frame_bin', '/api/relay/pull_bin/:targetId'], (req, res) => {
             const targetId = req.query.targetId || req.params.targetId || 'DEFAULT';
+            const db = readDB();
+            const leaseAuth = securityGuard.authorizeRelayRequest(req, targetId, db);
+            if (!leaseAuth.allowed) {
+                return res.status(leaseAuth.status || 401).json({ success: false, error: leaseAuth.error });
+            }
             const cached = getRelayFrame(targetId);
 
             // DeskRT-Equivalent Bandwidth Optimization: If client has latest frame, return 304 Not Modified
@@ -1336,6 +1406,11 @@ class ServerController {
         // JSON Frame Stream Pull (with Differential Delta 304 Support)
         app.get(['/api/relay/frame', '/api/relay/pull_frame/:targetId'], (req, res) => {
             const targetId = req.query.targetId || req.params.targetId || 'DEFAULT';
+            const db = readDB();
+            const leaseAuth = securityGuard.authorizeRelayRequest(req, targetId, db);
+            if (!leaseAuth.allowed) {
+                return res.status(leaseAuth.status || 401).json({ success: false, error: leaseAuth.error });
+            }
             const cached = getRelayFrame(targetId);
 
             // DeskRT-Equivalent Bandwidth Optimization: If client has latest frame, return 304 Not Modified
@@ -1344,7 +1419,10 @@ class ServerController {
                 return res.status(304).end();
             }
 
-            if (cached && cached.b64 && (Date.now() - cached.timestamp < 30000)) {
+            if (cached && (cached.b64 || cached.rawBytes) && (Date.now() - cached.timestamp < 30000)) {
+                if (!cached.b64 && cached.rawBytes) {
+                    cached.b64 = cached.rawBytes.toString('base64');
+                }
                 res.setHeader('ETag', cached.timestamp.toString());
                 return res.status(200).json({
                     success: true,
@@ -1355,7 +1433,6 @@ class ServerController {
             }
 
             // Fallback proxy to native port
-            const db = readDB();
             const nativePort = getCachedNativePort();
             const proxyReq = http.get(`http://127.0.0.1:${nativePort}/api/relay/frame?targetId=${encodeURIComponent(targetId)}`, { agent: nativeKeepAliveAgent, timeout: 1000 }, (pRes) => {
                 let data = '';
@@ -1496,37 +1573,41 @@ class ServerController {
         app.post(['/api/relay/disconnect', '/api/relay/session/close'], (req, res) => {
             const targetId = (req.body && req.body.targetId) || req.query.targetId || 'DEFAULT';
             const reason = (req.body && req.body.reason) || 'Connection closed by remote desk';
+            const sourceId = (req.body && req.body.sourceId) || '';
+            const keepHostStream = Boolean(req.body && req.body.keepHostStream);
 
-            // Invalidate cached frames to avoid frozen screen artifacts
-            relayFrames.delete(targetId);
-            relayClipboard.delete(targetId);
-            relayCurtains.delete(targetId);
-            relayMonitors.delete(targetId);
-            relayControlLeases.delete(targetId);
-            lifecycleStates.set(targetId, 'DISCONNECTED');
+            if (!keepHostStream) {
+                // Invalidate cached frames (both raw and normalized keys) to avoid frozen screen artifacts
+                relayFrames.delete(targetId);
+                const cleanTid = normalizeId(targetId);
+                if (cleanTid) relayFrames.delete(cleanTid);
+                try { securityGuard.revokeByTargetOrSession(targetId); } catch (_) {}
+                relayClipboard.delete(targetId);
+                relayCurtains.delete(targetId);
+                relayMonitors.delete(targetId);
+                relayControlLeases.delete(targetId);
+                lifecycleStates.set(targetId, 'DISCONNECTED');
+            }
 
             // Testing core design principle Section 5 C1 & Desk-Mandetor Rules Rule 8:
             // Release held modifier keys (Shift, Ctrl, Alt, Win) to prevent stuck keys on host
-            if (!relayInputs.has(targetId)) relayInputs.set(targetId, []);
-            const inputQueue = relayInputs.get(targetId);
             const modifierKeyCodes = [16, 17, 18, 91]; // VK_SHIFT, VK_CONTROL, VK_MENU, VK_LWIN
             modifierKeyCodes.forEach(kc => {
-                inputQueue.push({
+                queueRelayInput(targetId, {
                     type: 'key',
                     action: 'up',
                     keyCode: kc,
                     syntheticRelease: true,
-                    targetId: targetId,
-                    receivedAt: Date.now()
+                    targetId: targetId
                 });
             });
 
-            // Queue session_close event for the target desk
-            inputQueue.push({
+            // Queue session_close event for the target desk using normalized queueRelayInput SSOT
+            queueRelayInput(targetId, {
                 type: 'session_close',
-                reason: reason,
-                targetId: targetId,
-                receivedAt: Date.now()
+                targetId,
+                sourceId,
+                reason
             });
 
             // Proxy teardown signal to native relay port if local
@@ -1546,7 +1627,7 @@ class ServerController {
             pReq.write(postData);
             pReq.end();
 
-            res.status(200).json({ success: true, disconnected: true, targetId, message: 'Session closed and frame cache cleared.' });
+            res.status(200).json({ success: true, disconnected: true, targetId, keepHostStream, message: 'Session closed and frame cache cleared.' });
         });
 
         // ==========================================
@@ -1824,31 +1905,62 @@ class ServerController {
             const transferDir = (db.settings && db.settings.fileTransfer && db.settings.fileTransfer.allowedDirectory) 
                 ? db.settings.fileTransfer.allowedDirectory 
                 : path.join(ROOT_DIR, 'transfers');
+            const offset = Math.max(0, parseInt(req.query.offset || '0', 10) || 0);
+            const limit = Math.min(500, Math.max(1, parseInt(req.query.limit || '100', 10) || 100));
 
             try {
                 if (!fs.existsSync(transferDir)) {
                     fs.mkdirSync(transferDir, { recursive: true });
                 }
-                const files = fs.readdirSync(transferDir).map(file => {
-                    const fullPath = path.join(transferDir, file);
-                    let stat = {};
-                    try { stat = fs.statSync(fullPath); } catch (_) {}
-                    return {
-                        name: file,
-                        size: stat.size || 0,
-                        sizeKb: Math.round((stat.size || 0) / 1024),
-                        modified: stat.mtime ? stat.mtime.toISOString() : new Date().toISOString(),
-                        isDirectory: stat.isDirectory ? stat.isDirectory() : false
-                    };
+                const allFiles = fs.readdirSync(transferDir)
+                    .filter(file => !/^temp_.*\.part$/i.test(file))
+                    .map(file => {
+                        const fullPath = path.join(transferDir, file);
+                        let stat = {};
+                        try { stat = fs.statSync(fullPath); } catch (_) {}
+                        return {
+                            name: file,
+                            size: stat.size || 0,
+                            sizeKb: Math.round((stat.size || 0) / 1024),
+                            modified: stat.mtime ? stat.mtime.toISOString() : new Date().toISOString(),
+                            isDirectory: stat.isDirectory ? stat.isDirectory() : false
+                        };
+                    });
+                const files = allFiles.slice(offset, offset + limit);
+                res.status(200).json({
+                    success: true,
+                    targetId,
+                    directory: transferDir,
+                    offset,
+                    limit,
+                    totalCount: allFiles.length,
+                    hasMore: (offset + files.length) < allFiles.length,
+                    files
                 });
-                res.status(200).json({ success: true, targetId, directory: transferDir, files });
             } catch (err) {
                 res.status(500).json({ success: false, error: err.message });
             }
         });
 
-        app.post('/api/relay/files/upload', (req, res) => {
-            const { targetId = 'DEFAULT', filename, content, size, sessionTransferId, sha256 } = req.body || {};
+        app.post('/api/relay/files/upload', async (req, res) => {
+            const isBinaryChunk = Buffer.isBuffer(req.body);
+            const targetId = isBinaryChunk
+                ? (req.headers['x-target-id'] || req.query.targetId || 'DEFAULT')
+                : ((req.body && req.body.targetId) || 'DEFAULT');
+            const filename = isBinaryChunk
+                ? decodeURIComponent(String(req.headers['x-file-name'] || req.query.filename || ''))
+                : (req.body && req.body.filename);
+            const sessionTransferId = isBinaryChunk
+                ? (req.headers['x-transfer-id'] || req.query.transferId)
+                : (req.body && req.body.sessionTransferId);
+            const sha256 = isBinaryChunk
+                ? (req.headers['x-sha256'] || '')
+                : (req.body && req.body.sha256);
+            const chunkOffset = isBinaryChunk ? (parseInt(req.headers['x-chunk-offset'] || '0', 10) || 0) : 0;
+            const isFinal = isBinaryChunk
+                ? (String(req.headers['x-is-final'] ?? 'true').toLowerCase() !== 'false')
+                : true;
+            const content = isBinaryChunk ? req.body : (req.body && req.body.content);
             const db = readDB();
 
             if (!filename || content === undefined) {
@@ -1885,45 +1997,76 @@ class ServerController {
                 const tempPath = path.join(transferDir, `temp_${transferId}.part`);
                 const finalPath = path.join(transferDir, cleanFilename);
 
-                // Decode base64 or write buffer
+                // Decode base64 or write binary chunk
                 const fileBuffer = Buffer.isBuffer(content) 
                     ? content 
                     : Buffer.from(content.replace(/^data:[^;]+;base64,/, ''), 'base64');
 
-                // Step 9 & 10: Receiver validates transfer and writes to temporary destination
-                fs.writeFileSync(tempPath, fileBuffer);
+                // Step 9 & 10: Write chunk at offset to temporary .part file
+                if (chunkOffset <= 0) {
+                    fs.writeFileSync(tempPath, fileBuffer);
+                } else {
+                    const fd = fs.openSync(tempPath, fs.existsSync(tempPath) ? 'r+' : 'w+');
+                    try {
+                        fs.writeSync(fd, fileBuffer, 0, fileBuffer.length, chunkOffset);
+                    } finally {
+                        fs.closeSync(fd);
+                    }
+                }
 
-                // Step 11: Receiver verifies completed file (hash / integrity)
-                const computedHash = crypto.createHash('sha256').update(fileBuffer).digest('hex');
+                if (!isFinal) {
+                    return res.status(200).json({
+                        success: true,
+                        transferId,
+                        filename: cleanFilename,
+                        offset: chunkOffset,
+                        chunkBytes: fileBuffer.length,
+                        status: 'CHUNK_OK'
+                    });
+                }
+
+                // Step 11: Verify completed .part file (streaming SHA-256 — zero full-file RAM spike)
+                const computedHash = await new Promise((resolve, reject) => {
+                    const hash = crypto.createHash('sha256');
+                    const rs = fs.createReadStream(tempPath);
+                    rs.on('data', chunk => hash.update(chunk));
+                    rs.on('end', () => resolve(hash.digest('hex')));
+                    rs.on('error', reject);
+                });
+                const finalSize = fs.statSync(tempPath).size;
                 if (sha256 && sha256.toLowerCase() !== computedHash.toLowerCase()) {
-                    // Mismatch: remove temp file
                     if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
                     return res.status(400).json({ success: false, error: 'File integrity check failed: SHA-256 hash mismatch.' });
                 }
 
-                // Step 12: Receiver commits the file to intended destination
+                // Step 12: Commit file atomically
                 if (fs.existsSync(finalPath)) {
                     fs.unlinkSync(finalPath);
                 }
                 fs.renameSync(tempPath, finalPath);
 
-                // Step 13: Store metadata and notify target desk
-                relayTransfers.set(transferId, {
+                // Step 13: Store metadata in memory + capped database.json file_transfers (max 100)
+                const xferRecord = {
                     transferId,
                     targetId,
                     filename: cleanFilename,
-                    size: fileBuffer.length,
+                    size: finalSize,
                     hash: computedHash,
                     status: 'COMPLETED',
                     timestamp: Date.now()
-                });
+                };
+                relayTransfers.set(transferId, xferRecord);
+                if (!Array.isArray(db.file_transfers)) db.file_transfers = [];
+                db.file_transfers.unshift(xferRecord);
+                if (db.file_transfers.length > 100) db.file_transfers.length = 100;
+                writeDB(db);
 
                 if (!relayInputs.has(targetId)) relayInputs.set(targetId, []);
                 relayInputs.get(targetId).push({
                     type: 'file_received',
                     transferId,
                     filename: cleanFilename,
-                    size: fileBuffer.length,
+                    size: finalSize,
                     hash: computedHash,
                     targetId,
                     receivedAt: Date.now()
@@ -1933,7 +2076,7 @@ class ServerController {
                     success: true,
                     transferId,
                     filename: cleanFilename,
-                    size: fileBuffer.length,
+                    size: finalSize,
                     sha256: computedHash,
                     status: 'COMPLETED',
                     message: `File ${cleanFilename} verified and committed successfully.`
@@ -1985,6 +2128,40 @@ class ServerController {
                 return res.status(404).json({ success: false, error: 'Requested file not found in transfer repository.' });
             }
             res.download(filePath, cleanFilename);
+        });
+
+        // Remote Peer FS Request/Response Broker (Parity with EmbeddedRelayServer.cs)
+        const fsPendingResponses = new Map();
+        app.post('/api/relay/files/fs-request', (req, res) => {
+            const payload = req.body || {};
+            const targetId = payload.targetId || 'DEFAULT';
+            const requestId = payload.requestId || `FS-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+            if (!relayInputs.has(targetId)) relayInputs.set(targetId, []);
+            relayInputs.get(targetId).push({ ...payload, type: 'fs_request', requestId });
+            if (relayInputs.get(targetId).length > 120) relayInputs.get(targetId).shift();
+            res.status(200).json({ success: true, requestId });
+        });
+
+        app.post('/api/relay/files/fs-response', (req, res) => {
+            const payload = req.body || {};
+            if (payload.requestId) {
+                fsPendingResponses.set(payload.requestId, { payload, ts: Date.now() });
+                if (fsPendingResponses.size > 100) {
+                    const firstKey = fsPendingResponses.keys().next().value;
+                    fsPendingResponses.delete(firstKey);
+                }
+            }
+            res.status(200).json({ success: true });
+        });
+
+        app.get('/api/relay/files/fs-response', (req, res) => {
+            const requestId = req.query.requestId || '';
+            if (!requestId || !fsPendingResponses.has(requestId)) {
+                return res.status(202).json({ success: false, pending: true });
+            }
+            const entry = fsPendingResponses.get(requestId);
+            fsPendingResponses.delete(requestId);
+            res.status(200).json(entry.payload);
         });
 
         // ==========================================
@@ -2131,9 +2308,8 @@ class ServerController {
                 reason
             });
 
-            // Queue lease_transferred notification event to target desk
-            if (!relayInputs.has(targetId)) relayInputs.set(targetId, []);
-            relayInputs.get(targetId).push({
+            // Queue lease_transferred notification event to target desk via normalized queueRelayInput SSOT
+            queueRelayInput(targetId, {
                 type: 'lease_transferred',
                 targetId,
                 newHolderId,
@@ -2155,9 +2331,8 @@ class ServerController {
             const { targetId = 'DEFAULT', reason = 'Host revoked control' } = req.body || {};
             relayControlLeases.delete(targetId);
 
-            // Queue lease_revoked event
-            if (!relayInputs.has(targetId)) relayInputs.set(targetId, []);
-            relayInputs.get(targetId).push({
+            // Queue lease_revoked event via normalized queueRelayInput SSOT
+            queueRelayInput(targetId, {
                 type: 'lease_revoked',
                 targetId,
                 reason,
@@ -2608,6 +2783,9 @@ class ServerController {
         // ==========================================
         registerSignalingRoutes(app, anydeskSignalingOrchestrator, (targetId) => {
             relayFrames.delete(targetId);
+            const cleanTid = normalizeId(targetId);
+            if (cleanTid) relayFrames.delete(cleanTid);
+            try { securityGuard.revokeByTargetOrSession(targetId); } catch (_) {}
             relayInputs.delete(targetId);
             relayClipboard.delete(targetId);
             relayCurtains.delete(targetId);

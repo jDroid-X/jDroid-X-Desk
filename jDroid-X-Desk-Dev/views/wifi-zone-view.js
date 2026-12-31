@@ -74,26 +74,36 @@
             return res;
         }
 
-        async registerBrowserClient() {
+        async registerBrowserClient(overrideDeskId = null) {
             if (typeof global.DeskIdentityCodec === 'undefined') return null;
             const ident = global.DeskIdentityCodec.getOrCreateBrowserIdentity();
+            const appDeskId = (global.appController && typeof global.appController.getLocalDeviceId === 'function')
+                ? global.appController.getLocalDeviceId()
+                : '';
+            const candidateId = overrideDeskId || appDeskId;
+            const effectiveDeskId = (candidateId && global.DeskIdentityCodec.isValidDeskId(candidateId))
+                ? candidateId
+                : ident.deskId;
             await this.probeLocalIceRtt();
             try {
-                const res = await fetch('/api/lan/zone/register', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        deskId: ident.deskId,
-                        deviceTypeCode: ident.deviceTypeCode,
-                        locationTag: ident.locationTag || 'Web-Zone',
-                        trustGroup: ident.trustGroup || 'Personal',
-                        os: 'Web/PWA',
-                        capabilities: { webrtc: true, localLanIce: !!this.iceProbe.localLanLikely }
-                    })
-                }).then(r => r.json());
-                return { ident, res };
+                const payload = {
+                    deskId: effectiveDeskId,
+                    deviceTypeCode: ident.deviceTypeCode,
+                    locationTag: ident.locationTag || 'Web-Zone',
+                    trustGroup: ident.trustGroup || 'Personal',
+                    os: 'Web/PWA',
+                    capabilities: { webrtc: true, localLanIce: !!this.iceProbe.localLanLikely }
+                };
+                const res = (global.apiClient && typeof global.apiClient.post === 'function')
+                    ? await global.apiClient.post('/api/lan/zone/register', payload)
+                    : await fetch('/api/lan/zone/register', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    }).then(r => r.json());
+                return { ident: { ...ident, deskId: effectiveDeskId }, res };
             } catch (_) {
-                return { ident, res: null };
+                return { ident: { ...ident, deskId: effectiveDeskId }, res: null };
             }
         }
 

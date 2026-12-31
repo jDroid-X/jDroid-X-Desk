@@ -1149,7 +1149,7 @@ namespace JDroidXDesk.Native
                 TextColor = ThemePalette.ColorTextPrimary,
                 Font = new Font("Segoe UI", 11f, FontStyle.Bold)
             };
-            toolTip.SetToolTip(btnRecentDeskIds, "Select from previously connected 9-digit Desk IDs");
+            toolTip.SetToolTip(btnRecentDeskIds, "Select from previously connected Desk IDs");
             btnRecentDeskIds.Click += (s, e) => {
                 if (mainForm != null)
                 {
@@ -1603,6 +1603,21 @@ namespace JDroidXDesk.Native
                 return;
             }
             txtRemoteDeskCode.Text = target;
+            string cleanMiniDigits = DeskIdentityService.Instance.NormalizeId(target);
+            if (cleanMiniDigits.Length == 12 && !DeskIdentityService.Instance.IsValidDeskId(target))
+            {
+                DialogResult dr = MessageBox.Show(
+                    this,
+                    string.Format("Check-digit mismatch on {0}. This may be a typo.\n\nContinue connecting anyway?", target),
+                    "Desk ID Typo Check",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Warning);
+                if (dr != DialogResult.Yes)
+                {
+                    txtRemoteDeskCode.Focus();
+                    return;
+                }
+            }
 
             if (mainForm != null)
             {

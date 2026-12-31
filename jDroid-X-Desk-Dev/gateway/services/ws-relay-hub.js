@@ -8,6 +8,8 @@ const crypto = require('crypto');
 const url = require('url');
 
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
+const MAX_WS_RX_BYTES = 16 * 1024 * 1024;
+const MAX_WS_WRITE_BACKLOG = 4 * 1024 * 1024;
 
 function normalizeKey(id) {
     return String(id || '').replace(/[^a-z0-9]/gi, '').toLowerCase();
@@ -167,6 +169,10 @@ class WsRelayHub {
 
             let rxBuf = Buffer.alloc(0);
             socket.on('data', (chunk) => {
+                if (rxBuf.length + chunk.length > MAX_WS_RX_BYTES) {
+                    try { socket.destroy(); } catch (_) {}
+                    return;
+                }
                 rxBuf = Buffer.concat([rxBuf, chunk]);
                 while (rxBuf.length >= 2) {
                     const frame = tryDecodeWsFrame(rxBuf);
@@ -192,6 +198,7 @@ class WsRelayHub {
                             const watchers = this.viewers.get(tNorm);
                             if (watchers) {
                                 for (const w of watchers) {
+                                    if (!w.socket || w.socket.destroyed || w.socket.writableLength > MAX_WS_WRITE_BACKLOG) continue;
                                     this.sendBinary(w.socket, frame.payload);
                                 }
                             }

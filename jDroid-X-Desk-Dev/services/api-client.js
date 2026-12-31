@@ -35,7 +35,8 @@
             const headers = { ...(options.headers || {}) };
 
             const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-            const timeoutId = controller ? setTimeout(() => controller.abort(), this.timeoutMs) : null;
+            const effectiveTimeout = (typeof options.timeout === 'number' && options.timeout > 0) ? options.timeout : this.timeoutMs;
+            const timeoutId = controller ? setTimeout(() => controller.abort(), effectiveTimeout) : null;
 
             const fetchOptions = {
                 ...options,

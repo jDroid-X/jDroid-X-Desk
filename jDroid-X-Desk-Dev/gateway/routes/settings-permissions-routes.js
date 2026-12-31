@@ -34,9 +34,28 @@ function registerSettingsPermissionRoutes(app, dbContext) {
         if (idx < 0) {
             return res.status(404).json({ success: false, error: 'Permission profile not found' });
         }
-        db.permission_profiles[idx] = { ...db.permission_profiles[idx], ...(req.body || {}), id: req.params.id, updatedAt: new Date().toISOString() };
+        const updates = req.body || {};
+        if (updates.name !== undefined && !String(updates.name).trim()) {
+            return res.status(400).json({ success: false, error: 'Permission profile name cannot be empty' });
+        }
+        db.permission_profiles[idx] = { ...db.permission_profiles[idx], ...updates, id: req.params.id, updatedAt: new Date().toISOString() };
         writeDB(db);
         res.json({ success: true, data: db.permission_profiles[idx] });
+    });
+
+    app.delete('/api/permission-profiles/:id', (req, res) => {
+        const db = readDB();
+        if (!Array.isArray(db.permission_profiles)) db.permission_profiles = [];
+        const idx = db.permission_profiles.findIndex(p => p.id === req.params.id);
+        if (idx < 0) {
+            return res.status(404).json({ success: false, error: 'Permission profile not found' });
+        }
+        if (db.permission_profiles[idx].default) {
+            return res.status(400).json({ success: false, error: 'Default built-in permission profile cannot be deleted' });
+        }
+        const [removed] = db.permission_profiles.splice(idx, 1);
+        writeDB(db);
+        res.json({ success: true, removed });
     });
 
     app.get('/api/clients', (req, res) => {
@@ -59,6 +78,18 @@ function registerSettingsPermissionRoutes(app, dbContext) {
         }
         writeDB(db);
         res.json({ success: true, data: client });
+    });
+
+    app.delete('/api/clients/:deskId', (req, res) => {
+        const db = readDB();
+        if (!Array.isArray(db.clients)) db.clients = [];
+        const before = db.clients.length;
+        db.clients = db.clients.filter(c => c.deskId !== req.params.deskId);
+        if (db.clients.length === before) {
+            return res.status(404).json({ success: false, error: 'Client not found' });
+        }
+        writeDB(db);
+        res.json({ success: true, deskId: req.params.deskId });
     });
 }
 

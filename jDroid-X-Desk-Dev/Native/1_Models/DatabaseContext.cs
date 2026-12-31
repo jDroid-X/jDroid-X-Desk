@@ -451,7 +451,7 @@ namespace JDroidXDesk.Native
             string normNew = Regex.Replace(formatted, @"\D", "");
             Settings.general.recentDeskIds.RemoveAll(x =>
                 string.Equals(x, formatted, StringComparison.OrdinalIgnoreCase) ||
-                (!string.IsNullOrEmpty(normNew) && normNew.Length == 9 && Regex.Replace(x ?? "", @"\D", "") == normNew));
+                (!string.IsNullOrEmpty(normNew) && (normNew.Length == 9 || normNew.Length == 12) && Regex.Replace(x ?? "", @"\D", "") == normNew));
             Settings.general.recentDeskIds.Insert(0, formatted);
             if (Settings.general.recentDeskIds.Count > MaxRecentDeskIds)
                 Settings.general.recentDeskIds.RemoveRange(MaxRecentDeskIds, Settings.general.recentDeskIds.Count - MaxRecentDeskIds);

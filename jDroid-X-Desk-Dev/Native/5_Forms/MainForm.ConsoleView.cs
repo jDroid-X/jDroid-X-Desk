@@ -603,7 +603,7 @@ namespace JDroidXDesk.Native
             };
 
             Label lShareTitle = new Label { Text = "📥  This Desk (Get Support)", Font = new Font("Segoe UI", 10.5f, FontStyle.Bold), ForeColor = ThemePalette.ColorTextPrimary, Location = new Point(14, 14), AutoSize = true, UseMnemonic = false };
-            Label lShareDesc = new Label { Text = "Share this 9-digit Desk ID with your remote partner:", Font = new Font("Segoe UI", 8.2f), ForeColor = ThemePalette.ColorTextSecondary, Location = new Point(14, 38), AutoSize = true, UseMnemonic = false };
+            Label lShareDesc = new Label { Text = "Share this Desk ID (JDX-###-###-###-###) with your remote partner:", Font = new Font("Segoe UI", 8.2f), ForeColor = ThemePalette.ColorTextSecondary, Location = new Point(14, 38), AutoSize = true, UseMnemonic = false };
 
             codeBox = new Panel { Size = new Size(Math.Max(180, portalInnerW - 28), 38), Location = new Point(14, 66), BackColor = Color.Transparent };
             codeBox.Paint += (s, e) => {
@@ -672,7 +672,7 @@ namespace JDroidXDesk.Native
 
             // FRONT VIEW: Connection Actions
             Label lConnTitle = new Label { Text = "📤  Connect to Remote Desk", Font = new Font("Segoe UI", 10.5f, FontStyle.Bold), ForeColor = ThemePalette.ColorTextPrimary, Location = new Point(14, 14), AutoSize = true, UseMnemonic = false };
-            Label lConnDesc = new Label { Text = "Enter partner 9-digit Desk ID (password optional):", Font = new Font("Segoe UI", 8.2f), ForeColor = ThemePalette.ColorTextSecondary, Location = new Point(14, 38), AutoSize = true, UseMnemonic = false };
+            Label lConnDesc = new Label { Text = "Enter partner Desk ID (JDX-###-###-###-###, password optional):", Font = new Font("Segoe UI", 8.2f), ForeColor = ThemePalette.ColorTextSecondary, Location = new Point(14, 38), AutoSize = true, UseMnemonic = false };
             Label lDeskPresence = new Label { Text = "⏳ Waiting for partner workstation online presence...", Font = new Font("Segoe UI", 7.8f), ForeColor = ThemePalette.ColorTextSecondary, Location = new Point(14, 114), AutoSize = true, UseMnemonic = false };
 
             int connectBtnW = 96;
@@ -1441,9 +1441,7 @@ namespace JDroidXDesk.Native
                     }
                     if (diff <= 3)
                     {
-                        if (cand.Length == 9)
-                            return string.Format("{0}-{1}-{2}", cand.Substring(0, 3), cand.Substring(3, 3), cand.Substring(6, 3));
-                        return cand;
+                        return DeskIdentityService.Instance.FormatId(cand);
                     }
                 }
             }
@@ -1497,6 +1495,22 @@ namespace JDroidXDesk.Native
                         txtTargetId.Text = targetId;
                         if (txtCardTargetId != null) txtCardTargetId.Text = targetId;
                         if (modernCardTargetBox != null) modernCardTargetBox.Text = targetId;
+                    }
+                    // Soft-warn on 12-digit JDX check-digit mismatch with near-match hint
+                    string cleanTargetDigits = DeskIdentityService.Instance.NormalizeId(targetId);
+                    if (cleanTargetDigits.Length == 12 && !DeskIdentityService.Instance.IsValidDeskId(targetId))
+                    {
+                        DiscoveredDeskInfo nearMatch = FindNearMatchOnlineDesk(targetId);
+                        string hint = nearMatch != null
+                            ? string.Format("\n\nDid you mean online desk {0} ({1})?", nearMatch.formattedDeskId ?? nearMatch.deskId, nearMatch.machineName ?? "LAN Peer")
+                            : "";
+                        DialogResult dr = MessageBox.Show(
+                            this,
+                            string.Format("Check-digit mismatch on {0}. This may be a typo.{1}\n\nContinue connecting anyway?", targetId, hint),
+                            "Desk ID Typo Check",
+                            MessageBoxButtons.YesNo,
+                            MessageBoxIcon.Warning);
+                        if (dr != DialogResult.Yes) return;
                     }
 
                     SimulatorDesktop matched = dynamicDesktops.Find(d => d.RemoteId == targetId || d.Name.ToUpper() == targetId.ToUpper());
@@ -1590,9 +1604,8 @@ namespace JDroidXDesk.Native
 
                 if (connectingAnimationTimer != null) connectingAnimationTimer.Start();
 
-                // Start pulling live remote screen frames via Colab Relay
+                // Start pulling live remote screen frames via Relay
                 StartFrameReceiver(connectedTargetDesktop.RemoteId);
-                StartScreenStreamer();
 
                 // Background Automatic Version & Executable Size Synchronization
                 CheckAndSyncAppVersion(connectedTargetDesktop.RemoteId);
@@ -1657,7 +1670,10 @@ namespace JDroidXDesk.Native
             if (connectingAnimationTimer != null) connectingAnimationTimer.Stop();
             if (sessionTelemetryTimer != null) sessionTelemetryTimer.Stop();
             StopFrameReceiver();
-            StopScreenStreamer();
+            if (!isHostServingRemoteClient && !EmbeddedRelayServer.Instance.HasApprovedViewers())
+            {
+                StopScreenStreamer();
+            }
 
             lock (frameLock)
             {

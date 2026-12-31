@@ -343,6 +343,21 @@ class AppController {
         this.sessionController = (typeof ModularSessionController !== 'undefined') ? new ModularSessionController() : null;
     }
 
+    setElChecked(id, val) {
+        const el = document.getElementById(id);
+        if (el && val !== undefined) el.checked = !!val;
+    }
+
+    setElValue(id, val) {
+        const el = document.getElementById(id);
+        if (el && val !== undefined) el.value = val;
+    }
+
+    setElText(id, val) {
+        const el = document.getElementById(id);
+        if (el && val !== undefined) el.textContent = val;
+    }
+
     getLocalDeviceId() {
         const sysId = this.systemModel?.deviceId;
         const resolved = (sysId && sysId !== 'JDX-INIT-0000') ? sysId : '';
@@ -364,6 +379,35 @@ class AppController {
         if (isLoopback) return true;
         if (!isPlaceholder && (raw === myDeskId || ((cleanTarget.length === 9 || cleanTarget.length === 12) && cleanTarget === cleanHost))) return true;
         return false;
+    }
+
+    normalizeAndValidateTargetDeskId(rawInput) {
+        const inputId = String(rawInput || '').trim().toUpperCase();
+        if (!inputId) {
+            return { valid: false, level: 'warning', title: 'Partner ID Required', message: 'Please enter a Partner Desk ID (e.g. JDX-102-113-908-157 or LAN IP).' };
+        }
+        const newStructureRegex = /^(JXD|JDX)-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
+        const cleanOldId = inputId.replace(/^(JXD|JDX)-/i, '').replace(/\D/g, '');
+        const isDirectEndpoint = inputId.includes('.') || inputId.includes(':') || inputId.startsWith('HTTP') || inputId.includes('LOCALHOST');
+
+        let formattedId = '';
+        if (isDirectEndpoint) {
+            formattedId = inputId;
+        } else if (cleanOldId.length === 12) {
+            formattedId = `JDX-${cleanOldId.slice(0,3)}-${cleanOldId.slice(3,6)}-${cleanOldId.slice(6,9)}-${cleanOldId.slice(9,12)}`;
+        } else if (cleanOldId.length === 9) {
+            formattedId = `JDX-${cleanOldId.slice(0,3)}-${cleanOldId.slice(3,6)}-${cleanOldId.slice(6,9)}`;
+        } else if (newStructureRegex.test(inputId)) {
+            formattedId = inputId;
+        } else {
+            return { valid: false, level: 'error', title: 'Invalid Address', message: 'Please enter a valid Device Address (e.g. JDX-102-113-908-157, JDX-381-422-623, or LAN IP).' };
+        }
+
+        if (this.validateTargetNotSelf(formattedId)) {
+            return { valid: false, level: 'warning', title: 'Self-Connection Blocked', message: 'Cannot connect to your own Desk ID or loopback address. Connect from another workstation to avoid infinite screen recursion.' };
+        }
+        const checksumWarning = (cleanOldId.length === 12 && typeof DeskIdentityCodec !== 'undefined' && !DeskIdentityCodec.isValidDeskId(formattedId));
+        return { valid: true, formattedId, checksumWarning };
     }
 
     recordRecentDeskId(deskId) {
@@ -452,9 +496,10 @@ class AppController {
         let localNativeIdentity = null;
         if (!multiTab) {
             try {
+                const localCompPort = this.settingsModel?.connection?.relayPort || this.settingsModel?.general?.nativeCompanionPort || 8088;
                 const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
                 const tId = ctrl ? setTimeout(() => ctrl.abort(), 450) : null;
-                const nRes = await fetch('http://127.0.0.1:8088/api/hardware-id', ctrl ? { signal: ctrl.signal } : {});
+                const nRes = await fetch(`http://127.0.0.1:${localCompPort}/api/hardware-id`, ctrl ? { signal: ctrl.signal } : {});
                 if (tId) clearTimeout(tId);
                 if (nRes && nRes.ok) {
                     const nData = await nRes.json();
@@ -788,14 +833,19 @@ class AppController {
                 const targetIdVal = (portalTargetInput?.value || '').trim();
                 const targetPassVal = (portalTargetPass?.value || '').trim();
 
-                if (!targetIdVal) {
-                    this.view.showToast('warning', 'Partner ID Required', 'Please enter a Partner Desk ID in the Desk 2 card.');
+                const check = this.normalizeAndValidateTargetDeskId(targetIdVal);
+                if (!check.valid) {
+                    this.view.showToast(check.level, check.title, check.message);
+                    portalTargetInput?.focus();
+                    return;
+                }
+                if (check.checksumWarning && !window.confirm(`Check-digit mismatch on ${check.formattedId}. This may be a typo. Continue connecting anyway?`)) {
                     portalTargetInput?.focus();
                     return;
                 }
 
                 // Seamless Connection: Direct Workspace Transition & Signaling
-                this.transitionToRemoteWorkspace(targetIdVal, targetPassVal);
+                this.transitionToRemoteWorkspace(check.formattedId, targetPassVal);
             });
         }
 
@@ -1741,7 +1791,7 @@ class AppController {
                         if (el) el.style.background = (id === profId) ? '#efefef' : 'transparent';
                     });
                     const p = profileDefs[profId];
-                    const setCheck = (id, val) => { const el = document.getElementById(id); if (el) el.checked = val; };
+                    const setCheck = (id, val) => this.setElChecked(id, val);
                     setCheck('ad-p-sound', p.sound);
                     setCheck('ad-p-control', p.control);
                     setCheck('ad-p-restart', p.restart);
@@ -1843,6 +1893,9 @@ class AppController {
                         githubDownloadUrl: document.getElementById('ad-conn-github-url')?.value.trim() || 'https://github.com/jDroid-X/jDroid-X-Desk/raw/main/jDroid-X-Desk.exe',
                         nativeCompanionPort: parseInt(document.getElementById('ad-conn-relay-port')?.value || '8088', 10),
                         targetReleaseVersion: document.getElementById('ad-conn-release-ver')?.value.trim() || this.liveAppVersion || this.settingsModel?.general?.targetReleaseVersion || '2.5.5.22',
+                        screenshotDefault: document.getElementById('ad-ss-default')?.checked !== false,
+                        chatLogDisabled: document.getElementById('ad-chat-disabled')?.checked || false,
+                        chatLogDefault: document.getElementById('ad-chat-default')?.checked !== false,
                         screenshotPath: document.getElementById('ad-ss-path-display')?.textContent.trim() || 'C:\\Users\\Default\\Pictures\\jDroid-X',
                         chatLogPath: document.getElementById('ad-chat-path-display')?.textContent.trim() || 'C:\\Users\\Default\\AppData\\Roaming\\jDroid-X\\chat'
                     },
@@ -1893,6 +1946,8 @@ class AppController {
                     access: {
                         aclEnabled: document.getElementById('ad-acl-enabled')?.checked || false,
                         aclAddresses: aclRules,
+                        allowSaveLoginTokens: document.getElementById('ad-access-allow-tokens')?.checked !== false,
+                        autoDisconnectEnabled: document.getElementById('ad-auto-disconnect-check')?.checked !== false,
                         requirePasscode: document.getElementById('ad-access-require-passcode')?.checked || false,
                         hostSupremacyEnabled: document.getElementById('ad-access-host-supremacy')?.checked !== false,
                         autoClipboardSync: document.getElementById('ad-access-auto-clipboard')?.checked !== false,
@@ -1908,12 +1963,15 @@ class AppController {
                         autoDisconnectMinutes: parseInt(document.getElementById('ad-auto-disconnect-mins')?.value || document.getElementById('ad-timeout-select')?.value || '30', 10)
                     },
                     permissions: {
+                        profilesEnabled: document.getElementById('ad-prof-enabled')?.checked !== false,
+                        coloredCursor: document.getElementById('ad-p-colored-cursor')?.checked !== false,
                         globalPrint: document.getElementById('ad-perm-print')?.checked !== false,
                         globalSyncClipboard: document.getElementById('ad-perm-sync-clip')?.checked !== false,
                         globalSyncClipboardFiles: document.getElementById('ad-perm-sync-files')?.checked !== false,
                         globalLockOnEnd: document.getElementById('ad-perm-lock-end')?.checked || false
                     },
                     recording: {
+                        enabled: document.getElementById('ad-rec-feature-enabled')?.checked !== false,
                         autoRecordIncoming: document.getElementById('ad-rec-incoming')?.checked || false,
                         autoRecordOutgoing: document.getElementById('ad-rec-outgoing')?.checked || false,
                         sessionRecordPath: document.getElementById('ad-sess-rec-path-display')?.textContent.trim() || 'C:\\Users\\Default\\Videos\\jDroid-X'
@@ -3293,32 +3351,18 @@ class AppController {
 
         if (connectBtn) {
             connectBtn.addEventListener('click', async () => {
-                const inputId = document.getElementById('target-id-input').value.trim().toUpperCase();
+                const rawTargetVal = document.getElementById('target-id-input').value;
                 const inputPass = document.getElementById('target-pass-input').value.trim();
 
-                let formattedId = '';
-                const newStructureRegex = /^(JXD|JDX)-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
-                const cleanOldId = inputId.replace(/^(JXD|JDX)-/i, '').replace(/\D/g, '');
-                const isDirectEndpoint = inputId.includes('.') || inputId.includes(':') || inputId.startsWith('HTTP') || inputId.includes('LOCALHOST');
-
-                if (isDirectEndpoint) {
-                    formattedId = inputId;
-                } else if (cleanOldId.length === 12) {
-                    formattedId = `JDX-${cleanOldId.slice(0,3)}-${cleanOldId.slice(3,6)}-${cleanOldId.slice(6,9)}-${cleanOldId.slice(9,12)}`;
-                } else if (cleanOldId.length === 9) {
-                    formattedId = `JDX-${cleanOldId.slice(0,3)}-${cleanOldId.slice(3,6)}-${cleanOldId.slice(6,9)}`;
-                } else if (newStructureRegex.test(inputId)) {
-                    formattedId = inputId;
-                } else {
-                    this.view.showToast('error', 'Invalid Address', 'Please enter a valid Device Address (e.g. JDX-102-113-908-157, JDX-381-422-623, or LAN IP).');
+                const check = this.normalizeAndValidateTargetDeskId(rawTargetVal);
+                if (!check.valid) {
+                    this.view.showToast(check.level, check.title, check.message);
                     return;
                 }
-
-                // Anti-Mirror Recursion: Shared helper checks 9-digit, JDX-, and loopback self-targets
-                if (this.validateTargetNotSelf(formattedId)) {
-                    this.view.showToast('warning', 'Self-Connection Blocked', 'Cannot connect to your own Desk ID or loopback address. Connect from another workstation to avoid infinite screen recursion.');
+                if (check.checksumWarning && !window.confirm(`Check-digit mismatch on ${check.formattedId}. This may be a typo. Continue connecting anyway?`)) {
                     return;
                 }
+                const formattedId = check.formattedId;
                 this.recordRecentDeskId(formattedId);
 
                 const origHtml = connectBtn.innerHTML;
@@ -3396,7 +3440,7 @@ class AppController {
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
                             targetId: formattedId,
-                            sourceId: myDeskId || this.systemModel.deviceId || 'PRIMARY-DESK',
+                            sourceId: this.getLocalDeviceId() || this.systemModel.deviceId || 'PRIMARY-DESK',
                             permissions: { screen: true, keyboard: true, clipboard: true },
                             clientPlatform: this._desk1IsNative ? 'NATIVE' : 'BROWSER',
                             clientVersion: this._desk1Version || '2.5.0',
@@ -3450,9 +3494,9 @@ class AppController {
                 this.view.showToast('info', 'Session Requested', `Notification sent to Desk ${formattedId}. Waiting for remote user to accept...`);
                 this.traceModel.addLog('SECURITY_AUDIT', 'SESSION_REQUESTED', `Dispatched connection request to Desk ${formattedId}. Awaiting remote acceptance.`);
 
-                // Poll for Remote Desk Acceptance (Bounded by 45s Timeout per Desk-Mandetor Rule 7 & Section 4 B1)
+                // Poll for Remote Desk Acceptance (Bounded by configurable connectTimeoutSeconds)
                 let pollElapsedSeconds = 0;
-                const MAX_POLL_TIMEOUT_SECONDS = 45;
+                const MAX_POLL_TIMEOUT_SECONDS = Math.max(10, Number(this.settingsModel?.access?.connectTimeoutSeconds) || 45);
                 if (this.sessionInvitePollInterval) clearInterval(this.sessionInvitePollInterval);
                 this.sessionInvitePollInterval = setInterval(async () => {
                     pollElapsedSeconds++;
@@ -3866,7 +3910,7 @@ class AppController {
         if (profileSelect) {
             profileSelect.addEventListener('change', (e) => {
                 const p = e.target.value;
-                const setCheck = (id, val) => { const el = document.getElementById(id); if (el) el.checked = val; };
+                const setCheck = (id, val) => this.setElChecked(id, val);
                 if (p === 'ScreenSharing') {
                     setCheck('perm-control', false);
                     setCheck('perm-restart', false);
@@ -3891,7 +3935,7 @@ class AppController {
 
                 const getVal = (id) => { const el = document.getElementById(id); return el ? el.checked : false; };
                 const payload = {
-                    sourceId: this.systemModel.hardwareId || 'PRIMARY-LOCAL',
+                    sourceId: this.getLocalDeviceId() || this.systemModel.deviceId || 'PRIMARY-LOCAL',
                     targetId: targetId,
                     profile: profileSelect ? profileSelect.value : 'Default',
                     permissions: {
@@ -3902,6 +3946,7 @@ class AppController {
                         ctrlAltDel: getVal('perm-ctrlaltdel'),
                         blockInput: getVal('perm-blockinput'),
                         lockDevice: getVal('perm-lock'),
+                        signOut: getVal('perm-signout'),
                         cursor: getVal('perm-cursor'),
                         clipboard: getVal('perm-clipboard'),
                         fileTransfer: getVal('perm-filetransfer'),
@@ -3993,14 +4038,19 @@ class AppController {
         setInterval(async () => {
             const localIdEl = document.getElementById('portal-local-device-id') || document.getElementById('local-device-id') || document.getElementById('my-desk-id') || document.getElementById('ribbon-local-desk-id');
             const myId = (this.systemModel?.deviceId || (localIdEl ? localIdEl.textContent.trim() : '')).toUpperCase();
-            if (!myId || this.systemModel?.activeSession) return;
+            if (!myId) return;
 
             try {
                 const res = await apiFetch(`/api/invites/pending/${encodeURIComponent(myId)}`);
                 const data = await res.json();
                 if (data.success && Array.isArray(data.data) && data.data.length > 0) {
+                    const inv = data.data[0];
+                    // Allow bidirectional swap invites from another partner; ignore duplicate prompt for the already-active peer
+                    if (this.systemModel?.activeSession && String(inv.sourceId || '').toUpperCase() === String(this.systemModel.activeSession).toUpperCase()) {
+                        return;
+                    }
                     consecutiveMisses = 0;
-                    showIncomingPrompt(data.data[0]);
+                    showIncomingPrompt(inv);
                 } else if (currentActiveInvite) {
                     consecutiveMisses++;
                     const remMs = (currentActiveInvite.expiresAt || 0) - Date.now();
@@ -4229,57 +4279,73 @@ class AppController {
 
                 const transferId = `XFER-${Date.now()}-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
                 this._currentTransferId = transferId;
+                this._abortTransfer = false;
                 if (transferIdDisplay) transferIdDisplay.textContent = transferId;
                 if (abortUploadBtn) abortUploadBtn.style.display = 'inline-block';
 
-                if (statusText) statusText.innerHTML = `<i class="fa-solid fa-spinner fa-spin text-primary"></i> Transmitting & Hashing...`;
-                if (progressFill) progressFill.style.width = '35%';
+                if (statusText) statusText.innerHTML = `<i class="fa-solid fa-spinner fa-spin text-primary"></i> Streaming Binary Chunks...`;
+                if (progressFill) progressFill.style.width = '5%';
 
-                const reader = new FileReader();
-                reader.onload = async () => {
-                    try {
-                        const rawB64 = reader.result;
-                        if (progressFill) progressFill.style.width = '70%';
+                const CHUNK_SIZE = 262144; // 256 KB
+                const totalBytes = selectedFile.size;
+                let offset = 0;
+                let lastData = null;
+
+                try {
+                    do {
+                        if (this._abortTransfer) return;
+                        const end = Math.min(totalBytes, offset + CHUNK_SIZE);
+                        const slice = selectedFile.slice(offset, end);
+                        const buf = await slice.arrayBuffer();
+                        if (this._abortTransfer) return;
+                        const isFinal = end >= totalBytes;
 
                         const res = await apiFetch('/api/relay/files/upload', {
                             method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                                targetId,
-                                filename: selectedFile.name,
-                                content: rawB64,
-                                size: selectedFile.size,
-                                sessionTransferId: transferId
-                            })
+                            headers: {
+                                'Content-Type': 'application/octet-stream',
+                                'X-Transfer-Id': transferId,
+                                'X-Target-Id': targetId,
+                                'X-File-Name': encodeURIComponent(selectedFile.name),
+                                'X-Chunk-Offset': String(offset),
+                                'X-Is-Final': String(isFinal)
+                            },
+                            body: buf
                         });
-
-                        const data = await res.json();
-                        if (data.success) {
-                            if (progressFill) progressFill.style.width = '100%';
-                            if (statusText) statusText.innerHTML = `<i class="fa-solid fa-circle-check text-emerald"></i> Transferred: ${ValidationUtil.escapeHTML(data.filename)}`;
-                            this.view.showToast('success', 'File Transferred', `Committed ${data.filename} (${Math.round(data.size / 1024)} KB).`);
-                            this.traceModel.addLog('FILE_XFER', 'UPLOAD_SUCCESS', `Transferred ${data.filename} to Desk ${targetId} (Transfer ID: ${transferId})`);
-                            selectedFile = null;
-                            if (fileInput) fileInput.value = '';
-                            const stagedBox = document.getElementById('local-file-staged-box');
-                            if (stagedBox) stagedBox.style.display = 'none';
-                            this.refreshFileTransferLists(targetId);
-                        } else {
-                            throw new Error(data.error || 'Upload rejected by host.');
+                        if (this._abortTransfer) return;
+                        lastData = await res.json();
+                        if (!lastData.success) {
+                            throw new Error(lastData.error || 'Upload rejected by host.');
                         }
-                    } catch (err) {
-                        if (statusText) statusText.innerHTML = `<i class="fa-solid fa-circle-xmark text-danger"></i> Failed: ${ValidationUtil.escapeHTML(err.message)}`;
-                        this.view.showToast('danger', 'Transfer Error', err.message);
-                    } finally {
-                        if (abortUploadBtn) abortUploadBtn.style.display = 'none';
-                    }
-                };
-                reader.readAsDataURL(selectedFile);
+                        offset = end;
+                        const pct = totalBytes > 0 ? Math.round((offset / totalBytes) * 100) : 100;
+                        if (progressFill) progressFill.style.width = `${pct}%`;
+                    } while (offset < totalBytes);
+
+                    if (!this._localTransferredFiles) this._localTransferredFiles = [];
+                    this._localTransferredFiles.unshift({ name: lastData.filename, sizeKb: Math.round((lastData.size || totalBytes) / 1024), status: 'Uploaded' });
+                    if (this._localTransferredFiles.length > 25) this._localTransferredFiles.length = 25;
+
+                    if (statusText) statusText.innerHTML = `<i class="fa-solid fa-circle-check text-emerald"></i> Transferred: ${ValidationUtil.escapeHTML(lastData.filename)}`;
+                    this.view.showToast('success', 'File Transferred', `Committed ${lastData.filename} (${Math.round((lastData.size || totalBytes) / 1024)} KB).`);
+                    this.traceModel.addLog('FILE_XFER', 'UPLOAD_SUCCESS', `Transferred ${lastData.filename} to Desk ${targetId} (Transfer ID: ${transferId})`);
+                    selectedFile = null;
+                    if (fileInput) fileInput.value = '';
+                    const stagedBox = document.getElementById('local-file-staged-box');
+                    if (stagedBox) stagedBox.style.display = 'none';
+                    this.refreshFileTransferLists(targetId);
+                } catch (err) {
+                    if (statusText) statusText.innerHTML = `<i class="fa-solid fa-circle-xmark text-danger"></i> Failed: ${ValidationUtil.escapeHTML(err.message)}`;
+                    this.view.showToast('danger', 'Transfer Error', err.message);
+                } finally {
+                    if (abortUploadBtn) abortUploadBtn.style.display = 'none';
+                }
             };
         }
 
         if (abortUploadBtn) {
             abortUploadBtn.onclick = async () => {
+                this._abortTransfer = true;
                 if (!this._currentTransferId) return;
                 const targetId = this.systemModel.activeSession || this._streamTargetId || 'DEFAULT';
                 try {
@@ -4361,13 +4427,18 @@ class AppController {
                 }
 
                 if (localTableBody) {
-                    localTableBody.innerHTML = files.slice(0, 5).map(f => `
-                        <tr style="border-bottom: 1px solid var(--border-color);">
-                            <td style="padding: 0.35rem; word-break: break-all;"><i class="fa-solid fa-file text-emerald"></i> ${ValidationUtil.escapeHTML(f.name)}</td>
-                            <td style="padding: 0.35rem; color: var(--text-muted);">${f.sizeKb} KB</td>
-                            <td style="padding: 0.35rem; color: var(--accent-emerald); font-size: 0.7rem;"><i class="fa-solid fa-check"></i> Synced</td>
-                        </tr>
-                    `).join('');
+                    const localList = this._localTransferredFiles || [];
+                    if (localList.length === 0) {
+                        localTableBody.innerHTML = `<tr><td colspan="3" style="padding: 0.5rem; text-align: center; color: var(--text-muted);">Choose a local file above to stage &amp; send.</td></tr>`;
+                    } else {
+                        localTableBody.innerHTML = localList.map(f => `
+                            <tr style="border-bottom: 1px solid var(--border-color);">
+                                <td style="padding: 0.35rem; word-break: break-all;"><i class="fa-solid fa-file text-emerald"></i> ${ValidationUtil.escapeHTML(f.name)}</td>
+                                <td style="padding: 0.35rem; color: var(--text-muted);">${f.sizeKb} KB</td>
+                                <td style="padding: 0.35rem; color: var(--accent-emerald); font-size: 0.7rem;"><i class="fa-solid fa-check"></i> ${ValidationUtil.escapeHTML(f.status)}</td>
+                            </tr>
+                        `).join('');
+                    }
                 }
             }
         } catch (_) {}
@@ -4505,7 +4576,7 @@ class AppController {
                         if (jsonData && jsonData.frame) {
                             gotFrame = true;
                             lastValidFrameTime = performance.now();
-                            if (jsonData.timestamp) lastFrameTimestamp = jsonData.timestamp;
+                            if (jsonData.timestamp) this._lastFrameTimestamp = jsonData.timestamp;
 
                             const keyframeOverlay = document.getElementById('connecting-keyframe-overlay');
                             if (keyframeOverlay) keyframeOverlay.classList.add('hidden');
@@ -4565,7 +4636,7 @@ class AppController {
                 if (viewportBox) viewportBox.style.display = 'none';
                 const quickDisconnectBtn = document.getElementById('quick-disconnect-btn');
                 if (quickDisconnectBtn) quickDisconnectBtn.style.display = 'none';
-                const launchCanvasBtn = document.getElementById('btn-launch-canvas');
+                const launchCanvasBtn = document.getElementById('launch-canvas-btn');
                 if (launchCanvasBtn) launchCanvasBtn.disabled = true;
 
                 this.view.showToast('warning', 'Connection Closed', 'Remote Desk connection timed out after bounded recovery attempts. Screen returned to ready state.');
@@ -4680,10 +4751,14 @@ class AppController {
         this.stopHostScreenCapture();
 
         // 1. Dual-Ping check if jDroid-X-Desk.exe Native Host Agent is already running on this workstation
+        //    Skip Native hijack when ?multiTab=1 is active so Web-to-Web multi-tab sessions on the same PC work independently.
+        const isMultiTab = (typeof window !== 'undefined' && window.location && /multiTab=1/i.test(window.location.search || ''));
         let isNative = false;
-        try {
-            isNative = await this.checkNativeCompanionRunning();
-        } catch (_) {}
+        if (!isMultiTab) {
+            try {
+                isNative = await this.checkNativeCompanionRunning();
+            } catch (_) {}
+        }
 
         // 2. Display the Action Prompts for the Host User:
         // Shows both the dedicated inline Landing Portal Card (#portal-native-control-card)
@@ -4977,7 +5052,7 @@ class AppController {
         }
     }
 
-    downloadDesk1Companion(targetId) {
+    _triggerCompanionExeDownload() {
         const GITHUB_EXE_DOWNLOAD_URL = this.settingsModel?.connection?.githubDownloadUrl || this.settingsModel?.general?.githubDownloadUrl || 'https://github.com/jDroid-X/jDroid-X-Desk/raw/main/jDroid-X-Desk.exe';
         const a = document.createElement('a');
         a.href = GITHUB_EXE_DOWNLOAD_URL;
@@ -4986,7 +5061,10 @@ class AppController {
         document.body.appendChild(a);
         a.click();
         a.remove();
+    }
 
+    downloadDesk1Companion(targetId) {
+        this._triggerCompanionExeDownload();
         const statusBox = document.getElementById('portal-desk1-control-status');
         if (statusBox) {
             statusBox.style.display = 'block';
@@ -5008,14 +5086,14 @@ class AppController {
                 clearInterval(this._desk1PollInterval);
                 this._desk1PollInterval = null;
                 this._desk1IsNative = true;
-                this._desk1Version = status.version || '2.5.0';
+                this._desk1Version = status.version || this.liveAppVersion || '2.5.5.48';
 
                 const card = document.getElementById('portal-desk1-control-card');
                 const statusBox = document.getElementById('portal-desk1-control-status');
                 if (statusBox) {
                     statusBox.style.background = 'rgba(16,185,129,0.15)';
                     statusBox.style.border = '1px solid #10b981';
-                    statusBox.innerHTML = '<span style="color:#10b981;font-weight:700;"><i class="fa-solid fa-check-circle"></i> Desk 1 App Connected (v' + (status.version || '2.5.0') + ')! Remote control enabled.</span>';
+                    statusBox.innerHTML = '<span style="color:#10b981;font-weight:700;"><i class="fa-solid fa-check-circle"></i> Desk 1 App Connected (v' + this._desk1Version + ')! Remote control enabled.</span>';
                 }
                 setTimeout(() => {
                     if (card) card.style.display = 'none';
@@ -5301,14 +5379,7 @@ class AppController {
 
     downloadAndStartCompanionListener(callerId) {
         // 1. Trigger automated download of jDroid-X-Desk.exe directly from official GitHub repository
-        const GITHUB_EXE_DOWNLOAD_URL = this.settingsModel?.connection?.githubDownloadUrl || this.settingsModel?.general?.githubDownloadUrl || 'https://github.com/jDroid-X/jDroid-X-Desk/raw/main/jDroid-X-Desk.exe';
-        const downloadLink = document.createElement('a');
-        downloadLink.href = GITHUB_EXE_DOWNLOAD_URL;
-        downloadLink.target = '_blank';
-        downloadLink.download = 'jDroid-X-Desk.exe';
-        document.body.appendChild(downloadLink);
-        downloadLink.click();
-        downloadLink.remove();
+        this._triggerCompanionExeDownload();
 
         const statusBox = document.getElementById('native-prompt-status-box');
         const downloadBtn = document.getElementById('btn-native-prompt-download');
@@ -6427,7 +6498,19 @@ class AppController {
             if (!this.historyBatchLimit) this.historyBatchLimit = step;
             const visibleSessions = sessions.slice(0, this.historyBatchLimit);
             const frag = document.createDocumentFragment();
+            // Hierarchical Group-By (Workstation Group / Status)
+            const groupedSessions = new Map();
             visibleSessions.forEach(s => {
+                const gLabel = s.group || (s.status === 'ACTIVE' ? 'Active Sessions' : 'Default Workstation Group');
+                if (!groupedSessions.has(gLabel)) groupedSessions.set(gLabel, []);
+                groupedSessions.get(gLabel).push(s);
+            });
+            groupedSessions.forEach((groupRows, groupLabel) => {
+                const hdrRow = document.createElement('tr');
+                hdrRow.style.cssText = 'background: rgba(148,163,184,0.08); border-bottom: 1px solid var(--border-color);';
+                hdrRow.innerHTML = `<td colspan="6" style="padding: 0.4rem 0.6rem; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: var(--text-muted);"><i class="fa-solid fa-folder-open"></i> ${ValidationUtil.escapeHTML(groupLabel)} (${groupRows.length})</td>`;
+                frag.appendChild(hdrRow);
+                groupRows.forEach(s => {
                 const tr = document.createElement('tr');
                 tr.style.cssText = 'border-bottom: 1px solid var(--border-color);';
 
@@ -6511,6 +6594,7 @@ class AppController {
 
                 frag.appendChild(tr);
                 frag.appendChild(detailTr);
+                });
             });
             tbody.appendChild(frag);
 
@@ -6661,9 +6745,9 @@ class AppController {
             const liveVer = vInfo.version || s.general?.targetReleaseVersion || '—';
             this.liveAppVersion = liveVer;
 
-            const setVal = (id, val) => { const el = document.getElementById(id); if (el && val !== undefined) el.value = val; };
-            const setCheck = (id, val) => { const el = document.getElementById(id); if (el && val !== undefined) el.checked = !!val; };
-            const setText = (id, val) => { const el = document.getElementById(id); if (el && val !== undefined) el.textContent = val; };
+            const setVal = (id, val) => this.setElValue(id, val);
+            const setCheck = (id, val) => this.setElChecked(id, val);
+            const setText = (id, val) => this.setElText(id, val);
 
             setVal('ad-set-theme', s.theme || 'light');
             setVal('ad-set-lang', s.language || 'autoselect');
@@ -6757,6 +6841,9 @@ class AppController {
                 setVal('ad-set-startup-mode', s.general.startupMode || 'mini');
                 setCheck('ad-set-auto-update', s.general.autoUpdate !== false);
                 setVal('ad-set-update-channel', s.general.updateChannel || 'stable');
+                setCheck('ad-ss-default', s.general.screenshotDefault !== false);
+                setCheck('ad-chat-disabled', s.general.chatLogDisabled);
+                setCheck('ad-chat-default', s.general.chatLogDefault !== false);
                 setText('ad-ss-path-display', s.general.screenshotPath || 'C:\\Users\\Default\\Pictures\\jDroid-X');
                 setText('ad-chat-path-display', s.general.chatLogPath || 'C:\\Users\\Default\\AppData\\Roaming\\jDroid-X\\chat');
             }
@@ -6797,6 +6884,8 @@ class AppController {
             }
 
             if (s.access) {
+                setCheck('ad-access-allow-tokens', s.access.allowSaveLoginTokens !== false);
+                setCheck('ad-auto-disconnect-check', s.access.autoDisconnectEnabled !== false);
                 setCheck('ad-access-require-passcode', s.access.requirePasscode);
                 setCheck('ad-access-host-supremacy', s.access.hostSupremacyEnabled !== false);
                 setCheck('ad-access-auto-clipboard', s.access.autoClipboardSync !== false);
@@ -6812,10 +6901,17 @@ class AppController {
             }
 
             if (s.permissions) {
+                setCheck('ad-prof-enabled', s.permissions.profilesEnabled !== false);
+                setCheck('ad-p-colored-cursor', s.permissions.coloredCursor !== false);
                 setCheck('ad-perm-print', s.permissions.globalPrint !== false);
                 setCheck('ad-perm-sync-clip', s.permissions.globalSyncClipboard !== false);
                 setCheck('ad-perm-sync-files', s.permissions.globalSyncClipboardFiles !== false);
                 setCheck('ad-perm-lock-end', s.permissions.globalLockOnEnd);
+            }
+            if (s.recording) {
+                setCheck('ad-rec-feature-enabled', s.recording.enabled !== false);
+                setCheck('ad-rec-incoming', s.recording.autoRecordIncoming);
+                setCheck('ad-rec-outgoing', s.recording.autoRecordOutgoing);
             }
 
             if (s.display) {
@@ -6865,6 +6961,7 @@ class AppController {
             setText('help-mobile-url', `http://<HOST-IP>:${dynGwPort}/jdroid-x-desk/`);
             setText('manual-gw-port', String(dynGwPort));
             if (hwIdVal) setText('manual-sample-desk-id', hwIdVal);
+            setText('portal-version-badge', `v${liveVer}`);
             setText('about-app-version', `v${liveVer} (Enterprise Release)`);
             setText('view-about-version', `v${liveVer} (Enterprise)`);
             setText('view-about-arch-hint', `Version v${liveVer} Enterprise Edition Architecture`);
@@ -8101,32 +8198,46 @@ class RemoteContactsController {
             return;
         }
 
+        const grouped = new Map();
         contacts.forEach(c => {
-            const card = document.createElement('div');
-            card.className = 'widget-box';
-            card.innerHTML = `
-                <div style="display: flex; justify-content: space-between; align-items: flex-start;">
-                    <h4><i class="fa-solid fa-user-check text-primary"></i> ${ValidationUtil.escapeHTML(c.name)}</h4>
-                    <div style="display: flex; gap: 0.25rem;">
-                        <button class="btn btn-outline btn-sm edit-cnt-btn" title="Edit"><i class="fa-solid fa-pen"></i></button>
-                        <button class="btn btn-secondary btn-sm delete-cnt-btn" title="Delete"><i class="fa-solid fa-trash text-danger"></i></button>
+            const gName = c.group || 'Favorite Desks';
+            if (!grouped.has(gName)) grouped.set(gName, []);
+            grouped.get(gName).push(c);
+        });
+
+        grouped.forEach((groupContacts, groupName) => {
+            const hdr = document.createElement('div');
+            hdr.style.cssText = 'grid-column: 1 / -1; font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-muted); padding: 0.35rem 0.25rem; border-bottom: 1px solid var(--border-color); margin-top: 0.25rem;';
+            hdr.textContent = `📁 ${groupName} (${groupContacts.length})`;
+            this.container.appendChild(hdr);
+
+            groupContacts.forEach(c => {
+                const card = document.createElement('div');
+                card.className = 'widget-box';
+                card.innerHTML = `
+                    <div style="display: flex; justify-content: space-between; align-items: flex-start;">
+                        <h4><i class="fa-solid fa-user-check text-primary"></i> ${ValidationUtil.escapeHTML(c.name)}</h4>
+                        <div style="display: flex; gap: 0.25rem;">
+                            <button class="btn btn-outline btn-sm edit-cnt-btn" title="Edit"><i class="fa-solid fa-pen"></i></button>
+                            <button class="btn btn-secondary btn-sm delete-cnt-btn" title="Delete"><i class="fa-solid fa-trash text-danger"></i></button>
+                        </div>
                     </div>
-                </div>
-                <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.1rem;">Address ID: <strong style="color: var(--accent-blue);">${ValidationUtil.escapeHTML(c.remoteId)}</strong></p>
-                <div style="font-size: 0.72rem; color: var(--text-dim); margin-top: 0.2rem;">Group: ${ValidationUtil.escapeHTML(c.group || 'General')}</div>
-                <button class="btn btn-primary btn-sm margin-top-md btn-full quick-connect-btn">
-                    <i class="fa-solid fa-bolt"></i> Quick Connect
-                </button>
-            `;
-            card.querySelector('.quick-connect-btn').addEventListener('click', () => {
-                const targetInput = document.getElementById('target-id-input');
-                if (targetInput) targetInput.value = c.remoteId;
-                window.appController.switchView('remote-console');
-                window.appController.view.showToast('info', 'Address Populated', `Target address set to ${c.name} (${c.remoteId})`);
+                    <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.1rem;">Address ID: <strong style="color: var(--accent-blue);">${ValidationUtil.escapeHTML(c.remoteId)}</strong></p>
+                    <div style="font-size: 0.72rem; color: var(--text-dim); margin-top: 0.2rem;">Group: ${ValidationUtil.escapeHTML(c.group || 'General')}</div>
+                    <button class="btn btn-primary btn-sm margin-top-md btn-full quick-connect-btn">
+                        <i class="fa-solid fa-bolt"></i> Quick Connect
+                    </button>
+                `;
+                card.querySelector('.quick-connect-btn').addEventListener('click', () => {
+                    const targetInput = document.getElementById('target-id-input');
+                    if (targetInput) targetInput.value = c.remoteId;
+                    window.appController.switchView('remote-console');
+                    window.appController.view.showToast('info', 'Address Populated', `Target address set to ${c.name} (${c.remoteId})`);
+                });
+                card.querySelector('.edit-cnt-btn').addEventListener('click', () => this.showEditDialog(c));
+                card.querySelector('.delete-cnt-btn').addEventListener('click', () => this.deleteContact(c.id, c.name));
+                this.container.appendChild(card);
             });
-            card.querySelector('.edit-cnt-btn').addEventListener('click', () => this.showEditDialog(c));
-            card.querySelector('.delete-cnt-btn').addEventListener('click', () => this.deleteContact(c.id, c.name));
-            this.container.appendChild(card);
         });
     }
 
@@ -8983,6 +9094,7 @@ class DiscoveredDesksController {
         this.model = model;
         this.pollInterval = null;
         this.desks = [];
+        this.wifiZoneView = (typeof WifiZoneView !== 'undefined') ? new WifiZoneView() : null;
     }
 
     init() {
@@ -8998,12 +9110,19 @@ class DiscoveredDesksController {
             });
         }
 
+        if (this.wifiZoneView) {
+            const overrideId = window.appController?.getLocalDeviceId?.() || null;
+            this.wifiZoneView.registerBrowserClient(overrideId).catch(() => {});
+        }
         this.refresh();
         this.pollInterval = setInterval(() => this.refresh(), 4000);
     }
 
     async refresh() {
-        const desks = await this.model.fetchDiscoveredDesks();
+        const [desks] = await Promise.all([
+            this.model.fetchDiscoveredDesks(),
+            this.wifiZoneView ? this.wifiZoneView.refresh().catch(() => null) : Promise.resolve(null)
+        ]);
         this.desks = desks;
         this.render();
     }
@@ -9015,6 +9134,17 @@ class DiscoveredDesksController {
 
         if (countBadge) {
             countBadge.textContent = `${this.desks.length} Found`;
+            if (this.wifiZoneView && this.wifiZoneView.zoneData && countBadge.parentElement) {
+                let zoneBadge = document.getElementById('wifi-zone-summary-badge');
+                if (!zoneBadge) {
+                    zoneBadge = document.createElement('span');
+                    zoneBadge.id = 'wifi-zone-summary-badge';
+                    zoneBadge.className = 'badge';
+                    zoneBadge.style.cssText = 'background: rgba(56,189,248,0.12); color: #38bdf8; font-size: 0.72rem; padding: 0.15rem 0.5rem;';
+                    countBadge.parentElement.appendChild(zoneBadge);
+                }
+                this.wifiZoneView.renderSummaryBadge(zoneBadge);
+            }
         }
 
         if (!this.desks || this.desks.length === 0) {

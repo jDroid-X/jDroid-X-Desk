@@ -295,12 +295,19 @@ namespace JDroidXDesk.Native
             {
                 lblDrawerTitle.Text = "STORAGE & DRIVES";
                 ListBox lbDrives = new ListBox { Dock = DockStyle.Fill, BackColor = ThemePalette.ColorBgInput, ForeColor = ThemePalette.ColorTextPrimary, Font = new Font("Segoe UI", 9f), BorderStyle = BorderStyle.None };
-                try {
-                    foreach (DriveInfo d in DriveInfo.GetDrives())
+                foreach (string line in FileTransferService.GetReadyDriveLines())
+                {
+                    lbDrives.Items.Add(line);
+                }
+                lbDrives.SelectedIndexChanged += (s, e) => {
+                    if (lbDrives.SelectedItem == null) return;
+                    string root = FileTransferService.ExtractDriveRootFromLabel(lbDrives.SelectedItem.ToString());
+                    if (!string.IsNullOrEmpty(root))
                     {
-                        if (d.IsReady) lbDrives.Items.Add(string.Format("💾 Drive {0} ({1} GB Free)", d.Name, d.AvailableFreeSpace / (1024 * 1024 * 1024)));
+                        SetLocalDirectoryAndRefresh(root);
+                        SwitchWorkspaceView("FileTransfer");
                     }
-                } catch { lbDrives.Items.Add("💾 Drive C:\\ (System)"); }
+                };
                 drawerContentPanel.Controls.Add(lbDrives);
             }
             else if (key == "ServerAdmin")
@@ -756,6 +763,11 @@ namespace JDroidXDesk.Native
                 }
                 target.BringToFront();
                 viewContainer.ResumeLayout(true);
+            }
+            if (key == "FileTransfer")
+            {
+                if (lbLocalFiles != null && lbLocalFiles.Items.Count == 0) PopulateLocalFiles(false);
+                PopulateRemoteFilesAsync(false);
             }
         }
 

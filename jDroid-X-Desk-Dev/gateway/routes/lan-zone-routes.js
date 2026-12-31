@@ -128,19 +128,27 @@ function registerLanZoneRoutes(app, deps = {}) {
         return res.json({ success: true, deskId: payload.deskId, zoneId: payload.zoneId });
     });
 
+    const ALLOWED_TRUST_GROUPS = new Set(['Personal', 'Work', 'Family', 'Public-Hidden']);
+
     app.put('/api/lan/location', (req, res) => {
         const { locationTag, deviceTypeCode, trustGroup } = req.body || {};
+        if (trustGroup !== undefined && !ALLOWED_TRUST_GROUPS.has(String(trustGroup).trim())) {
+            return res.status(400).json({ success: false, error: 'Invalid trustGroup. Allowed: Personal, Work, Family, Public-Hidden.' });
+        }
         const idPath = DeskIdentityService.getIdentityFilePath();
         let current = {};
         try {
             if (fs.existsSync(idPath)) current = JSON.parse(fs.readFileSync(idPath, 'utf8'));
         } catch (_) {}
+        if (!current.machineName) current.machineName = require('os').hostname();
         if (locationTag !== undefined) current.locationTag = String(locationTag).trim().slice(0, 64);
         if (deviceTypeCode && DeskIdentityService.DEVICE_TYPES[deviceTypeCode]) current.deviceTypeCode = deviceTypeCode;
-        if (trustGroup !== undefined) current.trustGroup = String(trustGroup).trim().slice(0, 32);
+        if (trustGroup !== undefined) current.trustGroup = String(trustGroup).trim();
         current.updatedAt = new Date().toISOString();
         try {
-            fs.writeFileSync(idPath, JSON.stringify(current));
+            const tmpPath = `${idPath}.tmp`;
+            fs.writeFileSync(tmpPath, JSON.stringify(current, null, 2));
+            fs.renameSync(tmpPath, idPath);
         } catch (err) {
             return res.status(500).json({ success: false, error: err.message });
         }

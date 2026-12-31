@@ -506,7 +506,9 @@ class JDroidXSignalingService extends EventEmitter {
 
     enqueueSignal(deskId, message) {
         if (!deskId || !message) return { success: false, error: 'Target deskId and message required.' };
-        const cleanId = String(deskId).trim();
+        const rawTrimmed = String(deskId).trim();
+        const digitsOnly = rawTrimmed.replace(/[^\d]/g, '');
+        const cleanId = rawTrimmed.includes('.') ? rawTrimmed : (digitsOnly || rawTrimmed);
         if (!this.signalingQueues.has(cleanId)) {
             this.signalingQueues.set(cleanId, []);
         }

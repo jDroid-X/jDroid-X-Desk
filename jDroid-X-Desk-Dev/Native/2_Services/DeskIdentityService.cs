@@ -119,12 +119,22 @@ namespace JDroidXDesk.Native
             if (string.IsNullOrWhiteSpace(rawInput)) return "";
             string trimmed = rawInput.Trim();
             string upper = trimmed.ToUpperInvariant();
-            if (trimmed.Contains(".") || trimmed.Contains(":") || upper.StartsWith("HTTP") || upper.Contains("LOCALHOST"))
+            if (trimmed.Contains(".") || trimmed.Contains(":") || trimmed.Contains("/") || upper.StartsWith("HTTP") || upper.Contains("LOCALHOST"))
+            {
+                return trimmed;
+            }
+            // Only auto-prefix JDX- when input starts with digits or J/JD/JDX/JX/JXD;
+            // preserve hostnames like "localhost" or "pc1" mid-typing.
+            if (!Regex.IsMatch(upper, @"^(\d|J(D|DX|X|XD)?([-\s\d]|$))"))
             {
                 return trimmed;
             }
             string digits = Regex.Replace(upper, @"[^\d]", "");
-            if (digits.Length == 0) return "";
+            if (digits.Length == 0)
+            {
+                string compact = upper.Replace("-", "").Replace(" ", "");
+                return Regex.IsMatch(compact, @"^J(D|DX|X|XD)?$") ? upper : "";
+            }
             if (digits.Length > 12) digits = digits.Substring(0, 12);
 
             System.Text.StringBuilder sb = new System.Text.StringBuilder(JDX_PREFIX);

@@ -1,0 +1,16 @@
+# Screen-Action-Affordance Contract: Dual-Pane File Transfer (Desk ⊃ Mini ⊃ Web)
+# Updated: 2026-12-31
+
+1. LAYOUT HIERARCHY:
+   - Left Sidebar (MainForm.Layout.cs): STORAGE & DRIVES list (ready drives + free GB). Clicking a drive switches Local Pane root.
+   - Left Pane (Local Machine): Path breadcrumb + [Up] + [Refresh] + [New Folder] + Batch-paged File List (100/page) + [Load More].
+   - Center Action Bar: [Upload ->], [<- Download], [Cancel], Transfer Progress Bar, Speed/ETA & Status Label.
+   - Right Pane (Remote Desk): Remote Path breadcrumb + [Up] + [Refresh] + [New Folder] + Batch-paged Remote File List (100/page) + [Load More].
+   - Web Modal (index.html #file-transfer-modal): Local staged/completed history separate from Remote Desk repository, chunked binary upload.
+
+2. USER ACTIONS & VALIDATIONS (SOP):
+   - SOP-1 Session & Permission Gate: Require active sessionId/targetId and hostPermissionAllowFiles == true before remote FS operations.
+   - SOP-2 Batch Navigation: Load max 100 entries per page asynchronously (metadata only: name, isDir, size, modified).
+   - SOP-3 Conflict & Space Check: Prompt [Overwrite | Keep Both | Skip] on filename collision; verify free disk space >= fileSize.
+   - SOP-4 Chunked Binary Streaming: Stream 256 KB binary chunks (1 in flight) to temp_<transferId>.part with rolling SHA-256.
+   - SOP-5 Atomic Commit & Sync: Verify SHA-256, rename .part -> final path, log to file_transfers (LRU max 100), refresh both panes.

@@ -122,9 +122,23 @@ namespace JDroidXDesk.Native
             };
             root.Controls.Add(pnlChecks);
 
-            lblStatusTunnel = CreateCheckLabel("Public Cloud Ingress (desk.jdroid-x.com)", 12, pnlChecks);
-            lblStatusGateway = CreateCheckLabel("Central Ingress Gateway (Port 7700)", 44, pnlChecks);
-            lblStatusRelay = CreateCheckLabel("Local Embedded Relay Engine (Port 8088)", 76, pnlChecks);
+            string initDomain = "desk.jdroid-x.com";
+            int initGwPort = 7700;
+            int initRelayPort = 8088;
+            try {
+                DatabaseContext dbInit = new DatabaseContext();
+                var s = dbInit.Settings;
+                if (s != null && s.connection != null) {
+                    if (!string.IsNullOrEmpty(s.connection.customDomain))
+                        initDomain = s.connection.customDomain.Replace("https://", "").Replace("http://", "").TrimEnd('/');
+                    if (s.connection.localPort > 0) initGwPort = s.connection.localPort;
+                    if (s.connection.relayPort > 0) initRelayPort = s.connection.relayPort;
+                }
+            } catch { }
+
+            lblStatusTunnel = CreateCheckLabel("Public Cloud Ingress (" + initDomain + ")", 12, pnlChecks);
+            lblStatusGateway = CreateCheckLabel("Central Ingress Gateway (Port " + initGwPort + ")", 44, pnlChecks);
+            lblStatusRelay = CreateCheckLabel("Local Embedded Relay Engine (Port " + initRelayPort + ")", 76, pnlChecks);
             lblStatusP2P = CreateCheckLabel("P2P UDP NAT Mesh & Signaling Engine", 108, pnlChecks);
 
             // Progress Bar + Percentage Label

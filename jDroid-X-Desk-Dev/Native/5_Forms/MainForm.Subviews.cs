@@ -22,39 +22,88 @@ namespace JDroidXDesk.Native
     public partial class MainForm
     {
         // ======================================================================
-        // SUBVIEW 2: DUAL-PANE FILE TRANSFER
+        // SUBVIEW 2: DUAL-PANE FILE TRANSFER (Real Batch + Chunked OOPS MVC)
         // ======================================================================
+
+        private string currentRemoteDirectory = "";
+        private int localBatchOffset = 0;
+        private int remoteBatchOffset = 0;
+        private bool localHasMore = false;
+        private bool remoteHasMore = false;
+        private Label lblRemotePath = null;
+        private ComboBox cboRemoteDrive = null;
+        private bool suppressRemoteDriveEvent = false;
+        private Button btnLocalMore = null;
+        private Button btnRemoteMore = null;
+        private ProgressBar pbFileTransfer = null;
+        private Label lblTransferProgress = null;
+        private Button btnCancelXfer = null;
+        private volatile bool isFileTransferBusy = false;
+        private volatile bool cancelFileTransferRequested = false;
+
+        public void SetLocalDirectoryAndRefresh(string dir)
+        {
+            if (string.IsNullOrEmpty(dir)) return;
+            currentLocalDirectory = FileTransferService.ResolveSafeDirectory(dir, currentLocalDirectory);
+            localBatchOffset = 0;
+            PopulateLocalFiles(false);
+        }
 
         private void InitializeFileTransferView()
         {
             viewFileTransfer = new Panel { Dock = DockStyle.Fill, BackColor = ThemePalette.ColorBgWorkspace, Padding = new Padding(12) };
 
             TableLayoutPanel explorerGrid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, BackColor = Color.Transparent };
-            explorerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 46f));
-            explorerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 100f));
-            explorerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 46f));
+            explorerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45f));
+            explorerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 118f));
+            explorerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45f));
 
             // Left: Local Explorer
             ModernCardPanel cardLocal = new ModernCardPanel { Dock = DockStyle.Fill };
-            Panel pnlLocalHeader = new Panel { Dock = DockStyle.Top, Height = 32, BackColor = Color.Transparent };
-            lblLocalPath = new Label { Text = "Local: " + currentLocalDirectory, Font = new Font("Segoe UI", 8f, FontStyle.Bold), ForeColor = ThemePalette.ColorTextSecondary, Location = new Point(4, 6), AutoSize = true, BackColor = Color.Transparent };
-            Button btnLocalUp = new Button { Text = "⬆️ Up", Size = new Size(55, 22), Location = new Point(cardLocal.Width - 130, 4), Anchor = AnchorStyles.Top | AnchorStyles.Right, FlatStyle = FlatStyle.Flat, BackColor = isDarkMode ? Color.FromArgb(30, 41, 59) : Color.FromArgb(226, 232, 240), ForeColor = isDarkMode ? Color.White : Color.FromArgb(15, 23, 42), Font = new Font("Segoe UI", 7.5f), Cursor = Cursors.Hand };
+            Panel pnlLocalHeader = new Panel { Dock = DockStyle.Top, Height = 34, BackColor = Color.Transparent };
+            lblLocalPath = new Label {
+                Text = "Local: " + currentLocalDirectory,
+                Font = new Font("Segoe UI", 8f, FontStyle.Bold),
+                ForeColor = ThemePalette.ColorTextSecondary,
+                Location = new Point(4, 7),
+                Size = new Size(210, 20),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                AutoEllipsis = true,
+                BackColor = Color.Transparent
+            };
+            Button btnLocalUp = new Button { Text = "⬆ Up", Size = new Size(48, 22), Location = new Point(cardLocal.Width - 154, 5), Anchor = AnchorStyles.Top | AnchorStyles.Right, FlatStyle = FlatStyle.Flat, BackColor = isDarkMode ? Color.FromArgb(30, 41, 59) : Color.FromArgb(226, 232, 240), ForeColor = isDarkMode ? Color.White : Color.FromArgb(15, 23, 42), Font = new Font("Segoe UI", 7.5f), Cursor = Cursors.Hand };
             btnLocalUp.FlatAppearance.BorderSize = 0;
             btnLocalUp.Click += (s, e) => {
                 try {
                     DirectoryInfo di = new DirectoryInfo(currentLocalDirectory);
-                    if (di.Parent != null) {
-                        currentLocalDirectory = di.Parent.FullName;
-                        PopulateLocalFiles();
-                    }
+                    if (di.Parent != null) SetLocalDirectoryAndRefresh(di.Parent.FullName);
                 } catch { }
             };
-            Button btnLocalRefresh = new Button { Text = "🔄", Size = new Size(35, 22), Location = new Point(cardLocal.Width - 65, 4), Anchor = AnchorStyles.Top | AnchorStyles.Right, FlatStyle = FlatStyle.Flat, BackColor = isDarkMode ? Color.FromArgb(30, 41, 59) : Color.FromArgb(226, 232, 240), ForeColor = isDarkMode ? Color.White : Color.FromArgb(15, 23, 42), Font = new Font("Segoe UI", 7.5f), Cursor = Cursors.Hand };
+            Button btnLocalNewDir = new Button { Text = "+Dir", Size = new Size(44, 22), Location = new Point(cardLocal.Width - 102, 5), Anchor = AnchorStyles.Top | AnchorStyles.Right, FlatStyle = FlatStyle.Flat, BackColor = isDarkMode ? Color.FromArgb(30, 41, 59) : Color.FromArgb(226, 232, 240), ForeColor = isDarkMode ? Color.White : Color.FromArgb(15, 23, 42), Font = new Font("Segoe UI", 7.5f), Cursor = Cursors.Hand };
+            btnLocalNewDir.FlatAppearance.BorderSize = 0;
+            btnLocalNewDir.Click += (s, e) => {
+                string name = PromptSimpleInput("New Local Folder", "Enter folder name:");
+                if (!string.IsNullOrEmpty(name))
+                {
+                    try {
+                        string target = Path.Combine(currentLocalDirectory, FileTransferService.SanitizeFileName(name));
+                        if (!Directory.Exists(target)) Directory.CreateDirectory(target);
+                        localBatchOffset = 0;
+                        PopulateLocalFiles(false);
+                    } catch (Exception ex) { ShowToast("Folder error: " + ex.Message); }
+                }
+            };
+            Button btnLocalRefresh = new Button { Text = "🔄", Size = new Size(34, 22), Location = new Point(cardLocal.Width - 54, 5), Anchor = AnchorStyles.Top | AnchorStyles.Right, FlatStyle = FlatStyle.Flat, BackColor = isDarkMode ? Color.FromArgb(30, 41, 59) : Color.FromArgb(226, 232, 240), ForeColor = isDarkMode ? Color.White : Color.FromArgb(15, 23, 42), Font = new Font("Segoe UI", 7.5f), Cursor = Cursors.Hand };
             btnLocalRefresh.FlatAppearance.BorderSize = 0;
-            btnLocalRefresh.Click += (s, e) => PopulateLocalFiles();
+            btnLocalRefresh.Click += (s, e) => { localBatchOffset = 0; PopulateLocalFiles(false); };
             pnlLocalHeader.Controls.Add(lblLocalPath);
             pnlLocalHeader.Controls.Add(btnLocalUp);
+            pnlLocalHeader.Controls.Add(btnLocalNewDir);
             pnlLocalHeader.Controls.Add(btnLocalRefresh);
+
+            btnLocalMore = new Button { Text = "Load Next 100 Items...", Dock = DockStyle.Bottom, Height = 24, FlatStyle = FlatStyle.Flat, BackColor = ThemePalette.ColorBgCardHeader, ForeColor = ThemePalette.ColorTextSecondary, Font = new Font("Segoe UI", 7.5f, FontStyle.Bold), Visible = false, Cursor = Cursors.Hand };
+            btnLocalMore.FlatAppearance.BorderSize = 0;
+            btnLocalMore.Click += (s, e) => { if (localHasMore) PopulateLocalFiles(true); };
 
             lbLocalFiles = new ListBox { Dock = DockStyle.Fill, BackColor = ThemePalette.ColorBgInput, ForeColor = ThemePalette.ColorTextPrimary, Font = new Font("Consolas", 8.5f), BorderStyle = BorderStyle.None };
             lbLocalFiles.DoubleClick += (s, e) => {
@@ -64,82 +113,605 @@ namespace JDroidXDesk.Native
                 {
                     try {
                         DirectoryInfo di = new DirectoryInfo(currentLocalDirectory);
-                        if (di.Parent != null) {
-                            currentLocalDirectory = di.Parent.FullName;
-                            PopulateLocalFiles();
-                        }
+                        if (di.Parent != null) SetLocalDirectoryAndRefresh(di.Parent.FullName);
                     } catch { }
                 }
                 else if (item.StartsWith("[DIR]"))
                 {
+                    string dirName = item.Substring(6).Trim();
+                    string target = Path.Combine(currentLocalDirectory, dirName);
+                    if (Directory.Exists(target)) SetLocalDirectoryAndRefresh(target);
+                }
+            };
+
+            cardLocal.Controls.Add(lbLocalFiles);
+            cardLocal.Controls.Add(btnLocalMore);
+            cardLocal.Controls.Add(pnlLocalHeader);
+
+            // Middle Actions + Progress Bar
+            Panel mid = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent, Padding = new Padding(4, 60, 4, 12) };
+            Button btnUp = new Button { Text = "Upload ➡", Size = new Size(106, 32), Location = new Point(6, 72), FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(16, 185, 129), ForeColor = Color.White, Font = new Font("Segoe UI", 8f, FontStyle.Bold), Cursor = Cursors.Hand };
+            btnUp.FlatAppearance.BorderSize = 0;
+            btnUp.Click += (s, e) => StartUploadSelectedLocalFile();
+
+            Button btnDown = new Button { Text = "⬅ Download", Size = new Size(106, 32), Location = new Point(6, 112), FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(2, 132, 199), ForeColor = Color.White, Font = new Font("Segoe UI", 8f, FontStyle.Bold), Cursor = Cursors.Hand };
+            btnDown.FlatAppearance.BorderSize = 0;
+            btnDown.Click += (s, e) => StartDownloadSelectedRemoteFile();
+
+            btnCancelXfer = new Button { Text = "✖ Cancel", Size = new Size(106, 26), Location = new Point(6, 152), FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(220, 38, 38), ForeColor = Color.White, Font = new Font("Segoe UI", 7.5f, FontStyle.Bold), Cursor = Cursors.Hand, Visible = false };
+            btnCancelXfer.FlatAppearance.BorderSize = 0;
+            btnCancelXfer.Click += (s, e) => { cancelFileTransferRequested = true; };
+
+            pbFileTransfer = new ProgressBar { Location = new Point(6, 190), Size = new Size(106, 14), Minimum = 0, Maximum = 100, Value = 0 };
+            lblTransferProgress = new Label { Text = "Ready", Location = new Point(6, 208), Size = new Size(106, 42), Font = new Font("Segoe UI", 7.5f), ForeColor = ThemePalette.ColorTextSecondary, TextAlign = ContentAlignment.TopCenter, BackColor = Color.Transparent };
+
+            mid.Controls.Add(btnUp);
+            mid.Controls.Add(btnDown);
+            mid.Controls.Add(btnCancelXfer);
+            mid.Controls.Add(pbFileTransfer);
+            mid.Controls.Add(lblTransferProgress);
+
+            // Right: Remote Explorer (Live Relay-Backed)
+            ModernCardPanel cardRemote = new ModernCardPanel { Dock = DockStyle.Fill };
+            Panel pnlRemoteHeader = new Panel { Dock = DockStyle.Top, Height = 34, BackColor = Color.Transparent };
+            lblRemotePath = new Label {
+                Text = "Remote: (Connect to a Desk to browse)",
+                Font = new Font("Segoe UI", 8f, FontStyle.Bold),
+                ForeColor = ThemePalette.ColorTextSecondary,
+                Location = new Point(4, 7),
+                Size = new Size(150, 20),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                AutoEllipsis = true,
+                BackColor = Color.Transparent
+            };
+            cboRemoteDrive = new ComboBox {
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Size = new Size(64, 22),
+                Location = new Point(cardRemote.Width - 222, 5),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                BackColor = ThemePalette.ColorBgInput,
+                ForeColor = ThemePalette.ColorTextPrimary,
+                Font = new Font("Segoe UI", 7.5f)
+            };
+            cboRemoteDrive.SelectedIndexChanged += (s, e) => {
+                if (suppressRemoteDriveEvent || cboRemoteDrive.SelectedItem == null) return;
+                string drv = cboRemoteDrive.SelectedItem.ToString();
+                if (!string.IsNullOrEmpty(drv))
+                {
+                    currentRemoteDirectory = drv;
+                    remoteBatchOffset = 0;
+                    PopulateRemoteFilesAsync(false);
+                }
+            };
+            Button btnRemoteUp = new Button { Text = "⬆ Up", Size = new Size(48, 22), Location = new Point(cardRemote.Width - 154, 5), Anchor = AnchorStyles.Top | AnchorStyles.Right, FlatStyle = FlatStyle.Flat, BackColor = isDarkMode ? Color.FromArgb(30, 41, 59) : Color.FromArgb(226, 232, 240), ForeColor = isDarkMode ? Color.White : Color.FromArgb(15, 23, 42), Font = new Font("Segoe UI", 7.5f), Cursor = Cursors.Hand };
+            btnRemoteUp.FlatAppearance.BorderSize = 0;
+            btnRemoteUp.Click += (s, e) => {
+                if (!string.IsNullOrEmpty(currentRemoteDirectory))
+                {
                     try {
-                        string dirName = item.Substring(6).Trim();
-                        string target = Path.Combine(currentLocalDirectory, dirName);
-                        if (Directory.Exists(target)) {
-                            currentLocalDirectory = target;
-                            PopulateLocalFiles();
-                        }
+                        string parent = Path.GetDirectoryName(currentRemoteDirectory.TrimEnd('\\', '/'));
+                        if (!string.IsNullOrEmpty(parent)) { currentRemoteDirectory = parent; remoteBatchOffset = 0; PopulateRemoteFilesAsync(false); }
                     } catch { }
                 }
             };
+            Button btnRemoteNewDir = new Button { Text = "+Dir", Size = new Size(44, 22), Location = new Point(cardRemote.Width - 102, 5), Anchor = AnchorStyles.Top | AnchorStyles.Right, FlatStyle = FlatStyle.Flat, BackColor = isDarkMode ? Color.FromArgb(30, 41, 59) : Color.FromArgb(226, 232, 240), ForeColor = isDarkMode ? Color.White : Color.FromArgb(15, 23, 42), Font = new Font("Segoe UI", 7.5f), Cursor = Cursors.Hand };
+            btnRemoteNewDir.FlatAppearance.BorderSize = 0;
+            btnRemoteNewDir.Click += (s, e) => CreateRemoteFolderAsync();
+            Button btnRemoteRefresh = new Button { Text = "🔄", Size = new Size(34, 22), Location = new Point(cardRemote.Width - 54, 5), Anchor = AnchorStyles.Top | AnchorStyles.Right, FlatStyle = FlatStyle.Flat, BackColor = isDarkMode ? Color.FromArgb(30, 41, 59) : Color.FromArgb(226, 232, 240), ForeColor = isDarkMode ? Color.White : Color.FromArgb(15, 23, 42), Font = new Font("Segoe UI", 7.5f), Cursor = Cursors.Hand };
+            btnRemoteRefresh.FlatAppearance.BorderSize = 0;
+            btnRemoteRefresh.Click += (s, e) => { remoteBatchOffset = 0; PopulateRemoteFilesAsync(false); };
+            pnlRemoteHeader.Controls.Add(lblRemotePath);
+            pnlRemoteHeader.Controls.Add(cboRemoteDrive);
+            pnlRemoteHeader.Controls.Add(btnRemoteUp);
+            pnlRemoteHeader.Controls.Add(btnRemoteNewDir);
+            pnlRemoteHeader.Controls.Add(btnRemoteRefresh);
 
-            PopulateLocalFiles();
-            cardLocal.Controls.Add(lbLocalFiles);
-            cardLocal.Controls.Add(pnlLocalHeader);
+            btnRemoteMore = new Button { Text = "Load Next 100 Remote Items...", Dock = DockStyle.Bottom, Height = 24, FlatStyle = FlatStyle.Flat, BackColor = ThemePalette.ColorBgCardHeader, ForeColor = ThemePalette.ColorTextSecondary, Font = new Font("Segoe UI", 7.5f, FontStyle.Bold), Visible = false, Cursor = Cursors.Hand };
+            btnRemoteMore.FlatAppearance.BorderSize = 0;
+            btnRemoteMore.Click += (s, e) => { if (remoteHasMore) PopulateRemoteFilesAsync(true); };
 
-            // Middle Actions
-            Panel mid = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
-            Button btnUp = new Button { Text = "➡️ Upload", Size = new Size(88, 32), Location = new Point(6, 120), FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(16, 185, 129), ForeColor = Color.White, Font = new Font("Segoe UI", 8f, FontStyle.Bold), Cursor = Cursors.Hand };
-            btnUp.Click += (s, e) => {
-                if (lbLocalFiles.SelectedItem != null) {
-                    lbRemoteFiles.Items.Add(lbLocalFiles.SelectedItem);
-                    ShowToast("Uploaded " + lbLocalFiles.SelectedItem);
-                }
-            };
-            Button btnDown = new Button { Text = "⬅️ Down", Size = new Size(88, 32), Location = new Point(6, 160), FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(2, 132, 199), ForeColor = Color.White, Font = new Font("Segoe UI", 8f, FontStyle.Bold), Cursor = Cursors.Hand };
-            btnDown.Click += (s, e) => {
-                if (lbRemoteFiles.SelectedItem != null) {
-                    lbLocalFiles.Items.Add(lbRemoteFiles.SelectedItem);
-                    ShowToast("Downloaded " + lbRemoteFiles.SelectedItem);
-                }
-            };
-            mid.Controls.Add(btnUp);
-            mid.Controls.Add(btnDown);
-
-            // Right: Remote Explorer
-            ModernCardPanel cardRemote = new ModernCardPanel { Dock = DockStyle.Fill };
-            Label lblRemotePath = new Label { Text = "Remote: C:\\RemoteWorkstation\\Projects", Font = new Font("Segoe UI", 8f, FontStyle.Bold), ForeColor = ThemePalette.ColorTextSecondary, Dock = DockStyle.Top, Height = 28, BackColor = Color.Transparent };
             lbRemoteFiles = new ListBox { Dock = DockStyle.Fill, BackColor = ThemePalette.ColorBgInput, ForeColor = ThemePalette.ColorTextPrimary, Font = new Font("Consolas", 8.5f), BorderStyle = BorderStyle.None };
-            lbRemoteFiles.Items.Add("[DIR]  Builds");
-            lbRemoteFiles.Items.Add("[DIR]  Logs");
-            lbRemoteFiles.Items.Add("[FILE] server_telemetry.log (142 KB)");
-            lbRemoteFiles.Items.Add("[FILE] kernel_pipeline.dll   (1.8 MB)");
+            lbRemoteFiles.DoubleClick += (s, e) => {
+                if (lbRemoteFiles.SelectedItem == null) return;
+                string item = lbRemoteFiles.SelectedItem.ToString();
+                if (item.StartsWith("[..]"))
+                {
+                    btnRemoteUp.PerformClick();
+                }
+                else if (item.StartsWith("[DIR]"))
+                {
+                    string dirName = item.Substring(6).Trim();
+                    currentRemoteDirectory = string.IsNullOrEmpty(currentRemoteDirectory) ? dirName : Path.Combine(currentRemoteDirectory, dirName);
+                    remoteBatchOffset = 0;
+                    PopulateRemoteFilesAsync(false);
+                }
+            };
+
             cardRemote.Controls.Add(lbRemoteFiles);
-            cardRemote.Controls.Add(lblRemotePath);
+            cardRemote.Controls.Add(btnRemoteMore);
+            cardRemote.Controls.Add(pnlRemoteHeader);
 
             explorerGrid.Controls.Add(cardLocal, 0, 0);
             explorerGrid.Controls.Add(mid, 1, 0);
             explorerGrid.Controls.Add(cardRemote, 2, 0);
 
             viewFileTransfer.Controls.Add(explorerGrid);
+            PopulateLocalFiles(false);
         }
 
-        private void PopulateLocalFiles()
+        private string PromptSimpleInput(string title, string prompt)
+        {
+            using (Form f = new Form { Text = title, Width = 340, Height = 150, FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterParent, MaximizeBox = false, MinimizeBox = false })
+            {
+                Label l = new Label { Text = prompt, Left = 12, Top = 12, Width = 300 };
+                TextBox tb = new TextBox { Left = 12, Top = 36, Width = 300 };
+                Button ok = new Button { Text = "OK", Left = 156, Top = 72, Width = 75, DialogResult = DialogResult.OK };
+                Button cancel = new Button { Text = "Cancel", Left = 237, Top = 72, Width = 75, DialogResult = DialogResult.Cancel };
+                f.Controls.AddRange(new Control[] { l, tb, ok, cancel });
+                f.AcceptButton = ok;
+                f.CancelButton = cancel;
+                return f.ShowDialog(this) == DialogResult.OK ? tb.Text.Trim() : null;
+            }
+        }
+
+        private void PopulateLocalFiles(bool append)
         {
             if (lbLocalFiles == null) return;
-            lbLocalFiles.Items.Clear();
-            if (lblLocalPath != null) lblLocalPath.Text = "Local: " + currentLocalDirectory;
-            try {
-                DirectoryInfo di = new DirectoryInfo(currentLocalDirectory);
-                if (di.Parent != null) {
-                    lbLocalFiles.Items.Add("[..]  (Parent Directory)");
+            if (!append) localBatchOffset = 0;
+            int reqOffset = localBatchOffset;
+            string reqDir = currentLocalDirectory;
+
+            ThreadPool.QueueUserWorkItem(delegate {
+                FileTransferService.FsListResult res = FileTransferService.ListDirectoryBatch(reqDir, reqOffset, FileTransferService.DefaultPageSize);
+                if (!this.IsHandleCreated || this.IsDisposed) return;
+                this.BeginInvoke(new Action(() => {
+                    if (lbLocalFiles == null || lbLocalFiles.IsDisposed) return;
+                    if (lblLocalPath != null) lblLocalPath.Text = "Local: " + (res.directory ?? reqDir);
+                    if (!append)
+                    {
+                        lbLocalFiles.Items.Clear();
+                        if (!string.IsNullOrEmpty(res.parentDirectory)) lbLocalFiles.Items.Add("[..]  (Parent Directory)");
+                    }
+                    if (!res.success)
+                    {
+                        lbLocalFiles.Items.Add("[ERROR] " + (res.error ?? "Unable to read directory"));
+                        localHasMore = false;
+                    }
+                    else
+                    {
+                        foreach (FileTransferService.FsEntryDto f in res.files)
+                        {
+                            if (f.isDirectory) lbLocalFiles.Items.Add("[DIR]  " + f.name);
+                            else lbLocalFiles.Items.Add(string.Format("[FILE] {0,-24} ({1} KB)", f.name, f.sizeKb));
+                        }
+                        localBatchOffset = reqOffset + res.files.Count;
+                        localHasMore = res.hasMore;
+                    }
+                    if (btnLocalMore != null) btnLocalMore.Visible = localHasMore;
+                }));
+            });
+        }
+
+        private string GetActiveFileTransferTargetId()
+        {
+            if (!string.IsNullOrEmpty(activeReceiverTargetId)) return activeReceiverTargetId;
+            if (connectedTargetDesktop != null && !string.IsNullOrEmpty(connectedTargetDesktop.RemoteId)) return connectedTargetDesktop.RemoteId;
+            return "";
+        }
+
+        private string GetActiveFileRelayBaseUrl(string targetId)
+        {
+            if (relayController != null && !string.IsNullOrEmpty(relayController.CachedWinningRelayUrl))
+                return relayController.CachedWinningRelayUrl.TrimEnd('/');
+            if (relayController != null)
+            {
+                List<string> cands = relayController.GetRelayCandidateUrls(targetId, db != null ? db.Settings.connection : null);
+                if (cands != null && cands.Count > 0) return cands[0].TrimEnd('/');
+            }
+            int localPort = (db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.localPort > 0) ? db.Settings.connection.localPort : 7700;
+            return "http://127.0.0.1:" + localPort;
+        }
+
+        private Dictionary<string, object> SendRemoteFsRequestSync(string targetId, Dictionary<string, object> payload, int timeoutMs = 8000)
+        {
+            string baseUrl = GetActiveFileRelayBaseUrl(targetId);
+            string reqId = "FS-" + Guid.NewGuid().ToString("N").Substring(0, 12);
+            payload["targetId"] = targetId;
+            payload["requestId"] = reqId;
+
+            JavaScriptSerializer ser = new JavaScriptSerializer();
+            ser.MaxJsonLength = 16 * 1024 * 1024;
+            byte[] data = System.Text.Encoding.UTF8.GetBytes(ser.Serialize(payload));
+
+            HttpWebRequest req = (HttpWebRequest)WebRequest.Create(baseUrl + "/api/relay/files/fs-request");
+            req.Method = "POST";
+            req.ContentType = "application/json";
+            req.Timeout = 3000;
+            req.Proxy = null;
+            using (Stream rs = req.GetRequestStream()) rs.Write(data, 0, data.Length);
+            using (HttpWebResponse r = (HttpWebResponse)req.GetResponse()) { }
+
+            DateTime deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+            while (DateTime.UtcNow < deadline)
+            {
+                if (cancelFileTransferRequested) return null;
+                try
+                {
+                    HttpWebRequest poll = (HttpWebRequest)WebRequest.Create(baseUrl + "/api/relay/files/fs-response?requestId=" + Uri.EscapeDataString(reqId));
+                    poll.Method = "GET";
+                    poll.Timeout = 2000;
+                    poll.Proxy = null;
+                    using (HttpWebResponse pr = (HttpWebResponse)poll.GetResponse())
+                    {
+                        if ((int)pr.StatusCode == 200)
+                        {
+                            using (StreamReader sr = new StreamReader(pr.GetResponseStream()))
+                            {
+                                return ser.Deserialize<Dictionary<string, object>>(sr.ReadToEnd());
+                            }
+                        }
+                    }
                 }
-                foreach (string d in Directory.GetDirectories(currentLocalDirectory)) lbLocalFiles.Items.Add("[DIR]  " + Path.GetFileName(d));
-                foreach (string f in Directory.GetFiles(currentLocalDirectory)) {
-                    FileInfo fi = new FileInfo(f);
-                    lbLocalFiles.Items.Add(string.Format("[FILE] {0,-22} ({1} KB)", fi.Name, fi.Length / 1024));
+                catch { }
+                Thread.Sleep(120);
+            }
+            return new Dictionary<string, object> { { "success", false }, { "error", "Remote peer FS request timed out." } };
+        }
+
+        public void PopulateRemoteFilesAsync(bool append)
+        {
+            if (lbRemoteFiles == null) return;
+            string targetId = GetActiveFileTransferTargetId();
+            if (string.IsNullOrEmpty(targetId))
+            {
+                if (lblRemotePath != null) lblRemotePath.Text = "Remote: (Not Connected)";
+                lbRemoteFiles.Items.Clear();
+                lbRemoteFiles.Items.Add("[INFO] Connect to a Remote Desk to browse files.");
+                if (btnRemoteMore != null) btnRemoteMore.Visible = false;
+                return;
+            }
+            if (!append) remoteBatchOffset = 0;
+            int reqOffset = remoteBatchOffset;
+            string reqDir = currentRemoteDirectory;
+
+            if (lblRemotePath != null) lblRemotePath.Text = "Remote: Loading...";
+            ThreadPool.QueueUserWorkItem(delegate {
+                Dictionary<string, object> req = new Dictionary<string, object>();
+                req["action"] = "list";
+                req["path"] = reqDir;
+                req["offset"] = reqOffset;
+                req["limit"] = FileTransferService.DefaultPageSize;
+                Dictionary<string, object> res = null;
+                try { res = SendRemoteFsRequestSync(targetId, req, 7000); } catch (Exception ex) {
+                    res = new Dictionary<string, object> { { "success", false }, { "error", ex.Message } };
                 }
-            } catch { lbLocalFiles.Items.Add("Default root files loaded."); }
+                if (!this.IsHandleCreated || this.IsDisposed) return;
+                this.BeginInvoke(new Action(() => {
+                    if (lbRemoteFiles == null || lbRemoteFiles.IsDisposed) return;
+                    bool ok = res != null && res.ContainsKey("success") && Convert.ToBoolean(res["success"]);
+                    if (!ok)
+                    {
+                        string err = (res != null && res.ContainsKey("error")) ? Convert.ToString(res["error"]) : "Remote browse failed";
+                        if (lblRemotePath != null) lblRemotePath.Text = "Remote: Error";
+                        if (!append) lbRemoteFiles.Items.Clear();
+                        lbRemoteFiles.Items.Add("[ERROR] " + err);
+                        remoteHasMore = false;
+                        if (btnRemoteMore != null) btnRemoteMore.Visible = false;
+                        return;
+                    }
+                    string dir = res.ContainsKey("directory") ? Convert.ToString(res["directory"]) : reqDir;
+                    currentRemoteDirectory = dir;
+                    if (lblRemotePath != null) lblRemotePath.Text = "Remote: " + dir;
+                    if (!append)
+                    {
+                        lbRemoteFiles.Items.Clear();
+                        string parent = res.ContainsKey("parentDirectory") ? Convert.ToString(res["parentDirectory"]) : "";
+                        if (!string.IsNullOrEmpty(parent)) lbRemoteFiles.Items.Add("[..]  (Parent Directory)");
+                    }
+                    int count = 0;
+                    System.Collections.IEnumerable files = res.ContainsKey("files") ? res["files"] as System.Collections.IEnumerable : null;
+                    if (files != null)
+                    {
+                        foreach (object itemObj in files)
+                        {
+                            Dictionary<string, object> f = itemObj as Dictionary<string, object>;
+                            if (f == null) continue;
+                            bool isDir = f.ContainsKey("isDirectory") && Convert.ToBoolean(f["isDirectory"]);
+                            string fname = f.ContainsKey("name") ? Convert.ToString(f["name"]) : "";
+                            long sizeKb = f.ContainsKey("sizeKb") ? Convert.ToInt64(f["sizeKb"]) : 0;
+                            if (isDir) lbRemoteFiles.Items.Add("[DIR]  " + fname);
+                            else lbRemoteFiles.Items.Add(string.Format("[FILE] {0,-24} ({1} KB)", fname, sizeKb));
+                            count++;
+                        }
+                    }
+                    remoteBatchOffset = reqOffset + count;
+                    remoteHasMore = res.ContainsKey("hasMore") && Convert.ToBoolean(res["hasMore"]);
+                    if (btnRemoteMore != null) btnRemoteMore.Visible = remoteHasMore;
+                    if (cboRemoteDrive != null && cboRemoteDrive.Items.Count == 0) PopulateRemoteDrivesAsync(targetId);
+                }));
+            });
+        }
+
+        private void PopulateRemoteDrivesAsync(string targetId)
+        {
+            if (string.IsNullOrEmpty(targetId) || cboRemoteDrive == null) return;
+            ThreadPool.QueueUserWorkItem(delegate {
+                Dictionary<string, object> req = new Dictionary<string, object>();
+                req["action"] = "drives";
+                Dictionary<string, object> res = SendRemoteFsRequestSync(targetId, req, 5000);
+                if (res == null || !res.ContainsKey("success") || !Convert.ToBoolean(res["success"])) return;
+                System.Collections.IEnumerable drives = res.ContainsKey("drives") ? res["drives"] as System.Collections.IEnumerable : null;
+                if (drives == null || !this.IsHandleCreated || this.IsDisposed) return;
+                this.BeginInvoke(new Action(() => {
+                    if (cboRemoteDrive == null || cboRemoteDrive.IsDisposed) return;
+                    suppressRemoteDriveEvent = true;
+                    try
+                    {
+                        cboRemoteDrive.Items.Clear();
+                        foreach (object d in drives)
+                        {
+                            string root = FileTransferService.ExtractDriveRootFromLabel(Convert.ToString(d));
+                            if (!string.IsNullOrEmpty(root)) cboRemoteDrive.Items.Add(root);
+                        }
+                        if (!string.IsNullOrEmpty(currentRemoteDirectory))
+                        {
+                            string curRoot = Path.GetPathRoot(currentRemoteDirectory);
+                            int idx = cboRemoteDrive.Items.IndexOf(curRoot);
+                            if (idx >= 0) cboRemoteDrive.SelectedIndex = idx;
+                        }
+                    }
+                    finally { suppressRemoteDriveEvent = false; }
+                }));
+            });
+        }
+
+        private void CreateRemoteFolderAsync()
+        {
+            string targetId = GetActiveFileTransferTargetId();
+            if (string.IsNullOrEmpty(targetId)) { ShowToast("Connect to a Remote Desk first."); return; }
+            string name = PromptSimpleInput("New Remote Folder", "Enter folder name on remote desk:");
+            if (string.IsNullOrEmpty(name)) return;
+            ThreadPool.QueueUserWorkItem(delegate {
+                Dictionary<string, object> req = new Dictionary<string, object>();
+                req["action"] = "mkdir";
+                req["path"] = currentRemoteDirectory;
+                req["folderName"] = name;
+                Dictionary<string, object> res = SendRemoteFsRequestSync(targetId, req, 6000);
+                if (!this.IsHandleCreated || this.IsDisposed) return;
+                this.BeginInvoke(new Action(() => {
+                    if (res != null && res.ContainsKey("success") && Convert.ToBoolean(res["success"]))
+                    {
+                        ShowToast("Created remote folder: " + name);
+                        PopulateRemoteFilesAsync(false);
+                    }
+                    else
+                    {
+                        ShowToast("Remote mkdir failed.");
+                    }
+                }));
+            });
+        }
+
+        private static string ExtractFileNameFromListLine(string line)
+        {
+            if (string.IsNullOrEmpty(line) || !line.StartsWith("[FILE]")) return null;
+            string body = line.Substring(6).Trim();
+            int parenIdx = body.LastIndexOf(" (");
+            return parenIdx > 0 ? body.Substring(0, parenIdx).Trim() : body.Trim();
+        }
+
+        private void UpdateTransferProgressUi(int pct, string text, bool busy)
+        {
+            if (!this.IsHandleCreated || this.IsDisposed) return;
+            this.BeginInvoke(new Action(() => {
+                if (pbFileTransfer != null && !pbFileTransfer.IsDisposed) pbFileTransfer.Value = Math.Max(0, Math.Min(100, pct));
+                if (lblTransferProgress != null && !lblTransferProgress.IsDisposed) lblTransferProgress.Text = text;
+                if (btnCancelXfer != null && !btnCancelXfer.IsDisposed) btnCancelXfer.Visible = busy;
+            }));
+        }
+
+        private void StartUploadSelectedLocalFile()
+        {
+            if (isFileTransferBusy) { ShowToast("A file transfer is already in progress."); return; }
+            if (lbLocalFiles == null || lbLocalFiles.SelectedItem == null) { ShowToast("Select a local file to upload."); return; }
+            string fname = ExtractFileNameFromListLine(lbLocalFiles.SelectedItem.ToString());
+            if (string.IsNullOrEmpty(fname)) { ShowToast("Select a file (folder upload not supported in single-click)."); return; }
+            string localPath = Path.Combine(currentLocalDirectory, fname);
+            if (!File.Exists(localPath)) { ShowToast("Local file not found."); return; }
+
+            string targetId = GetActiveFileTransferTargetId();
+            if (string.IsNullOrEmpty(targetId)) { ShowToast("Connect to a Remote Desk before uploading."); return; }
+
+            string conflictPolicy = "overwrite";
+            bool existsRemote = false;
+            if (lbRemoteFiles != null)
+            {
+                foreach (object itemObj in lbRemoteFiles.Items)
+                {
+                    string existingName = ExtractFileNameFromListLine(Convert.ToString(itemObj));
+                    if (!string.IsNullOrEmpty(existingName) && string.Equals(existingName, fname, StringComparison.OrdinalIgnoreCase))
+                    {
+                        existsRemote = true;
+                        break;
+                    }
+                }
+            }
+            if (existsRemote)
+            {
+                DialogResult dr = MessageBox.Show(
+                    "'" + fname + "' already exists on Remote Desk.\nYes = Overwrite | No = Keep Both | Cancel = Skip",
+                    "Remote File Conflict", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+                if (dr == DialogResult.Cancel) return;
+                conflictPolicy = (dr == DialogResult.Yes) ? "overwrite" : "keep_both";
+            }
+
+            isFileTransferBusy = true;
+            cancelFileTransferRequested = false;
+            UpdateTransferProgressUi(0, "Hashing...", true);
+
+            ThreadPool.QueueUserWorkItem(delegate {
+                try
+                {
+                    FileInfo fi = new FileInfo(localPath);
+                    string sha256 = FileTransferService.ComputeFileSha256(localPath);
+                    string transferId = "XFER-" + DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                    long total = fi.Length;
+                    long offset = 0;
+                    byte[] buf = new byte[FileTransferService.DefaultChunkSizeBytes];
+
+                    using (FileStream fs = new FileStream(localPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                    {
+                        do
+                        {
+                            if (cancelFileTransferRequested)
+                            {
+                                Dictionary<string, object> abortReq = new Dictionary<string, object>();
+                                abortReq["action"] = "abort";
+                                abortReq["transferId"] = transferId;
+                                abortReq["path"] = currentRemoteDirectory;
+                                try { SendRemoteFsRequestSync(targetId, abortReq, 3000); } catch { }
+                                UpdateTransferProgressUi(0, "Cancelled", false);
+                                return;
+                            }
+                            int read = fs.Read(buf, 0, buf.Length);
+                            byte[] slice = (read == buf.Length) ? buf : new byte[read];
+                            if (read < buf.Length && read > 0) Buffer.BlockCopy(buf, 0, slice, 0, read);
+                            bool isFinal = (offset + read) >= total;
+
+                            Dictionary<string, object> req = new Dictionary<string, object>();
+                            req["action"] = "chunk_put";
+                            req["path"] = currentRemoteDirectory;
+                            req["transferId"] = transferId;
+                            req["fileName"] = fname;
+                            req["offset"] = offset;
+                            req["isFinal"] = isFinal;
+                            req["sha256"] = isFinal ? sha256 : "";
+                            req["conflictPolicy"] = conflictPolicy;
+                            req["chunkBase64"] = Convert.ToBase64String(slice);
+
+                            Dictionary<string, object> res = SendRemoteFsRequestSync(targetId, req, 10000);
+                            if (res == null || !res.ContainsKey("success") || !Convert.ToBoolean(res["success"]))
+                            {
+                                string err = (res != null && res.ContainsKey("error")) ? Convert.ToString(res["error"]) : "Upload failed";
+                                UpdateTransferProgressUi(0, "Failed", false);
+                                this.BeginInvoke(new Action(() => ShowToast("Upload failed: " + err)));
+                                return;
+                            }
+                            offset += read;
+                            int pct = total > 0 ? (int)((offset * 100L) / total) : 100;
+                            UpdateTransferProgressUi(pct, string.Format("{0}% ({1} KB)", pct, offset / 1024), true);
+                        } while (offset < total);
+                    }
+
+                    UpdateTransferProgressUi(100, "Verified OK", false);
+                    this.BeginInvoke(new Action(() => {
+                        ShowToast("Uploaded & SHA-256 verified: " + fname);
+                        PopulateRemoteFilesAsync(false);
+                    }));
+                }
+                catch (Exception ex)
+                {
+                    UpdateTransferProgressUi(0, "Error", false);
+                    this.BeginInvoke(new Action(() => ShowToast("Upload error: " + ex.Message)));
+                }
+                finally
+                {
+                    isFileTransferBusy = false;
+                }
+            });
+        }
+
+        private void StartDownloadSelectedRemoteFile()
+        {
+            if (isFileTransferBusy) { ShowToast("A file transfer is already in progress."); return; }
+            if (lbRemoteFiles == null || lbRemoteFiles.SelectedItem == null) { ShowToast("Select a remote file to download."); return; }
+            string fname = ExtractFileNameFromListLine(lbRemoteFiles.SelectedItem.ToString());
+            if (string.IsNullOrEmpty(fname)) { ShowToast("Select a remote file."); return; }
+            string targetId = GetActiveFileTransferTargetId();
+            if (string.IsNullOrEmpty(targetId)) { ShowToast("Connect to a Remote Desk first."); return; }
+
+            string conflictPolicy = "overwrite";
+            if (File.Exists(Path.Combine(currentLocalDirectory, fname)))
+            {
+                DialogResult dr = MessageBox.Show(
+                    "'" + fname + "' already exists locally.\nYes = Overwrite | No = Keep Both | Cancel = Skip",
+                    "File Conflict", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+                if (dr == DialogResult.Cancel) return;
+                conflictPolicy = (dr == DialogResult.Yes) ? "overwrite" : "keep_both";
+            }
+
+            isFileTransferBusy = true;
+            cancelFileTransferRequested = false;
+            UpdateTransferProgressUi(0, "Starting...", true);
+            string remoteFilePath = string.IsNullOrEmpty(currentRemoteDirectory) ? fname : Path.Combine(currentRemoteDirectory, fname);
+
+            ThreadPool.QueueUserWorkItem(delegate {
+                string transferId = "DL-" + DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                try
+                {
+                    long offset = 0;
+                    bool isFinal = false;
+                    while (!isFinal)
+                    {
+                        if (cancelFileTransferRequested)
+                        {
+                            string tp = Path.Combine(currentLocalDirectory, "temp_" + transferId + ".part");
+                            try { if (File.Exists(tp)) File.Delete(tp); } catch { }
+                            UpdateTransferProgressUi(0, "Cancelled", false);
+                            return;
+                        }
+                        Dictionary<string, object> req = new Dictionary<string, object>();
+                        req["action"] = "chunk_get";
+                        req["path"] = remoteFilePath;
+                        req["offset"] = offset;
+                        req["chunkSize"] = FileTransferService.DefaultChunkSizeBytes;
+
+                        Dictionary<string, object> res = SendRemoteFsRequestSync(targetId, req, 10000);
+                        if (res == null || !res.ContainsKey("success") || !Convert.ToBoolean(res["success"]))
+                        {
+                            string err = (res != null && res.ContainsKey("error")) ? Convert.ToString(res["error"]) : "Download failed";
+                            UpdateTransferProgressUi(0, "Failed", false);
+                            this.BeginInvoke(new Action(() => ShowToast("Download failed: " + err)));
+                            return;
+                        }
+
+                        string b64 = res.ContainsKey("chunkBase64") ? Convert.ToString(res["chunkBase64"]) : "";
+                        byte[] chunkBytes = string.IsNullOrEmpty(b64) ? new byte[0] : Convert.FromBase64String(b64);
+                        long totalSize = res.ContainsKey("totalSize") ? Convert.ToInt64(res["totalSize"]) : chunkBytes.Length;
+                        isFinal = !res.ContainsKey("isFinal") || Convert.ToBoolean(res["isFinal"]);
+                        string expectedSha = (isFinal && res.ContainsKey("sha256")) ? Convert.ToString(res["sha256"]) : "";
+
+                        string finalPath, computedSha, writeErr;
+                        bool ok = FileTransferService.WriteChunkAndMaybeCommit(
+                            currentLocalDirectory, transferId, fname, offset, chunkBytes, isFinal, expectedSha, conflictPolicy,
+                            out finalPath, out computedSha, out writeErr);
+                        if (!ok)
+                        {
+                            UpdateTransferProgressUi(0, "Verify Fail", false);
+                            this.BeginInvoke(new Action(() => ShowToast("Download error: " + writeErr)));
+                            return;
+                        }
+                        offset += chunkBytes.Length;
+                        int pct = totalSize > 0 ? (int)((offset * 100L) / totalSize) : 100;
+                        UpdateTransferProgressUi(pct, string.Format("{0}% ({1} KB)", pct, offset / 1024), !isFinal);
+                    }
+
+                    UpdateTransferProgressUi(100, "Verified OK", false);
+                    this.BeginInvoke(new Action(() => {
+                        ShowToast("Downloaded & SHA-256 verified: " + fname);
+                        PopulateLocalFiles(false);
+                    }));
+                }
+                catch (Exception ex)
+                {
+                    UpdateTransferProgressUi(0, "Error", false);
+                    this.BeginInvoke(new Action(() => ShowToast("Download error: " + ex.Message)));
+                }
+                finally
+                {
+                    isFileTransferBusy = false;
+                }
+            });
         }
 
         // ======================================================================
@@ -559,6 +1131,51 @@ namespace JDroidXDesk.Native
                     ShowToast("Settings saved & applied to database.json.");
                 };
                 settingsSubContentPanel.Controls.Add(btnSaveSub);
+
+                Button btnResetSub = new Button {
+                    Text = "↺ Reset Defaults",
+                    FlatStyle = FlatStyle.Flat,
+                    BackColor = Color.FromArgb(51, 65, 85),
+                    ForeColor = Color.White,
+                    Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+                    Location = new Point(362, y),
+                    Size = new Size(130, 32),
+                    Cursor = Cursors.Hand
+                };
+                btnResetSub.FlatAppearance.BorderSize = 0;
+                btnResetSub.Click += (s, e) => {
+                    if (MessageBox.Show(this, "Reset " + category + " settings to factory defaults?", "Reset Settings", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+                    if (category == "General") {
+                        db.Settings.general.openAddressBookOnStartup = false;
+                        db.Settings.general.autoUpdate = true;
+                        db.Settings.general.hideLocalTaskbar = false;
+                        db.Settings.general.requestComment = false;
+                        db.Settings.general.updateChannel = "stable";
+                    } else if (category == "Connection") {
+                        db.Settings.connection.localPort = 7700;
+                        db.Settings.connection.relayPort = 8088;
+                        db.Settings.connection.discoveryPort = 8089;
+                        db.Settings.connection.p2pUdpPort = 8090;
+                        db.Settings.connection.customDomain = "https://desk.jdroid-x.com";
+                    } else if (category == "Security") {
+                        db.Settings.access.accessTimeout = 30;
+                        db.Settings.access.keyDedupMs = 25;
+                        db.Settings.access.connectTimeoutSeconds = 45;
+                        db.Settings.access.hostSupremacyEnabled = true;
+                        db.Settings.access.autoClipboardSync = true;
+                        db.Settings.access.p2pAutoReconnect = true;
+                    } else if (category == "Display") {
+                        db.Settings.display.viewMode = "stretch";
+                        db.Settings.display.cloudMaxWidthPx = 1280;
+                        db.Settings.display.cloudJpegQuality = 45;
+                        smartFitMode = "Stretch";
+                    }
+                    db.Save();
+                    settingsFormDirty = false;
+                    RenderSettingsSubPanel(category);
+                    ShowToast(category + " settings reset to defaults.");
+                };
+                settingsSubContentPanel.Controls.Add(btnResetSub);
                 y += 42;
             };
 
@@ -733,19 +1350,34 @@ namespace JDroidXDesk.Native
                 ModernSwitch swReconnect = addSw("Enable P2P Auto-Reconnect", db.Settings.access.p2pAutoReconnect);
                 swReconnect.CheckedChanged += (s, e) => db.Settings.access.p2pAutoReconnect = swReconnect.Checked;
                 TextBox tbTimeout = addTb("Session Inactivity Timeout (minutes)", db.Settings.access.accessTimeout.ToString());
-                tbTimeout.TextChanged += (s, e) => {
+                tbTimeout.Leave += (s, e) => {
                     int to;
-                    if (int.TryParse(tbTimeout.Text.Trim(), out to) && to > 0) db.Settings.access.accessTimeout = to;
+                    if (!int.TryParse(tbTimeout.Text.Trim(), out to) || to < 1 || to > 1440) {
+                        to = Math.Max(1, Math.Min(1440, db.Settings.access.accessTimeout > 0 ? db.Settings.access.accessTimeout : 30));
+                        tbTimeout.Text = to.ToString();
+                        ShowToast("Inactivity timeout clamped to 1-1440 minutes.");
+                    }
+                    db.Settings.access.accessTimeout = to;
                 };
                 TextBox tbDedup = addTb("Key Repeat Dedup Guard (ms, Default: 25)", db.Settings.access.keyDedupMs > 0 ? db.Settings.access.keyDedupMs.ToString() : "25");
-                tbDedup.TextChanged += (s, e) => {
+                tbDedup.Leave += (s, e) => {
                     int kd;
-                    if (int.TryParse(tbDedup.Text.Trim(), out kd) && kd >= 0) db.Settings.access.keyDedupMs = kd;
+                    if (!int.TryParse(tbDedup.Text.Trim(), out kd) || kd < 0 || kd > 500) {
+                        kd = 25;
+                        tbDedup.Text = kd.ToString();
+                        ShowToast("Key dedup guard clamped to 0-500 ms.");
+                    }
+                    db.Settings.access.keyDedupMs = kd;
                 };
                 TextBox tbConnTo = addTb("Connection Handshake Timeout (seconds, Default: 45)", db.Settings.access.connectTimeoutSeconds > 0 ? db.Settings.access.connectTimeoutSeconds.ToString() : "45");
-                tbConnTo.TextChanged += (s, e) => {
+                tbConnTo.Leave += (s, e) => {
                     int ct;
-                    if (int.TryParse(tbConnTo.Text.Trim(), out ct) && ct >= 5) db.Settings.access.connectTimeoutSeconds = ct;
+                    if (!int.TryParse(tbConnTo.Text.Trim(), out ct) || ct < 5 || ct > 300) {
+                        ct = 45;
+                        tbConnTo.Text = ct.ToString();
+                        ShowToast("Handshake timeout clamped to 5-300 seconds.");
+                    }
+                    db.Settings.access.connectTimeoutSeconds = ct;
                 };
                 addSaveBtn("💾 Save & Apply Security Settings", null);
             }

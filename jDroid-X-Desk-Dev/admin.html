@@ -433,9 +433,14 @@
                     <h3><i class="fa-solid fa-sliders text-warning"></i> Server Processing Limits &amp; Resource Quotas</h3>
                     <p>Enforce compute constraints, bandwidth ceilings, frame pacing, and idle disconnect timeouts.</p>
                 </div>
-                <button id="btn-save-limits" class="btn btn-primary btn-sm">
-                    <i class="fa-solid fa-floppy-disk"></i> Save &amp; Apply Limits
-                </button>
+                <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                    <button id="btn-reset-limits" class="btn btn-secondary btn-sm">
+                        <i class="fa-solid fa-rotate-left"></i> Reset to Defaults
+                    </button>
+                    <button id="btn-save-limits" class="btn btn-primary btn-sm">
+                        <i class="fa-solid fa-floppy-disk"></i> Save &amp; Apply Limits
+                    </button>
+                </div>
             </div>
 
             <div class="limits-grid">
@@ -558,6 +563,10 @@
 
             async init() {
                 this.bindEvents();
+                this.wifiZoneView = (typeof WifiZoneView !== 'undefined') ? new WifiZoneView() : null;
+                if (this.wifiZoneView) {
+                    this.wifiZoneView.refresh().catch(() => {});
+                }
                 await this.fetchConfig();
                 await this.fetchMetrics();
                 await this.fetchLogs();
@@ -675,8 +684,9 @@
                     };
                 });
 
-                // Save Limits Button
+                // Save & Reset Limits Buttons
                 document.getElementById('btn-save-limits').onclick = () => this.saveProcessingLimits();
+                document.getElementById('btn-reset-limits').onclick = () => this.resetProcessingLimits();
 
                 // Log Filters
                 document.getElementById('log-level-filter').onchange = () => this.fetchLogs();
@@ -837,13 +847,46 @@
                 }
             }
 
+            async resetProcessingLimits() {
+                document.getElementById('lim-max-sessions').value = 10;
+                document.getElementById('lim-bandwidth').value = 50;
+                document.getElementById('lim-max-fps').value = 60;
+                document.getElementById('lim-idle-timeout').value = 15;
+                document.getElementById('lim-log-retention').value = 7;
+                document.getElementById('lim-hw-accel').value = 'nvenc_cuda';
+                await this.saveProcessingLimits();
+                this.showToast('info', 'Defaults Restored', 'Processing limits reset to safe factory defaults.');
+            }
+
             async saveProcessingLimits() {
+                const clamp = (val, min, max, fallback) => {
+                    const n = parseInt(val, 10);
+                    if (isNaN(n)) return { v: fallback, clamped: false };
+                    if (n < min) return { v: min, clamped: true };
+                    if (n > max) return { v: max, clamped: true };
+                    return { v: n, clamped: false };
+                };
+                const rSessions = clamp(document.getElementById('lim-max-sessions').value, 1, 50, 10);
+                const rBw = clamp(document.getElementById('lim-bandwidth').value, 5, 200, 50);
+                const rFps = clamp(document.getElementById('lim-max-fps').value, 5, 120, 60);
+                const rIdle = clamp(document.getElementById('lim-idle-timeout').value, 1, 180, 15);
+                const rLog = clamp(document.getElementById('lim-log-retention').value, 1, 30, 7);
+
+                if (rSessions.clamped || rBw.clamped || rFps.clamped || rIdle.clamped || rLog.clamped) {
+                    document.getElementById('lim-max-sessions').value = rSessions.v;
+                    document.getElementById('lim-bandwidth').value = rBw.v;
+                    document.getElementById('lim-max-fps').value = rFps.v;
+                    document.getElementById('lim-idle-timeout').value = rIdle.v;
+                    document.getElementById('lim-log-retention').value = rLog.v;
+                    this.showToast('warning', 'Limits Clamped', 'Out-of-range values were clamped to safe operational bounds.');
+                }
+
                 const limits = {
-                    maxConcurrentSessions: parseInt(document.getElementById('lim-max-sessions').value, 10) || 10,
-                    bandwidthLimitMbps: parseInt(document.getElementById('lim-bandwidth').value, 10) || 50,
-                    maxFps: parseInt(document.getElementById('lim-max-fps').value, 10) || 60,
-                    idleTimeoutMinutes: parseInt(document.getElementById('lim-idle-timeout').value, 10) || 15,
-                    logRetentionDays: parseInt(document.getElementById('lim-log-retention').value, 10) || 7,
+                    maxConcurrentSessions: rSessions.v,
+                    bandwidthLimitMbps: rBw.v,
+                    maxFps: rFps.v,
+                    idleTimeoutMinutes: rIdle.v,
+                    logRetentionDays: rLog.v,
                     hardwareAcceleration: document.getElementById('lim-hw-accel').value
                 };
 

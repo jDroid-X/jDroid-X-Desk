@@ -35,22 +35,25 @@ function registerSystemHealthRoutes(app, deps) {
         });
     });
 
+    function computeTierFeaturesSummary(features = []) {
+        return {
+            total: features.length,
+            webCount: features.filter(f => f.web).length,
+            miniCount: features.filter(f => f.mini).length,
+            deskCount: features.filter(f => f.desk).length,
+            allThreeCount: features.filter(f => f.web && f.mini && f.desk).length,
+            twoTiersCount: features.filter(f => [f.web, f.mini, f.desk].filter(Boolean).length === 2).length,
+            deskOnlyCount: features.filter(f => !f.web && !f.mini && f.desk).length
+        };
+    }
+
     app.get('/api/system/tier-features', (req, res) => {
         try {
             const registryPath = resolveRegistryPath();
             const raw = fs.readFileSync(registryPath, 'utf8');
             const data = JSON.parse(raw);
             const features = Array.isArray(data.features) ? data.features : [];
-            const summary = {
-                total: features.length,
-                webCount: features.filter(f => f.web).length,
-                miniCount: features.filter(f => f.mini).length,
-                deskCount: features.filter(f => f.desk).length,
-                allThreeCount: features.filter(f => f.web && f.mini && f.desk).length,
-                twoTiersCount: features.filter(f => [f.web, f.mini, f.desk].filter(Boolean).length === 2).length,
-                deskOnlyCount: features.filter(f => !f.web && !f.mini && f.desk).length
-            };
-            res.json({ success: true, ...data, summary });
+            res.json({ success: true, ...data, summary: computeTierFeaturesSummary(features) });
         } catch (err) {
             res.status(500).json({ success: false, error: err.message });
         }
@@ -81,17 +84,7 @@ function registerSystemHealthRoutes(app, deps) {
             const tmpPath = registryPath + '.tmp';
             fs.writeFileSync(tmpPath, JSON.stringify(current, null, 2) + '\n', 'utf8');
             fs.renameSync(tmpPath, registryPath);
-            const features = current.features;
-            const summary = {
-                total: features.length,
-                webCount: features.filter(f => f.web).length,
-                miniCount: features.filter(f => f.mini).length,
-                deskCount: features.filter(f => f.desk).length,
-                allThreeCount: features.filter(f => f.web && f.mini && f.desk).length,
-                twoTiersCount: features.filter(f => [f.web, f.mini, f.desk].filter(Boolean).length === 2).length,
-                deskOnlyCount: features.filter(f => !f.web && !f.mini && f.desk).length
-            };
-            res.json({ success: true, ...current, summary });
+            res.json({ success: true, ...current, summary: computeTierFeaturesSummary(current.features) });
         } catch (err) {
             res.status(500).json({ success: false, error: err.message });
         }

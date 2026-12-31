@@ -389,7 +389,7 @@ function writeDB(data) {
         const jsonStr = JSON.stringify(data, null, 2);
         fs.writeFileSync(tmpPath, jsonStr, 'utf8');
         let renamed = false;
-        for (let attempt = 0; attempt < 3; attempt++) {
+        for (let attempt = 0; attempt < 5; attempt++) {
             try {
                 fs.renameSync(tmpPath, DB_PATH);
                 renamed = true;
@@ -398,6 +398,8 @@ function writeDB(data) {
                 if (renameErr.code !== 'EPERM' && renameErr.code !== 'EBUSY') {
                     throw renameErr;
                 }
+                const waitUntil = Date.now() + 25;
+                while (Date.now() < waitUntil) {}
             }
         }
         if (!renamed) {

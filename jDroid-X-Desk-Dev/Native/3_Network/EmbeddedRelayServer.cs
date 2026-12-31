@@ -61,8 +61,10 @@ namespace JDroidXDesk.Native
         private readonly Dictionary<string, byte[]> _audioChunks = new Dictionary<string, byte[]>();
         private readonly Dictionary<string, Dictionary<string, object>> _registeredDevices = new Dictionary<string, Dictionary<string, object>>();
         private readonly Dictionary<string, List<Dictionary<string, object>>> _inputQueues = new Dictionary<string, List<Dictionary<string, object>>>();
+        private readonly Dictionary<string, string> _fsResponses = new Dictionary<string, string>();
         private readonly DateTime _startTime = DateTime.UtcNow;
         private DateTime _lastViewerActivityTime = DateTime.MinValue;
+        private readonly Dictionary<string, DateTime> _viewerActivityByTarget = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
         private string _lastViewerEndpoint = "";
         private string _lastViewerSourceId = "";
 
@@ -118,10 +120,21 @@ namespace JDroidXDesk.Native
         {
             _hostDeskId = deskId;
             _hostPasscode = passcode;
+            HostPasscode = passcode;
         }
 
-        public bool HasActiveViewers()
+        public bool HasActiveViewers(string targetId = null)
         {
+            if (!string.IsNullOrEmpty(targetId))
+            {
+                string clean = targetId.Replace("-", "").Replace(" ", "").Trim();
+                lock (_syncLock)
+                {
+                    DateTime ts;
+                    if (_viewerActivityByTarget.TryGetValue(targetId, out ts) && (DateTime.UtcNow - ts).TotalSeconds < 4) return true;
+                    if (!string.IsNullOrEmpty(clean) && _viewerActivityByTarget.TryGetValue(clean, out ts) && (DateTime.UtcNow - ts).TotalSeconds < 4) return true;
+                }
+            }
             return (DateTime.UtcNow - _lastViewerActivityTime).TotalSeconds < 4;
         }
 
@@ -207,14 +220,25 @@ namespace JDroidXDesk.Native
             lock (_syncLock)
             {
                 _lastViewerActivityTime = DateTime.MinValue;
+                _viewerActivityByTarget.Clear();
                 _lastViewerEndpoint = "";
                 _approvedViewers.Clear();
             }
         }
 
-        public void RecordViewerActivity()
+        public void RecordViewerActivity(string targetId = null)
         {
-            _lastViewerActivityTime = DateTime.UtcNow;
+            DateTime now = DateTime.UtcNow;
+            _lastViewerActivityTime = now;
+            if (!string.IsNullOrEmpty(targetId))
+            {
+                string clean = targetId.Replace("-", "").Replace(" ", "").Trim();
+                lock (_syncLock)
+                {
+                    _viewerActivityByTarget[targetId] = now;
+                    if (!string.IsNullOrEmpty(clean)) _viewerActivityByTarget[clean] = now;
+                }
+            }
             NotifyViewerActivity();
         }
 
@@ -871,7 +895,8 @@ namespace JDroidXDesk.Native
                         byte[] fData = null;
                         lock (_syncLock)
                         {
-                            if (!string.IsNullOrEmpty(tid))
+                            bool isDefaultReq = string.IsNullOrEmpty(tid) || tid.Equals("DEFAULT", StringComparison.OrdinalIgnoreCase);
+                            if (!isDefaultReq)
                             {
                                 string cleanTid = tid.Replace("-", "").Replace(" ", "");
                                 if (_binaryFrames.ContainsKey(tid)) fData = _binaryFrames[tid];
@@ -908,7 +933,8 @@ namespace JDroidXDesk.Native
                         string b64 = "";
                         lock (_syncLock)
                         {
-                            if (!string.IsNullOrEmpty(tid))
+                            bool isDefaultFrameReq = string.IsNullOrEmpty(tid) || tid.Equals("DEFAULT", StringComparison.OrdinalIgnoreCase);
+                            if (!isDefaultFrameReq)
                             {
                                 string cleanTid = tid.Replace("-", "").Replace(" ", "");
                                 if (_base64Frames.ContainsKey(tid)) b64 = _base64Frames[tid];
@@ -955,7 +981,8 @@ namespace JDroidXDesk.Native
                             byte[] currentFrame = null;
                             lock (_syncLock)
                             {
-                                if (!string.IsNullOrEmpty(tid))
+                                bool isDefaultStreamReq = string.IsNullOrEmpty(tid) || tid.Equals("DEFAULT", StringComparison.OrdinalIgnoreCase);
+                                if (!isDefaultStreamReq)
                                 {
                                     string cleanTid = tid.Replace("-", "").Replace(" ", "");
                                     if (_binaryFrames.ContainsKey(tid)) currentFrame = _binaryFrames[tid];
@@ -1011,9 +1038,10 @@ namespace JDroidXDesk.Native
                     if ((path == "/api/relay/push_input" || path == "/api/relay/input") && method == "POST")
                     {
                         string bodyStr = System.Text.Encoding.UTF8.GetString(bodyBytes);
-                        bool isUnattendedReq = (headers.ContainsKey("X-Unattended-Access") && headers["X-Unattended-Access"].ToLower() == "true") ||
-                                               (bodyStr.Contains("\"unattended\":true") || bodyStr.Contains("\"unattendedAccess\":true"));
-                        if (!isUnattendedReq && !IsViewerAuthorized(clientIp, sourceDeskId))
+                        string reqPass = headers.ContainsKey("X-Passcode") ? headers["X-Passcode"].Trim() : "";
+                        bool hasValidPasscode = !string.IsNullOrEmpty(reqPass) && !string.IsNullOrEmpty(HostPasscode) &&
+                                                string.Equals(reqPass, HostPasscode, StringComparison.Ordinal);
+                        if (!hasValidPasscode && !IsViewerAuthorized(clientIp, sourceDeskId))
                         {
                             SendJsonResponse(stream, 403, "{\"success\":false,\"status\":\"INPUT_BLOCKED_UNAUTHORIZED\",\"message\":\"Remote desk has not accepted the connection request yet.\"}");
                             return;
@@ -1301,6 +1329,222 @@ namespace JDroidXDesk.Native
                         }
                         SendSimpleResponse(stream, 404, "application/json", "{\"success\":false,\"error\":\"Executable not found\"}");
                         return;
+                    }
+
+                    if (path == "/api/relay/files/list" && method == "GET")
+                    {
+                        string reqPass = headers.ContainsKey("X-Passcode") ? headers["X-Passcode"].Trim() : "";
+                        bool hasValidPasscode = !string.IsNullOrEmpty(reqPass) && !string.IsNullOrEmpty(HostPasscode) &&
+                                                string.Equals(reqPass, HostPasscode, StringComparison.Ordinal);
+                        if (!hasValidPasscode && !IsViewerAuthorized(clientIp, sourceDeskId))
+                        {
+                            SendJsonResponse(stream, 403, "{\"success\":false,\"error\":\"Unauthorized file list request.\"}");
+                            return;
+                        }
+                        string reqPath = queryParams.ContainsKey("path") ? Uri.UnescapeDataString(queryParams["path"]) : "";
+                        int offset = 0;
+                        int limit = FileTransferService.DefaultPageSize;
+                        if (queryParams.ContainsKey("offset")) int.TryParse(queryParams["offset"], out offset);
+                        if (queryParams.ContainsKey("limit")) int.TryParse(queryParams["limit"], out limit);
+                        string defaultTransferDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "transfers");
+                        string targetDir = string.IsNullOrEmpty(reqPath) ? defaultTransferDir : reqPath;
+                        if (!Directory.Exists(targetDir) && string.IsNullOrEmpty(reqPath)) Directory.CreateDirectory(targetDir);
+                        FileTransferService.FsListResult listRes = FileTransferService.ListDirectoryBatch(targetDir, offset, limit);
+                        SendJsonResponse(stream, listRes.success ? 200 : 400, serializer.Serialize(listRes));
+                        return;
+                    }
+
+                    if (path == "/api/relay/files/upload" && method == "POST")
+                    {
+                        string reqPass = headers.ContainsKey("X-Passcode") ? headers["X-Passcode"].Trim() : "";
+                        bool hasValidPasscode = !string.IsNullOrEmpty(reqPass) && !string.IsNullOrEmpty(HostPasscode) &&
+                                                string.Equals(reqPass, HostPasscode, StringComparison.Ordinal);
+                        if (!hasValidPasscode && !IsViewerAuthorized(clientIp, sourceDeskId))
+                        {
+                            SendJsonResponse(stream, 403, "{\"success\":false,\"error\":\"Unauthorized file transfer.\"}");
+                            return;
+                        }
+                        string transferDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "transfers");
+                        string transferId = headers.ContainsKey("X-Transfer-Id") ? headers["X-Transfer-Id"] : ("XFER-" + DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                        string fileName = headers.ContainsKey("X-File-Name") ? Uri.UnescapeDataString(headers["X-File-Name"]) : "";
+                        string expectedSha = headers.ContainsKey("X-Sha256") ? headers["X-Sha256"] : "";
+                        string conflictPolicy = headers.ContainsKey("X-Conflict-Policy") ? headers["X-Conflict-Policy"] : "overwrite";
+                        long offset = 0;
+                        if (headers.ContainsKey("X-Chunk-Offset")) long.TryParse(headers["X-Chunk-Offset"], out offset);
+                        bool isFinal = !headers.ContainsKey("X-Is-Final") || string.Equals(headers["X-Is-Final"], "true", StringComparison.OrdinalIgnoreCase) || headers["X-Is-Final"] == "1";
+                        byte[] chunkBytes = bodyBytes;
+
+                        if (string.IsNullOrEmpty(fileName))
+                        {
+                            string bodyStr = System.Text.Encoding.UTF8.GetString(bodyBytes);
+                            Dictionary<string, object> payload = serializer.Deserialize<Dictionary<string, object>>(bodyStr);
+                            if (payload != null)
+                            {
+                                fileName = payload.ContainsKey("filename") ? Convert.ToString(payload["filename"]) : "";
+                                if (payload.ContainsKey("sessionTransferId")) transferId = Convert.ToString(payload["sessionTransferId"]);
+                                if (payload.ContainsKey("sha256")) expectedSha = Convert.ToString(payload["sha256"]);
+                                string b64 = payload.ContainsKey("content") ? Convert.ToString(payload["content"]) : "";
+                                int commaIdx = b64.IndexOf(',');
+                                if (b64.StartsWith("data:", StringComparison.OrdinalIgnoreCase) && commaIdx > 0) b64 = b64.Substring(commaIdx + 1);
+                                chunkBytes = Convert.FromBase64String(b64);
+                                isFinal = true;
+                                offset = 0;
+                            }
+                        }
+
+                        if (string.IsNullOrEmpty(fileName))
+                        {
+                            SendJsonResponse(stream, 400, "{\"success\":false,\"error\":\"Filename is required.\"}");
+                            return;
+                        }
+
+                        string finalPath, computedSha, errMsg;
+                        bool ok = FileTransferService.WriteChunkAndMaybeCommit(
+                            transferDir, transferId, fileName, offset, chunkBytes, isFinal, expectedSha, conflictPolicy,
+                            out finalPath, out computedSha, out errMsg);
+                        if (!ok)
+                        {
+                            SendJsonResponse(stream, 400, serializer.Serialize(new Dictionary<string, object> { { "success", false }, { "error", errMsg } }));
+                            return;
+                        }
+                        Dictionary<string, object> okResp = new Dictionary<string, object>();
+                        okResp["success"] = true;
+                        okResp["transferId"] = transferId;
+                        okResp["filename"] = FileTransferService.SanitizeFileName(fileName);
+                        okResp["size"] = chunkBytes != null ? chunkBytes.Length : 0;
+                        okResp["status"] = isFinal ? "COMPLETED" : "CHUNK_OK";
+                        if (!string.IsNullOrEmpty(computedSha)) okResp["sha256"] = computedSha;
+                        SendJsonResponse(stream, 200, serializer.Serialize(okResp));
+                        return;
+                    }
+
+                    if (path == "/api/relay/files/abort" && method == "POST")
+                    {
+                        string reqPass = headers.ContainsKey("X-Passcode") ? headers["X-Passcode"].Trim() : "";
+                        bool hasValidPasscode = !string.IsNullOrEmpty(reqPass) && !string.IsNullOrEmpty(HostPasscode) &&
+                                                string.Equals(reqPass, HostPasscode, StringComparison.Ordinal);
+                        if (!hasValidPasscode && !IsViewerAuthorized(clientIp, sourceDeskId))
+                        {
+                            SendJsonResponse(stream, 403, "{\"success\":false,\"error\":\"Unauthorized abort request.\"}");
+                            return;
+                        }
+                        string bodyStr = System.Text.Encoding.UTF8.GetString(bodyBytes);
+                        Dictionary<string, object> payload = serializer.Deserialize<Dictionary<string, object>>(bodyStr);
+                        string transferId = (payload != null && payload.ContainsKey("transferId")) ? Convert.ToString(payload["transferId"]) : "";
+                        string transferDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "transfers");
+                        string tempPath = Path.Combine(transferDir, "temp_" + FileTransferService.SanitizeFileName(transferId) + ".part");
+                        try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+                        SendJsonResponse(stream, 200, "{\"success\":true,\"status\":\"ABORTED\"}");
+                        return;
+                    }
+
+                    if (path == "/api/relay/files/download" || path.StartsWith("/api/relay/files/download/"))
+                    {
+                        string reqPass = headers.ContainsKey("X-Passcode") ? headers["X-Passcode"].Trim() : "";
+                        bool hasValidPasscode = !string.IsNullOrEmpty(reqPass) && !string.IsNullOrEmpty(HostPasscode) &&
+                                                string.Equals(reqPass, HostPasscode, StringComparison.Ordinal);
+                        if (!hasValidPasscode && !IsViewerAuthorized(clientIp, sourceDeskId))
+                        {
+                            SendJsonResponse(stream, 403, "{\"success\":false,\"error\":\"Unauthorized download request.\"}");
+                            return;
+                        }
+                        string fn = queryParams.ContainsKey("filename") ? Uri.UnescapeDataString(queryParams["filename"]) : "";
+                        if (string.IsNullOrEmpty(fn) && path.StartsWith("/api/relay/files/download/"))
+                            fn = Uri.UnescapeDataString(path.Substring("/api/relay/files/download/".Length));
+                        string transferDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "transfers");
+                        string fullPath = Path.Combine(transferDir, FileTransferService.SanitizeFileName(fn));
+                        if (!File.Exists(fullPath))
+                        {
+                            SendJsonResponse(stream, 404, "{\"success\":false,\"error\":\"File not found\"}");
+                            return;
+                        }
+                        FileInfo fi = new FileInfo(fullPath);
+                        string dlHeaders = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=\"" + FileTransferService.SanitizeFileName(fn) + "\"\r\nContent-Length: " + fi.Length + "\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n\r\n";
+                        byte[] dh = System.Text.Encoding.ASCII.GetBytes(dlHeaders);
+                        stream.Write(dh, 0, dh.Length);
+                        byte[] streamBuf = new byte[65536];
+                        using (FileStream fs = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read, 65536))
+                        {
+                            int read;
+                            while ((read = fs.Read(streamBuf, 0, streamBuf.Length)) > 0)
+                            {
+                                stream.Write(streamBuf, 0, read);
+                            }
+                        }
+                        stream.Flush();
+                        return;
+                    }
+
+                    if (path == "/api/relay/files/fs-request" && method == "POST")
+                    {
+                        string reqPass = headers.ContainsKey("X-Passcode") ? headers["X-Passcode"].Trim() : "";
+                        bool hasValidPasscode = !string.IsNullOrEmpty(reqPass) && !string.IsNullOrEmpty(HostPasscode) &&
+                                                string.Equals(reqPass, HostPasscode, StringComparison.Ordinal);
+                        if (!hasValidPasscode && !IsViewerAuthorized(clientIp, sourceDeskId))
+                        {
+                            SendJsonResponse(stream, 403, "{\"success\":false,\"error\":\"Unauthorized FS request.\"}");
+                            return;
+                        }
+                        string bodyStr = System.Text.Encoding.UTF8.GetString(bodyBytes);
+                        Dictionary<string, object> payload = serializer.Deserialize<Dictionary<string, object>>(bodyStr);
+                        string target = (payload != null && payload.ContainsKey("targetId")) ? Convert.ToString(payload["targetId"]) : "";
+                        string reqId = (payload != null && payload.ContainsKey("requestId")) ? Convert.ToString(payload["requestId"]) : Guid.NewGuid().ToString("N");
+                        if (!string.IsNullOrEmpty(target))
+                        {
+                            payload["type"] = "fs_request";
+                            payload["requestId"] = reqId;
+                            string qKey = NormalizeInputQueueKey(target);
+                            lock (_syncLock)
+                            {
+                                if (!_inputQueues.ContainsKey(qKey)) _inputQueues[qKey] = new List<Dictionary<string, object>>();
+                                _inputQueues[qKey].Add(payload);
+                                if (_inputQueues[qKey].Count > 120) _inputQueues[qKey].RemoveAt(0);
+                            }
+                        }
+                        SendJsonResponse(stream, 200, serializer.Serialize(new Dictionary<string, object> { { "success", true }, { "requestId", reqId } }));
+                        return;
+                    }
+
+                    if (path == "/api/relay/files/fs-response")
+                    {
+                        if (method == "POST")
+                        {
+                            string bodyStr = System.Text.Encoding.UTF8.GetString(bodyBytes);
+                            Dictionary<string, object> payload = serializer.Deserialize<Dictionary<string, object>>(bodyStr);
+                            string reqId = (payload != null && payload.ContainsKey("requestId")) ? Convert.ToString(payload["requestId"]) : "";
+                            if (!string.IsNullOrEmpty(reqId))
+                            {
+                                lock (_syncLock)
+                                {
+                                    _fsResponses[reqId] = bodyStr;
+                                    if (_fsResponses.Count > 100) _fsResponses.Clear();
+                                }
+                            }
+                            SendJsonResponse(stream, 200, "{\"success\":true}");
+                            return;
+                        }
+                        else
+                        {
+                            string reqId = queryParams.ContainsKey("requestId") ? queryParams["requestId"] : "";
+                            string respJson = null;
+                            lock (_syncLock)
+                            {
+                                if (!string.IsNullOrEmpty(reqId) && _fsResponses.ContainsKey(reqId))
+                                {
+                                    respJson = _fsResponses[reqId];
+                                    _fsResponses.Remove(reqId);
+                                }
+                            }
+                            if (respJson == null)
+                            {
+                                SendJsonResponse(stream, 202, "{\"success\":false,\"pending\":true}");
+                            }
+                            else
+                            {
+                                SendJsonResponse(stream, 200, respJson);
+                            }
+                            return;
+                        }
                     }
 
                     if (path == "/api/relay/connect" && method == "POST")
