@@ -22,11 +22,135 @@ namespace JDroidXDesk.Native
         public string ErrorMessage { get; set; }
     }
 
+    // OOPS MVC Model: Parsed remote manifest metadata
+    public class UpdateManifestModel
+    {
+        public string Version { get; set; }
+        public string ReleaseDate { get; set; }
+        public long ExeSize { get; set; }
+        public string Sha256 { get; set; }
+        public string ExeUrl { get; set; }
+        public string Description { get; set; }
+    }
+
+    // OOPS MVC Controller Helper: Resolves manifest & binary URLs across Prd, Dev, Root, and Edge
+    internal static class UpdateSourceResolver
+    {
+        public const string GITHUB_RAW_ROOT = "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main";
+        public const string GITHUB_RAW_DEV = "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main/jDroid-X-Desk-Dev";
+        public const string GITHUB_RAW_PRD = "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main/jDroid-X-Desk-Prd";
+        public const string GITHUB_API_CONTENTS = "https://api.github.com/repos/jDroid-X/jDroid-X-Desk/contents";
+        public const string EDGE_BASE_URL = "https://desk.jdroid-x.com";
+
+        public static string NormalizeBaseUrl(string backendUrl)
+        {
+            if (string.IsNullOrEmpty(backendUrl)) return GITHUB_RAW_DEV;
+            string trimmed = backendUrl.Trim().TrimEnd('/');
+            if (string.Equals(trimmed, GITHUB_RAW_ROOT, StringComparison.OrdinalIgnoreCase))
+                return GITHUB_RAW_DEV;
+            return trimmed;
+        }
+
+        public static string[] BuildManifestCandidates(string baseUrl, string manifestFile, string cacheBust)
+        {
+            var list = new System.Collections.Generic.List<string>();
+            bool isGithub = baseUrl.IndexOf("githubusercontent.com/jDroid-X/jDroid-X-Desk", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                            baseUrl.IndexOf("github.com/jDroid-X/jDroid-X-Desk", StringComparison.OrdinalIgnoreCase) >= 0;
+
+            if (isGithub)
+            {
+                bool preferDev = baseUrl.IndexOf("/jDroid-X-Desk-Dev", StringComparison.OrdinalIgnoreCase) >= 0;
+                string primaryBranch = preferDev ? "jDroid-X-Desk-Dev" : "jDroid-X-Desk-Prd";
+                string secondaryBranch = preferDev ? "jDroid-X-Desk-Prd" : "jDroid-X-Desk-Dev";
+                string primaryRaw = preferDev ? GITHUB_RAW_DEV : GITHUB_RAW_PRD;
+                string secondaryRaw = preferDev ? GITHUB_RAW_PRD : GITHUB_RAW_DEV;
+
+                list.Add(GITHUB_API_CONTENTS + "/" + primaryBranch + "/" + manifestFile + cacheBust);
+                list.Add(GITHUB_API_CONTENTS + "/" + secondaryBranch + "/" + manifestFile + cacheBust);
+                if (manifestFile != "version.json")
+                {
+                    list.Add(GITHUB_API_CONTENTS + "/" + primaryBranch + "/version.json" + cacheBust);
+                    list.Add(GITHUB_API_CONTENTS + "/" + secondaryBranch + "/version.json" + cacheBust);
+                }
+                list.Add(primaryRaw + "/" + manifestFile + cacheBust);
+                list.Add(secondaryRaw + "/" + manifestFile + cacheBust);
+                if (manifestFile != "version.json")
+                {
+                    list.Add(primaryRaw + "/version.json" + cacheBust);
+                    list.Add(secondaryRaw + "/version.json" + cacheBust);
+                }
+                list.Add(GITHUB_RAW_ROOT + "/version.json" + cacheBust);
+            }
+            else
+            {
+                list.Add(baseUrl + "/" + manifestFile + cacheBust);
+                if (manifestFile != "version.json") list.Add(baseUrl + "/version.json" + cacheBust);
+            }
+
+            list.Add(EDGE_BASE_URL + "/api/version" + cacheBust);
+            return list.ToArray();
+        }
+
+        public static string[] BuildExeCandidates(string primaryUrl, string baseUrl)
+        {
+            var list = new System.Collections.Generic.List<string>();
+            bool preferDev = !string.IsNullOrEmpty(baseUrl) && baseUrl.IndexOf("/jDroid-X-Desk-Dev", StringComparison.OrdinalIgnoreCase) >= 0;
+            string primaryRaw = preferDev ? GITHUB_RAW_DEV : GITHUB_RAW_PRD;
+            string secondaryRaw = preferDev ? GITHUB_RAW_PRD : GITHUB_RAW_DEV;
+
+            AddUniqueCandidate(list, primaryUrl);
+            if (!string.IsNullOrEmpty(baseUrl)) AddUniqueCandidate(list, baseUrl.TrimEnd('/') + "/jDroid-X-Desk.exe");
+            AddUniqueCandidate(list, primaryRaw + "/jDroid-X-Desk.exe");
+            AddUniqueCandidate(list, secondaryRaw + "/jDroid-X-Desk.exe");
+            AddUniqueCandidate(list, EDGE_BASE_URL + "/api/download-exe");
+            return list.ToArray();
+        }
+
+        private static void AddUniqueCandidate(System.Collections.Generic.List<string> list, string url)
+        {
+            if (string.IsNullOrEmpty(url)) return;
+            string trimmed = url.Trim();
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (string.Equals(list[i], trimmed, StringComparison.OrdinalIgnoreCase)) return;
+            }
+            list.Add(trimmed);
+        }
+
+        public static UpdateManifestModel ParseManifestJson(string json)
+        {
+            if (string.IsNullOrEmpty(json)) return null;
+            JavaScriptSerializer jss = new JavaScriptSerializer();
+            var dict = jss.Deserialize<System.Collections.Generic.Dictionary<string, object>>(json);
+            if (dict == null) return null;
+
+            UpdateManifestModel m = new UpdateManifestModel();
+            if (dict.ContainsKey("version") && dict["version"] != null) m.Version = Convert.ToString(dict["version"]);
+            if (dict.ContainsKey("description") && dict["description"] != null) m.Description = Convert.ToString(dict["description"]);
+            if (dict.ContainsKey("sha256") && dict["sha256"] != null) m.Sha256 = Convert.ToString(dict["sha256"]);
+            if (dict.ContainsKey("releaseDate") && dict["releaseDate"] != null) m.ReleaseDate = Convert.ToString(dict["releaseDate"]);
+            if (dict.ContainsKey("exeUrl") && dict["exeUrl"] != null) m.ExeUrl = Convert.ToString(dict["exeUrl"]);
+            else if (dict.ContainsKey("downloadUrl") && dict["downloadUrl"] != null)
+            {
+                string dl = Convert.ToString(dict["downloadUrl"]);
+                if (!string.IsNullOrEmpty(dl) && dl.StartsWith("/")) m.ExeUrl = EDGE_BASE_URL + dl;
+                else m.ExeUrl = dl;
+            }
+            if (dict.ContainsKey("exeSize") && dict["exeSize"] != null)
+            {
+                long mSize = 0;
+                if (long.TryParse(Convert.ToString(dict["exeSize"]), out mSize) && mSize > 0)
+                    m.ExeSize = mSize;
+            }
+            return m;
+        }
+    }
+
     public static class AutoUpdateManager
     {
         public static volatile bool IsUpdatingRestart = false;
-        private const string DEFAULT_SSOT_URL = "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main/jDroid-X-Desk-Dev";
-        private const string DEFAULT_EXE_URL = "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main/jDroid-X-Desk-Dev/jDroid-X-Desk.exe";
+        private static readonly object UpdateDownloadLock = new object();
+        private const string DEFAULT_SSOT_URL = UpdateSourceResolver.GITHUB_RAW_DEV;
 
         public static string GetCurrentVersionString()
         {
@@ -51,7 +175,7 @@ namespace JDroidXDesk.Native
                 res.LocalFileSize = fi.Exists ? fi.Length : 0;
                 res.LocalVersion = Assembly.GetExecutingAssembly().GetName().Version.ToString();
 
-                string baseUrl = !string.IsNullOrEmpty(backendUrl) ? backendUrl.TrimEnd('/') : DEFAULT_SSOT_URL;
+                string baseUrl = UpdateSourceResolver.NormalizeBaseUrl(backendUrl);
                 string cacheBust = "?t=" + DateTime.UtcNow.Ticks.ToString();
                 string updateChannel = "stable";
                 try
@@ -62,10 +186,7 @@ namespace JDroidXDesk.Native
                 }
                 catch { }
                 string manifestFile = (updateChannel == "beta") ? "version-beta.json" : "version.json";
-                string versionManifestUrl = baseUrl + "/" + manifestFile + cacheBust;
-                string fallbackManifestUrl = baseUrl + "/version.json" + cacheBust;
-                string exeDownloadUrl = baseUrl + "/jDroid-X-Desk.exe";
-                res.DownloadUrl = exeDownloadUrl;
+                res.DownloadUrl = baseUrl + "/jDroid-X-Desk.exe";
 
                 long remoteSize = 0;
                 string remoteVer = null;
@@ -73,84 +194,65 @@ namespace JDroidXDesk.Native
                 string remoteSha = null;
                 string remoteReleaseDate = null;
 
-                // 1. Try reading version manifest (prefer GitHub Contents API for 0s CDN cache, fallback to raw URL / stable version.json)
+                // 1. Resolve version manifest across GitHub Contents API (Prd/Dev), Raw (Prd/Dev/Root), and Edge /api/version
                 string manifestErr = null;
-                string json = null;
-                try
+                string[] manifestCandidates = UpdateSourceResolver.BuildManifestCandidates(baseUrl, manifestFile, cacheBust);
+                foreach (string candidateUrl in manifestCandidates)
                 {
-                    if (baseUrl.Contains("raw.githubusercontent.com/jDroid-X/jDroid-X-Desk"))
-                    {
-                        using (WebClient apiWc = new WebClient())
-                        {
-                            apiWc.Headers[HttpRequestHeader.UserAgent] = "jDroid-X-Desk-Client";
-                            apiWc.Headers[HttpRequestHeader.Accept] = "application/vnd.github.v3.raw";
-                            try
-                            {
-                                json = apiWc.DownloadString("https://api.github.com/repos/jDroid-X/jDroid-X-Desk/contents/jDroid-X-Desk-Dev/" + manifestFile + cacheBust);
-                            }
-                            catch
-                            {
-                                if (manifestFile != "version.json")
-                                    json = apiWc.DownloadString("https://api.github.com/repos/jDroid-X/jDroid-X-Desk/contents/jDroid-X-Desk-Dev/version.json" + cacheBust);
-                                else throw;
-                            }
-                        }
-                    }
-                }
-                catch { json = null; }
-
-                try
-                {
-                    if (string.IsNullOrEmpty(json))
+                    try
                     {
                         using (WebClient wc = new WebClient())
                         {
                             wc.Headers[HttpRequestHeader.UserAgent] = "jDroid-X-Desk-Client";
-                            try { json = wc.DownloadString(versionManifestUrl); }
-                            catch
+                            if (candidateUrl.IndexOf("api.github.com/", StringComparison.OrdinalIgnoreCase) >= 0)
                             {
-                                if (manifestFile != "version.json") json = wc.DownloadString(fallbackManifestUrl);
-                                else
-                                {
-                                    // Fallback to live Desk Edge /api/version when GitHub returns 404 or is unreachable
-                                    json = wc.DownloadString("https://desk.jdroid-x.com/api/version" + cacheBust);
-                                }
+                                wc.Headers[HttpRequestHeader.Accept] = "application/vnd.github.v3.raw";
+                            }
+                            string json = wc.DownloadString(candidateUrl);
+                            UpdateManifestModel manifest = UpdateSourceResolver.ParseManifestJson(json);
+                            if (manifest != null && (!string.IsNullOrEmpty(manifest.Version) || manifest.ExeSize > 0))
+                            {
+                                remoteVer = manifest.Version;
+                                notes = manifest.Description;
+                                remoteSha = manifest.Sha256;
+                                remoteReleaseDate = manifest.ReleaseDate;
+                                if (!string.IsNullOrEmpty(manifest.ExeUrl)) res.DownloadUrl = manifest.ExeUrl;
+                                if (manifest.ExeSize > 0) remoteSize = manifest.ExeSize;
+                                manifestErr = null;
+                                break;
                             }
                         }
                     }
-                    if (!string.IsNullOrEmpty(json))
+                    catch (Exception exM)
                     {
-                        JavaScriptSerializer jss = new JavaScriptSerializer();
-                        var dict = jss.Deserialize<System.Collections.Generic.Dictionary<string, object>>(json);
-                        if (dict.ContainsKey("version")) remoteVer = Convert.ToString(dict["version"]);
-                        if (dict.ContainsKey("description")) notes = Convert.ToString(dict["description"]);
-                        if (dict.ContainsKey("exeUrl")) res.DownloadUrl = Convert.ToString(dict["exeUrl"]);
-                        if (dict.ContainsKey("sha256")) remoteSha = Convert.ToString(dict["sha256"]);
-                        if (dict.ContainsKey("releaseDate")) remoteReleaseDate = Convert.ToString(dict["releaseDate"]);
-                        if (dict.ContainsKey("exeSize") && dict["exeSize"] != null)
+                        manifestErr = exM.Message;
+                    }
+                }
+
+                // 2. Verify reachable EXE download URL with fallback across Prd -> Dev -> Edge /api/download-exe
+                string headErr = null;
+                string[] exeCandidates = UpdateSourceResolver.BuildExeCandidates(res.DownloadUrl, baseUrl);
+                foreach (string exeUrl in exeCandidates)
+                {
+                    try
+                    {
+                        HttpWebRequest req = (HttpWebRequest)WebRequest.Create(exeUrl);
+                        req.Method = "HEAD";
+                        req.UserAgent = "jDroid-X-Desk-Client";
+                        req.Timeout = 5000;
+                        using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
                         {
-                            long mSize = 0;
-                            if (long.TryParse(Convert.ToString(dict["exeSize"]), out mSize) && mSize > 0)
-                                remoteSize = mSize;
+                            res.DownloadUrl = exeUrl;
+                            if (remoteSize <= 0 && resp.ContentLength > 0) remoteSize = resp.ContentLength;
+                            headErr = null;
+                            break;
                         }
                     }
-                }
-                catch (Exception exM) { manifestErr = exM.Message; }
-
-                // 2. Query HTTP HEAD on the remote EXE to check Content-Length
-                string headErr = null;
-                try
-                {
-                    HttpWebRequest req = (HttpWebRequest)WebRequest.Create(res.DownloadUrl);
-                    req.Method = "HEAD";
-                    req.UserAgent = "jDroid-X-Desk-Client";
-                    req.Timeout = 5000;
-                    using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                    catch (Exception exH)
                     {
-                        if (remoteSize <= 0 && resp.ContentLength > 0) remoteSize = resp.ContentLength;
+                        headErr = exH.Message;
                     }
                 }
-                catch (Exception exH) { headErr = exH.Message; }
 
                 if (string.IsNullOrEmpty(remoteVer) && remoteSize <= 0)
                 {
@@ -164,74 +266,11 @@ namespace JDroidXDesk.Native
                 res.RemoteSha256 = !string.IsNullOrEmpty(remoteSha) ? remoteSha.Trim().ToLowerInvariant() : null;
                 res.ReleaseNotes = notes;
 
-                // Cryptographic validation: If remoteSha matches local binary hash, NO update needed!
-                if (!string.IsNullOrEmpty(remoteSha) && File.Exists(localExePath))
-                {
-                    try
-                    {
-                        using (var sha = System.Security.Cryptography.SHA256.Create())
-                        using (var fs = File.OpenRead(localExePath))
-                        {
-                            byte[] h = sha.ComputeHash(fs);
-                            string localHex = BitConverter.ToString(h).Replace("-", "").ToLowerInvariant();
-                            if (string.Equals(remoteSha.Trim(), localHex, StringComparison.OrdinalIgnoreCase))
-                            {
-                                res.UpdateAvailable = false;
-                                return res;
-                            }
-                        }
-                    }
-                    catch { }
-                }
-
-                // Anti-Downgrade & Cryptographic Build Verification
-                // Guard: Do not prompt if remote and local binaries are the same size and hash!
-                bool isVersionNewer = false;
-                bool isSameVersionDifferentSize = false;
-                try
-                {
-                    Version locV = new Version(res.LocalVersion);
-                    Version remV = new Version(res.RemoteVersion);
-
-                    if (remV > locV)
-                    {
-                        // If sizes are identical and > 50KB, check if this is actually the same binary image
-                        if (remoteSize > 50000 && res.LocalFileSize > 50000 && remoteSize == res.LocalFileSize)
-                        {
-                            isVersionNewer = false; // Identical byte size indicates same compiled release
-                        }
-                        else
-                        {
-                            isVersionNewer = true;
-                        }
-                    }
-                    else if (remV == locV && remoteSize > 50000 && remoteSize != res.LocalFileSize)
-                    {
-                        // Same version string: only prompt if remote releaseDate is strictly newer than local binary write date
-                        // (prevents newer local/dev builds from being asked to "resync/downgrade" to an older manifest)
-                        DateTime remDate;
-                        bool remoteIsNewer = false;
-                        if (!string.IsNullOrEmpty(remoteReleaseDate) && DateTime.TryParse(remoteReleaseDate, out remDate))
-                        {
-                            DateTime localDate = fi.Exists ? fi.LastWriteTimeUtc.Date : DateTime.MinValue;
-                            if (remDate.Date > localDate) remoteIsNewer = true;
-                        }
-                        if (remoteIsNewer && !string.IsNullOrEmpty(res.RemoteSha256))
-                        {
-                            isSameVersionDifferentSize = true;
-                        }
-                    }
-                }
-                catch
-                {
-                    if (remoteSize > 50000 && remoteSize > res.LocalFileSize)
-                        isVersionNewer = true;
-                }
-
-                if (isVersionNewer || isSameVersionDifferentSize)
-                {
-                    res.UpdateAvailable = true;
-                }
+                // Cryptographic & version comparison via shared SSOT helper
+                res.UpdateAvailable = IsRemoteBuildNewer(
+                    res.LocalVersion, res.LocalFileSize, fi.Exists ? fi.LastWriteTimeUtc : DateTime.MinValue, localExePath,
+                    res.RemoteVersion, remoteSize, remoteReleaseDate, res.RemoteSha256,
+                    true, false);
             }
             catch (Exception ex)
             {
@@ -275,7 +314,12 @@ namespace JDroidXDesk.Native
                                 : MessageBox.Show(msg, "jDroid-X-Desk Auto-Updater", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
                             if (dr == DialogResult.Yes)
                             {
-                                PerformDownloadAndApply(owner, res.DownloadUrl, res.RemoteSha256, res.RemoteFileSize);
+                                string modeArg = "--desk";
+                                if (parent is MiniDeskForm || (MainForm.ActiveMiniForm != null && !MainForm.ActiveMiniForm.IsDisposed && MainForm.ActiveMiniForm.Visible))
+                                    modeArg = "--mini";
+                                else if (MainForm.IsHeadlessMode || (parent != null && !parent.Visible))
+                                    modeArg = "--tray";
+                                PerformDownloadAndApply(owner, res.DownloadUrl, res.RemoteSha256, res.RemoteFileSize, modeArg);
                             }
                         }
                         else
@@ -315,10 +359,10 @@ namespace JDroidXDesk.Native
 
         public static void PerformDownloadAndApply(IWin32Window owner, string downloadUrl)
         {
-            PerformDownloadAndApply(owner, downloadUrl, null, 0);
+            PerformDownloadAndApply(owner, downloadUrl, null, 0, "--desk");
         }
 
-        public static void PerformDownloadAndApply(IWin32Window owner, string downloadUrl, string expectedSha256, long expectedSize)
+        public static void PerformDownloadAndApply(IWin32Window owner, string downloadUrl, string expectedSha256, long expectedSize, string launchModeArg = "--desk")
         {
             try
             {
@@ -365,8 +409,8 @@ namespace JDroidXDesk.Native
 
                     progressForm.Close();
 
-                    // Generate self-updater script and restart
-                    LaunchUpdateBatchAndExit(currentExe, tempUpdateFile);
+                    // Generate self-updater script and restart preserving active mode
+                    ApplyUpdateAndRestart(currentExe, tempUpdateFile, launchModeArg);
                 };
 
                 progressForm.Shown += (s, e) => {
@@ -457,31 +501,34 @@ namespace JDroidXDesk.Native
         public static bool DownloadUpdatePackage(string downloadUrl, string targetUpdateFile, long expectedSize, string expectedSha256, out string errorMsg)
         {
             errorMsg = null;
-            try
+            lock (UpdateDownloadLock)
             {
-                try { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; } catch { }
-                string dir = Path.GetDirectoryName(targetUpdateFile);
-                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
-                if (File.Exists(targetUpdateFile)) { try { File.Delete(targetUpdateFile); } catch { } }
-
-                using (WebClient wc = new WebClient())
+                try
                 {
-                    wc.Headers[HttpRequestHeader.UserAgent] = "jDroid-X-Desk-Client";
-                    wc.DownloadFile(downloadUrl, targetUpdateFile);
+                    try { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; } catch { }
+                    string dir = Path.GetDirectoryName(targetUpdateFile);
+                    if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
+                    if (File.Exists(targetUpdateFile)) { try { File.Delete(targetUpdateFile); } catch { } }
+
+                    using (WebClient wc = new WebClient())
+                    {
+                        wc.Headers[HttpRequestHeader.UserAgent] = "jDroid-X-Desk-Client";
+                        wc.DownloadFile(downloadUrl, targetUpdateFile);
+                    }
+
+                    if (!VerifyDownloadedUpdate(targetUpdateFile, expectedSize, expectedSha256, out errorMsg))
+                    {
+                        try { if (File.Exists(targetUpdateFile)) File.Delete(targetUpdateFile); } catch { }
+                        return false;
+                    }
+                    return true;
                 }
-
-                if (!VerifyDownloadedUpdate(targetUpdateFile, expectedSize, expectedSha256, out errorMsg))
+                catch (Exception ex)
                 {
+                    errorMsg = ex.Message;
                     try { if (File.Exists(targetUpdateFile)) File.Delete(targetUpdateFile); } catch { }
                     return false;
                 }
-                return true;
-            }
-            catch (Exception ex)
-            {
-                errorMsg = ex.Message;
-                try { if (File.Exists(targetUpdateFile)) File.Delete(targetUpdateFile); } catch { }
-                return false;
             }
         }
 
@@ -498,11 +545,14 @@ namespace JDroidXDesk.Native
                 int currentPid = Process.GetCurrentProcess().Id;
                 string scriptPath = Path.Combine(Path.GetTempPath(), "jdroid_update_" + Guid.NewGuid().ToString("N") + ".bat");
                 string bakFile = targetExe + ".bak";
+                string targetDir = Path.GetDirectoryName(targetExe) ?? AppDomain.CurrentDomain.BaseDirectory;
+                string escapedTargetForPs = targetExe.Replace("'", "''");
                 string launchArgs = string.IsNullOrEmpty(launchModeArg) ? "" : (" " + launchModeArg.Trim());
 
                 string batCode = "@echo off\r\n" +
                                  "set PID=" + currentPid + "\r\n" +
                                  "set TARGET=\"" + targetExe + "\"\r\n" +
+                                 "set TARGET_DIR=\"" + targetDir.TrimEnd('\\') + "\"\r\n" +
                                  "set UPDATE=\"" + updateFile + "\"\r\n" +
                                  "set BAK=\"" + bakFile + "\"\r\n" +
                                  "set /a TRIES=0\r\n" +
@@ -530,8 +580,8 @@ namespace JDroidXDesk.Native
                                  ")\r\n" +
                                  "if exist %BAK% del /f /q %BAK% >nul 2>&1\r\n" +
                                  ":restart_only\r\n" +
-                                 "powershell -NoProfile -ExecutionPolicy Bypass -Command \"Unblock-File -Path %TARGET% -ErrorAction SilentlyContinue\"\r\n" +
-                                 "start \"\" %TARGET%" + launchArgs + "\r\n" +
+                                 "powershell -NoProfile -ExecutionPolicy Bypass -Command \"Unblock-File -LiteralPath '" + escapedTargetForPs + "' -ErrorAction SilentlyContinue\"\r\n" +
+                                 "start \"\" /D %TARGET_DIR% %TARGET%" + launchArgs + "\r\n" +
                                  "del \"%~f0\" 2>nul\r\n" +
                                  "exit\r\n";
 
@@ -547,9 +597,69 @@ namespace JDroidXDesk.Native
             catch { }
         }
 
-        private static void LaunchUpdateBatchAndExit(string targetExe, string updateFile)
+        public static string ComputeFileSha256(string filePath)
         {
-            ApplyUpdateAndRestart(targetExe, updateFile, "--desk");
+            if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath)) return null;
+            try
+            {
+                using (var sha = System.Security.Cryptography.SHA256.Create())
+                using (var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                {
+                    byte[] h = sha.ComputeHash(fs);
+                    return BitConverter.ToString(h).Replace("-", "").ToLowerInvariant();
+                }
+            }
+            catch { return null; }
+        }
+
+        public static bool IsRemoteBuildNewer(
+            string localVersionStr, long localExeSize, DateTime localBuildUtc, string localExePath,
+            string remoteVersionStr, long remoteExeSize, string remoteTimestampOrDateStr, string remoteSha256,
+            bool requireShaForSameVersion, bool requireUtcSecondPrecision)
+        {
+            if (!string.IsNullOrEmpty(remoteSha256) && !string.IsNullOrEmpty(localExePath))
+            {
+                string localHex = ComputeFileSha256(localExePath);
+                if (!string.IsNullOrEmpty(localHex) &&
+                    string.Equals(remoteSha256.Trim(), localHex, StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+            }
+
+            try
+            {
+                Version locV = !string.IsNullOrEmpty(localVersionStr) ? new Version(localVersionStr.Trim()) : null;
+                Version remV = !string.IsNullOrEmpty(remoteVersionStr) ? new Version(remoteVersionStr.Trim()) : null;
+
+                if (remV != null && locV != null)
+                {
+                    if (remV > locV)
+                    {
+                        if (remoteExeSize > 50000 && localExeSize > 50000 && remoteExeSize == localExeSize)
+                            return false;
+                        return true;
+                    }
+
+                    if (remV == locV && remoteExeSize > 50000 && Math.Abs(remoteExeSize - localExeSize) >= (requireUtcSecondPrecision ? 1024 : 1))
+                    {
+                        if (requireShaForSameVersion && string.IsNullOrEmpty(remoteSha256)) return false;
+                        DateTime remDt;
+                        if (!string.IsNullOrEmpty(remoteTimestampOrDateStr) &&
+                            DateTime.TryParse(remoteTimestampOrDateStr, null, System.Globalization.DateTimeStyles.RoundtripKind, out remDt))
+                        {
+                            if (requireUtcSecondPrecision)
+                                return remDt.ToUniversalTime() > localBuildUtc.AddSeconds(60);
+                            return remDt.Date > localBuildUtc.Date;
+                        }
+                        return false;
+                    }
+                    return false;
+                }
+            }
+            catch { }
+
+            return !requireUtcSecondPrecision && remoteExeSize > 50000 && remoteExeSize > localExeSize;
         }
     }
 }

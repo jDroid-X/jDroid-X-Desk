@@ -9,7 +9,7 @@
       "autoUpdate": true,
       "updateChannel": "stable",
       "startupMode": "ask",
-      "githubDownloadUrl": "https://github.com/jDroid-X/jDroid-X-Desk/raw/main/jDroid-X-Desk.exe",
+      "githubDownloadUrl": "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main/jDroid-X-Desk-Dev/jDroid-X-Desk.exe",
       "lastConnectedDeskId": "361-094-483",
       "recentDeskIds": [
         "361-094-483",
@@ -55,7 +55,7 @@
       "customDomain": "https://desk.jdroid-x.com",
       "webRepoUrl": "https://github.com/jDroid-X/jDroid-X-Web",
       "colabNotebookUrl": "https://colab.research.google.com/drive/1pQW73zTBEOWPpm0IffnrQrybB8khhLai",
-      "githubBackendUrl": "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main",
+      "githubBackendUrl": "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main/jDroid-X-Desk-Dev",
       "localInstalledFolder": "C:\\Users\\jiten\\jAnitGravity\\jDroid-X-Desk\\jDroid-X-Desk-Dev\\",
       "localRelayScriptPath": "C:\\Users\\jiten\\jAnitGravity\\jDroid-X-Desk\\jDroid-X-Desk-Dev\\DeskBridge\\services\\colab-relay-service.py"
     },

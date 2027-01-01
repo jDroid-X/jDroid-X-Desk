@@ -80,10 +80,13 @@ function tryDecodeWsFrame(buf) {
 }
 
 class WsRelayHub {
-    constructor({ relayFrames, relayInputs, relayDevices }) {
+    constructor({ relayFrames, relayInputs, relayDevices, securityGuard = null, readDB = null, signalingService = null }) {
         this.relayFrames = relayFrames;
         this.relayInputs = relayInputs;
         this.relayDevices = relayDevices;
+        this.securityGuard = securityGuard;
+        this.readDB = readDB;
+        this.signalingService = signalingService;
         this.hosts = new Map();   // normId -> Set<client>
         this.viewers = new Map(); // normTargetId -> Set<client>
     }
@@ -142,6 +145,24 @@ class WsRelayHub {
                 return;
             }
 
+            const q = parsed.query || {};
+            const role = String(q.role || 'viewer').toLowerCase();
+            const deskId = String(q.deskId || '').trim();
+            const targetId = String(q.targetId || deskId || '').trim();
+            const normDesk = normalizeKey(deskId);
+            const normTarget = normalizeKey(targetId);
+
+            if (this.securityGuard) {
+                const db = (typeof this.readDB === 'function') ? this.readDB() : null;
+                const reqLike = { headers: req.headers || {}, query: q, socket: req.socket, connection: req.connection };
+                const leaseAuth = this.securityGuard.authorizeRelayRequest(reqLike, targetId || deskId || 'DEFAULT', db);
+                if (!leaseAuth.allowed) {
+                    socket.write(`HTTP/1.1 ${leaseAuth.status || 401} Unauthorized\r\n\r\n`);
+                    socket.destroy();
+                    return;
+                }
+            }
+
             const accept = crypto.createHash('sha1').update(String(key).trim() + WS_GUID).digest('base64');
             socket.write(
                 'HTTP/1.1 101 Switching Protocols\r\n' +
@@ -150,13 +171,6 @@ class WsRelayHub {
                 `Sec-WebSocket-Accept: ${accept}\r\n\r\n`
             );
             socket.setNoDelay(true);
-
-            const q = parsed.query || {};
-            const role = String(q.role || 'viewer').toLowerCase();
-            const deskId = String(q.deskId || '').trim();
-            const targetId = String(q.targetId || deskId || '').trim();
-            const normDesk = normalizeKey(deskId);
-            const normTarget = normalizeKey(targetId);
 
             const client = { socket, role, deskId, targetId, normDesk, normTarget };
             if (role === 'host' && normDesk) {

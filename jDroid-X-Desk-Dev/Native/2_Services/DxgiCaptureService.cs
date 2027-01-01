@@ -29,6 +29,8 @@ namespace JDroidXDesk.Native
         private bool _dxgiAvailable = false;
         private int _consecutiveFailures = 0;
         private long _totalFramesCaptured = 0;
+        private readonly object _captureBufferLock = new object();
+        private Bitmap _reusableCaptureBmp = null;
 
         private DxgiCaptureService()
         {
@@ -89,6 +91,59 @@ namespace JDroidXDesk.Native
         }
 
         /// <summary>
+        /// Zero-LOH capture: reuses a persistent internal Bitmap buffer and invokes consumer under lock.
+        /// Eliminates ~250 MB/s of Gen-2/LOH GC pauses when Desk 2 opens multiple files/windows.
+        /// </summary>
+        public void CaptureScreenInto(Rectangle bounds, Action<Bitmap> consumer)
+        {
+            if (consumer == null) return;
+            if (bounds.Width <= 0 || bounds.Height <= 0)
+            {
+                bounds = new Rectangle(0, 0, 1920, 1080);
+            }
+
+            lock (_captureBufferLock)
+            {
+                if (_reusableCaptureBmp == null || _reusableCaptureBmp.Width != bounds.Width || _reusableCaptureBmp.Height != bounds.Height)
+                {
+                    if (_reusableCaptureBmp != null) { try { _reusableCaptureBmp.Dispose(); } catch { } }
+                    _reusableCaptureBmp = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format32bppArgb);
+                }
+
+                CaptureIntoBitmap(_reusableCaptureBmp, bounds);
+                _totalFramesCaptured++;
+                consumer(_reusableCaptureBmp);
+            }
+        }
+
+        private void CaptureIntoBitmap(Bitmap bmp, Rectangle bounds)
+        {
+            bool captured = false;
+
+            if (_dxgiAvailable && _consecutiveFailures < 3)
+            {
+                try
+                {
+                    captured = CaptureViaGdiFast(bmp, bounds);
+                    if (captured) _consecutiveFailures = 0;
+                    else _consecutiveFailures++;
+                }
+                catch
+                {
+                    _consecutiveFailures++;
+                }
+            }
+
+            if (!captured)
+            {
+                using (Graphics g = Graphics.FromImage(bmp))
+                {
+                    g.CopyFromScreen(bounds.Left, bounds.Top, 0, 0, bounds.Size, CopyPixelOperation.SourceCopy);
+                }
+            }
+        }
+
+        /// <summary>
         /// Captures the specified desktop rectangle at ultra-low latency.
         /// Seamlessly switches between DXGI hardware duplicate and GDI+ BitBlt.
         /// </summary>
@@ -99,39 +154,8 @@ namespace JDroidXDesk.Native
                 bounds = new Rectangle(0, 0, 1920, 1080);
             }
 
-            // High-Performance Hardware/Software Hybrid Path
             Bitmap bmp = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format32bppArgb);
-            bool captured = false;
-
-            if (_dxgiAvailable && _consecutiveFailures < 3)
-            {
-                try
-                {
-                    captured = CaptureViaGdiFast(bmp, bounds);
-                    if (captured)
-                    {
-                        _consecutiveFailures = 0;
-                    }
-                    else
-                    {
-                        _consecutiveFailures++;
-                    }
-                }
-                catch
-                {
-                    _consecutiveFailures++;
-                }
-            }
-
-            if (!captured)
-            {
-                // Rock-Solid GDI+ Fallback (Universal Windows Compatibility)
-                using (Graphics g = Graphics.FromImage(bmp))
-                {
-                    g.CopyFromScreen(bounds.Left, bounds.Top, 0, 0, bounds.Size, CopyPixelOperation.SourceCopy);
-                }
-            }
-
+            CaptureIntoBitmap(bmp, bounds);
             _totalFramesCaptured++;
             return bmp;
         }
@@ -161,6 +185,7 @@ namespace JDroidXDesk.Native
                         IntPtr hdcDest = g.GetHdc();
                         try
                         {
+                            // Include CAPTUREBLT so DWM layered windows (menus, tooltips, overlays) are captured
                             bool success = BitBlt(hdcDest, 0, 0, bounds.Width, bounds.Height, hdcScreen, bounds.Left, bounds.Top, SRCCOPY | CAPTUREBLT);
                             return success;
                         }

@@ -217,41 +217,62 @@ namespace JDroidXDesk.Native
             catch { }
         }
 
+        private int _lastSecureDesktopCheckTick = 0;
+        private bool _lastSecureDesktopState = false;
+        private readonly object _secureDesktopLock = new object();
+
         /// <summary>
         /// Detects whether the current active desktop is the Secure Desktop (Winlogon / UAC prompt Consent.exe).
+        /// Cached for 250ms to eliminate 60Hz+ OpenInputDesktop/CloseDesktop kernel handle churn on mouse move.
         /// </summary>
         public bool IsSecureDesktopActive()
         {
-            IntPtr hDesk = IntPtr.Zero;
-            try
+            int now = Environment.TickCount;
+            if (_lastSecureDesktopCheckTick != 0 && unchecked(now - _lastSecureDesktopCheckTick) < 250)
             {
-                hDesk = OpenInputDesktop(0, false, DESKTOP_READOBJECTS);
-                if (hDesk == IntPtr.Zero)
-                {
-                    int err = Marshal.GetLastWin32Error();
-                    return err == 5; // ERROR_ACCESS_DENIED typically signifies Secure Desktop prompt
-                }
-
-                uint needed = 0;
-                byte[] nameBuf = new byte[256];
-                if (GetUserObjectInformation(hDesk, UOI_NAME, nameBuf, (uint)nameBuf.Length, out needed) && needed > 0)
-                {
-                    string deskName = System.Text.Encoding.Unicode.GetString(nameBuf, 0, (int)needed).TrimEnd('\0');
-                    return string.Equals(deskName, "Winlogon", StringComparison.OrdinalIgnoreCase) ||
-                           string.Equals(deskName, "Screen-saver", StringComparison.OrdinalIgnoreCase);
-                }
+                return _lastSecureDesktopState;
             }
-            catch
+            lock (_secureDesktopLock)
             {
-            }
-            finally
-            {
-                if (hDesk != IntPtr.Zero)
+                now = Environment.TickCount;
+                if (_lastSecureDesktopCheckTick != 0 && unchecked(now - _lastSecureDesktopCheckTick) < 250)
                 {
-                    try { CloseDesktop(hDesk); } catch { }
+                    return _lastSecureDesktopState;
                 }
+                bool result = false;
+                IntPtr hDesk = IntPtr.Zero;
+                try
+                {
+                    hDesk = OpenInputDesktop(0, false, DESKTOP_READOBJECTS);
+                    if (hDesk == IntPtr.Zero)
+                    {
+                        int err = Marshal.GetLastWin32Error();
+                        result = (err == 5); // ERROR_ACCESS_DENIED typically signifies Secure Desktop prompt
+                    }
+                    else
+                    {
+                        uint needed = 0;
+                        byte[] nameBuf = new byte[256];
+                        if (GetUserObjectInformation(hDesk, UOI_NAME, nameBuf, (uint)nameBuf.Length, out needed) && needed > 0)
+                        {
+                            string deskName = System.Text.Encoding.Unicode.GetString(nameBuf, 0, (int)needed).TrimEnd('\0');
+                            result = string.Equals(deskName, "Winlogon", StringComparison.OrdinalIgnoreCase) ||
+                                     string.Equals(deskName, "Screen-saver", StringComparison.OrdinalIgnoreCase);
+                        }
+                    }
+                }
+                catch { }
+                finally
+                {
+                    if (hDesk != IntPtr.Zero)
+                    {
+                        try { CloseDesktop(hDesk); } catch { }
+                    }
+                }
+                _lastSecureDesktopState = result;
+                _lastSecureDesktopCheckTick = (now == 0) ? 1 : now;
+                return result;
             }
-            return false;
         }
 
         /// <summary>

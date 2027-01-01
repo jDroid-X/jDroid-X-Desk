@@ -27,9 +27,11 @@ namespace JDroidXDesk
 
         private static readonly ConcurrentDictionary<string, WsChannel> _channels = new ConcurrentDictionary<string, WsChannel>(StringComparer.OrdinalIgnoreCase);
 
-        private static string BuildWsUri(string baseUrl, string role, string deskId, string targetId)
+        private static string BuildWsUri(string baseUrl, string role, string deskId, string targetId, string sessionToken = null)
         {
             string trimmed = (baseUrl ?? "").Trim().TrimEnd('/');
+            // EmbeddedRelayServer (:8088) is HTTP-only and does not implement WebSocket upgrade
+            if (trimmed.Contains(":8088")) return null;
             string wsBase;
             if (trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
                 wsBase = "wss://" + trimmed.Substring(8);
@@ -38,11 +40,16 @@ namespace JDroidXDesk
             else
                 return null;
 
-            return string.Format("{0}/ws/relay?role={1}&deskId={2}&targetId={3}",
+            string uri = string.Format("{0}/ws/relay?role={1}&deskId={2}&targetId={3}",
                 wsBase,
                 Uri.EscapeDataString(role ?? "viewer"),
                 Uri.EscapeDataString(deskId ?? ""),
                 Uri.EscapeDataString(targetId ?? ""));
+            if (!string.IsNullOrEmpty(sessionToken))
+            {
+                uri += "&token=" + Uri.EscapeDataString(sessionToken);
+            }
+            return uri;
         }
 
         private static WsChannel GetOrConnect(string channelKey, string wsUri, Action<string> onText, Action<byte[]> onBinary)
@@ -121,12 +128,12 @@ namespace JDroidXDesk
 
         private static readonly ConcurrentDictionary<string, byte[]> _latestViewerFrames = new ConcurrentDictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
 
-        public static void EnsureViewerChannel(string baseUrl, string viewerDeskId, string targetDeskId)
+        public static void EnsureViewerChannel(string baseUrl, string viewerDeskId, string targetDeskId, string sessionToken = null)
         {
             try
             {
                 string key = "viewer|" + baseUrl + "|" + targetDeskId;
-                string wsUri = BuildWsUri(baseUrl, "viewer", viewerDeskId, targetDeskId);
+                string wsUri = BuildWsUri(baseUrl, "viewer", viewerDeskId, targetDeskId, sessionToken);
                 GetOrConnect(key, wsUri, null, delegate(byte[] frameBytes) {
                     if (frameBytes != null && frameBytes.Length > 100)
                     {
@@ -154,19 +161,25 @@ namespace JDroidXDesk
             catch { }
         }
 
+        private const int WS_SEND_TIMEOUT_MS = 1500;
+
         public static bool TrySendBinaryFrame(string baseUrl, string hostDeskId, byte[] rawBytes)
         {
             if (rawBytes == null || rawBytes.Length == 0) return false;
+            string key = "host|" + baseUrl + "|" + hostDeskId;
+            WsChannel ch = null;
             try
             {
-                string key = "host|" + baseUrl + "|" + hostDeskId;
-                WsChannel ch = GetOrConnect(key, BuildWsUri(baseUrl, "host", hostDeskId, hostDeskId), null, null);
+                ch = GetOrConnect(key, BuildWsUri(baseUrl, "host", hostDeskId, hostDeskId), null, null);
                 if (ch == null || ch.Socket == null || ch.Socket.State != WebSocketState.Open) return false;
                 if (!ch.SendLock.Wait(25)) return false;
                 try
                 {
                     if (ch.Socket.State != WebSocketState.Open) return false;
-                    ch.Socket.SendAsync(new ArraySegment<byte>(rawBytes), WebSocketMessageType.Binary, true, CancellationToken.None).GetAwaiter().GetResult();
+                    using (CancellationTokenSource cts = new CancellationTokenSource(WS_SEND_TIMEOUT_MS))
+                    {
+                        ch.Socket.SendAsync(new ArraySegment<byte>(rawBytes), WebSocketMessageType.Binary, true, cts.Token).GetAwaiter().GetResult();
+                    }
                     return true;
                 }
                 finally
@@ -176,24 +189,35 @@ namespace JDroidXDesk
             }
             catch
             {
+                if (ch != null)
+                {
+                    WsChannel removed;
+                    _channels.TryRemove(key, out removed);
+                    try { ch.Socket.Abort(); } catch { }
+                    try { ch.Socket.Dispose(); } catch { }
+                }
                 return false;
             }
         }
 
-        public static bool TrySendInputJson(string baseUrl, string srcDeskId, string targetDeskId, string inputJson)
+        public static bool TrySendInputJson(string baseUrl, string srcDeskId, string targetDeskId, string inputJson, string sessionToken = null)
         {
             if (string.IsNullOrEmpty(inputJson)) return false;
+            string key = "viewer|" + baseUrl + "|" + targetDeskId;
+            WsChannel ch = null;
             try
             {
-                string key = "viewer|" + baseUrl + "|" + targetDeskId;
-                WsChannel ch = GetOrConnect(key, BuildWsUri(baseUrl, "viewer", srcDeskId, targetDeskId), null, null);
+                ch = GetOrConnect(key, BuildWsUri(baseUrl, "viewer", srcDeskId, targetDeskId, sessionToken), null, null);
                 if (ch == null || ch.Socket == null || ch.Socket.State != WebSocketState.Open) return false;
                 if (!ch.SendLock.Wait(25)) return false;
                 try
                 {
                     if (ch.Socket.State != WebSocketState.Open) return false;
                     byte[] bytes = Encoding.UTF8.GetBytes(inputJson);
-                    ch.Socket.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, CancellationToken.None).GetAwaiter().GetResult();
+                    using (CancellationTokenSource cts = new CancellationTokenSource(WS_SEND_TIMEOUT_MS))
+                    {
+                        ch.Socket.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, cts.Token).GetAwaiter().GetResult();
+                    }
                     return true;
                 }
                 finally

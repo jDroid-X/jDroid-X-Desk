@@ -62,6 +62,7 @@ namespace JDroidXDesk.Native
         private const ulong FNV_PRIME = 1099511628211UL;
 
         private readonly Dictionary<int, ulong> _cachedTileHashes = new Dictionary<int, ulong>();
+        private byte[] _reusablePixelBuffer = null;
         private int _lastWidth = 0;
         private int _lastHeight = 0;
         private int _frameSequence = 0;
@@ -114,11 +115,16 @@ namespace JDroidXDesk.Native
                 int stride = bData.Stride;
                 IntPtr scan0 = bData.Scan0;
                 int byteCount = Math.Abs(stride) * height;
-                byte[] rawPixels = new byte[byteCount];
-                Marshal.Copy(scan0, rawPixels, 0, byteCount);
 
                 lock (_cachedTileHashes)
                 {
+                    if (_reusablePixelBuffer == null || _reusablePixelBuffer.Length < byteCount)
+                    {
+                        _reusablePixelBuffer = new byte[byteCount];
+                    }
+                    byte[] rawPixels = _reusablePixelBuffer;
+                    Marshal.Copy(scan0, rawPixels, 0, byteCount);
+
                     for (int ty = 0; ty < tilesY; ty++)
                     {
                         for (int tx = 0; tx < tilesX; tx++)

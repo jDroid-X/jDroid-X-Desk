@@ -506,6 +506,28 @@ To support complete AnyDesk-parity enterprise operations, `database.json` and `m
    - No mock screens or simulated states: every connection connects real sockets with genuine AES-256 encryption.
 
 ---
+
+## 6. Phase 2 Addendum: 12-Digit `JDX` Codec & Same-WiFi Zone Segregation (`2026-12-31`)
+
+1. **Dual-Format DeskID Standard (`JDX-###-###-###-###` + Legacy 9-Digit Alias)**:
+   - **Codec:** `JDX-[R][DD]-[C][O][T]-[S1][S2][S3]-[S4][S5][K]` encoding Region (`1–9`), 10-Type Device (`01–10`), Connection (`1–6,9`), OS (`1–7,9`), Tier (`1=Web, 2=Mini, 3=Desk`), 5-digit hardware/storage serial, and Weighted Mod-10 Check Digit (`K`).
+   - **Backward Compatibility:** Legacy 9-digit (`XXX-XXX-XXX`) IDs remain valid as `legacyDeskId` aliases across `DeskIdentityService.cs`, `gateway/services/desk-identity-service.js`, `models/desk-identity-codec.js`, and `jdroid-x-signaling-service.js`.
+2. **Dual-Signal Same-WiFi Zone (`ZONE-*`) & 10-Type Device Segregation**:
+   - **Native (`Desk`/`Mini`):** `SSID/BSSID` (SHA-256) + Default Gateway MAC (`route print 0.0.0.0` + `arp -a`) + Subnet + UDP `8089` `JDX_BEACON`.
+   - **Web/Mobile:** `/api/lan/zone`, `/api/lan/peers`, `/api/lan/zone/register`, `/api/lan/location` + `WifiZoneView` (`views/wifi-zone-view.js`) with WebRTC local ICE RTT probe and `Public-Hidden` trust-group filtering.
+
+---
+
+## 7. Phase 3 Addendum: Hot-Path Input & Screen Latency Isolation (`v2.5.5.58` / `2027-01-01`)
+
+To guarantee that security, settings, or gateway updates never degrade mouse, keyboard, or screen refresh latency:
+1. **Producer-Consumer Capture/Input Isolation**: `ScreenStreamerWorker` runs `PushLocalHostFrame()` on a dedicated background thread (`targetFps`-driven), completely decoupled from `HostDaemonWorker`'s `12ms` input drain loop. Screen capture/JPEG encode is skipped when `isCloudFramePushing` is active and no local `EmbeddedRelayServer` viewer is attached.
+2. **Independent Local/LAN vs WAN Input Channels**: `HostDaemonWorker` polls local/LAN (`isLocalInputPolling`, `12ms`) and WAN (`isCloudInputPolling`, `35ms`) via `PollRelayInputsOnce` on separate non-blocking flags so WAN stalls/timeouts never freeze local/LAN input.
+3. **Zero-Clone Viewer Paint & Coalesced Invalidation**: `ViewportCanvas_Paint` draws `latestRemoteFrame` directly under a short `frameLock` (`CompositingMode.SourceCopy`, `InterpolationMode.Bilinear`, `SmoothingMode.HighSpeed`), eliminating per-paint 3.7 MB LOH `Bitmap.Clone()` allocations; `ProcessAndRenderFrame` disposes `oldFrame` outside `frameLock` and coalesces `Invalidate()` via `Interlocked.CompareExchange`.
+4. **Syscall Caching & 60 Hz Input Parity**: `SessionElevationService.IsSecureDesktopActive()` caches desktop state for `250ms` (eliminating 60/s `OpenInputDesktop` kernel handle churn); `InputInjectionService.ToVirtualDesktopCoords` caches virtual screen metrics for `1000ms`; `DisplaySettings.mouseMoveThrottleMs` defaults to `16ms` (60 Hz) across Native and Web (`app.js`).
+5. **WebSocket Token Parity**: `RelayWebSocketClient` forwards `activeSessionToken` (`?token=...`) to `/ws/relay` so `WsRelayHub` lease validation succeeds without falling back to HTTP polling.
+
+---
 **Document Status:** Approved & Active SSOT Baseline  
 **Lead Architect:** JEET  
 **Autonomous Agent:** jDroid-X

@@ -190,12 +190,34 @@ namespace JDroidXDesk.Native
         }
 
         /// <summary>
-        /// Displays a dropdown menu of previously connected 9-digit Desk IDs (LRU memory).
+        /// Displays a dropdown menu of previously connected &amp; discovered Partner Desk IDs
+        /// normalized to the latest JDX-###-###-###-### / JDX-###-###-### format with device metadata.
         /// </summary>
         public static void ShowRecentDeskIdsMenu(Control anchor, DatabaseContext db, Action<string> onSelect)
         {
             if (anchor == null || db == null) return;
             List<string> recent = db.GetRecentDeskIds();
+            List<DiscoveredDeskInfo> lanDesks = null;
+            try { lanDesks = LanDiscoveryEngine.Instance != null ? LanDiscoveryEngine.Instance.GetDiscoveredDesks() : null; } catch { }
+
+            // Merge any live LAN-discovered desks not yet in recent list
+            if (lanDesks != null)
+            {
+                foreach (DiscoveredDeskInfo ld in lanDesks)
+                {
+                    if (ld == null || string.IsNullOrEmpty(ld.deskId)) continue;
+                    string ldFmt = FormatDeskIdIfNineDigits(ld.deskId);
+                    string ldDigits = Regex.Replace(ldFmt, @"\D", "");
+                    bool exists = recent.Exists(x =>
+                    {
+                        string xDigits = Regex.Replace(x ?? "", @"\D", "");
+                        return (!string.IsNullOrEmpty(ldDigits) && xDigits == ldDigits) ||
+                               string.Equals(x, ldFmt, StringComparison.OrdinalIgnoreCase);
+                    });
+                    if (!exists) recent.Add(ldFmt);
+                }
+            }
+
             ContextMenuStrip menu = new ContextMenuStrip();
             if (recent.Count == 0)
             {
@@ -204,14 +226,43 @@ namespace JDroidXDesk.Native
             }
             else
             {
-                ToolStripMenuItem hdr = new ToolStripMenuItem("Recent Connected Desk IDs") { Enabled = false, Font = new Font("Segoe UI", 8.2f, FontStyle.Bold) };
+                ToolStripMenuItem hdr = new ToolStripMenuItem("Partner Desk IDs (Latest Format)") { Enabled = false, Font = new Font("Segoe UI", 8.2f, FontStyle.Bold) };
                 menu.Items.Add(hdr);
                 menu.Items.Add(new ToolStripSeparator());
                 foreach (string id in recent)
                 {
-                    string captured = id;
-                    menu.Items.Add("🖥️  " + captured, null, (s, e) => {
-                        if (onSelect != null) onSelect(captured);
+                    string captured = FormatDeskIdIfNineDigits(id);
+                    string capDigits = Regex.Replace(captured, @"\D", "");
+                    string meta = "";
+
+                    if (lanDesks != null)
+                    {
+                        DiscoveredDeskInfo lanMatch = lanDesks.Find(ld =>
+                            ld != null && !string.IsNullOrEmpty(ld.deskId) &&
+                            (Regex.Replace(ld.deskId, @"\D", "") == capDigits || string.Equals(ld.deskId, captured, StringComparison.OrdinalIgnoreCase)));
+                        if (lanMatch != null)
+                        {
+                            string devName = !string.IsNullOrEmpty(lanMatch.machineName) ? lanMatch.machineName : lanMatch.deviceTypeLabel;
+                            string loc = !string.IsNullOrEmpty(lanMatch.locationTag) ? (" • " + lanMatch.locationTag) : "";
+                            meta = "  [" + devName + loc + "] ● Online";
+                            if (!string.IsNullOrEmpty(lanMatch.formattedDeskId)) captured = lanMatch.formattedDeskId;
+                        }
+                    }
+
+                    if (string.IsNullOrEmpty(meta) && db.Devices != null)
+                    {
+                        var devMatch = db.Devices.Find(d =>
+                            d != null && !string.IsNullOrEmpty(d.id) &&
+                            (Regex.Replace(d.id, @"\D", "") == capDigits || string.Equals(d.id, captured, StringComparison.OrdinalIgnoreCase)));
+                        if (devMatch != null)
+                        {
+                            meta = "  [" + (devMatch.name ?? "Saved Desk") + " • " + (devMatch.group ?? "Default") + "]";
+                        }
+                    }
+
+                    string finalId = captured;
+                    menu.Items.Add("🖥️  " + finalId + meta, null, (s, e) => {
+                        if (onSelect != null) onSelect(finalId);
                     });
                 }
             }

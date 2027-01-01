@@ -275,7 +275,48 @@ namespace JDroidXDesk.Native
             }
             catch { }
 
-            string zoneSeed = (ssid ?? "") + "|" + (bssid ?? "") + "|" + subnet;
+            string gatewayMac = "";
+            try
+            {
+                string gwIp = subnet.EndsWith("0/24") ? subnet.Substring(0, subnet.Length - 4) + "1" : "";
+                ProcessStartInfo rPsi = new ProcessStartInfo("route", "print 0.0.0.0")
+                {
+                    RedirectStandardOutput = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                };
+                using (Process rp = Process.Start(rPsi))
+                {
+                    string rOut = rp.StandardOutput.ReadToEnd();
+                    rp.WaitForExit(1000);
+                    Match rm = Regex.Match(rOut, @"0\.0\.0\.0\s+0\.0\.0\.0\s+(\d+\.\d+\.\d+\.\d+)");
+                    if (rm.Success) gwIp = rm.Groups[1].Value.Trim();
+                }
+                if (!string.IsNullOrEmpty(gwIp))
+                {
+                    ProcessStartInfo aPsi = new ProcessStartInfo("arp", "-a")
+                    {
+                        RedirectStandardOutput = true,
+                        UseShellExecute = false,
+                        CreateNoWindow = true
+                    };
+                    using (Process ap = Process.Start(aPsi))
+                    {
+                        string aOut = ap.StandardOutput.ReadToEnd();
+                        ap.WaitForExit(1000);
+                        Match am = Regex.Match(aOut, @"^\s*" + Regex.Escape(gwIp) + @"\s+([0-9a-fA-F-]{17})", RegexOptions.Multiline);
+                        if (am.Success) gatewayMac = am.Groups[1].Value.ToLowerInvariant();
+                    }
+                }
+            }
+            catch { }
+
+            var zoneParts = new List<string>();
+            if (!string.IsNullOrEmpty(ssid)) zoneParts.Add(ssid);
+            if (!string.IsNullOrEmpty(bssid)) zoneParts.Add(bssid);
+            if (!string.IsNullOrEmpty(gatewayMac)) zoneParts.Add(gatewayMac);
+            if (!string.IsNullOrEmpty(subnet)) zoneParts.Add(subnet);
+            string zoneSeed = zoneParts.Count > 0 ? string.Join("|", zoneParts.ToArray()) : subnet;
             string zoneId = "ZONE-" + Sha256Hex(zoneSeed).Substring(0, 8).ToUpperInvariant();
 
             _cachedZone = new NetworkZoneInfo
@@ -283,7 +324,7 @@ namespace JDroidXDesk.Native
                 ZoneId = zoneId,
                 Ssid = string.IsNullOrEmpty(ssid) ? (connCode == "1" ? "WiFi-LAN" : "Wired-LAN") : ssid,
                 BssidHash = string.IsNullOrEmpty(bssid) ? "" : Sha256Hex(bssid).Substring(0, 10),
-                GatewayMacHash = "",
+                GatewayMacHash = string.IsNullOrEmpty(gatewayMac) ? "" : Sha256Hex(gatewayMac).Substring(0, 10),
                 Subnet = subnet,
                 LocalIp = localIp,
                 ConnectionCode = connCode,

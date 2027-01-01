@@ -700,7 +700,8 @@ namespace JDroidXDesk.Native
             {
                 foreach (var d in db.Devices)
                 {
-                    cboSavedFleet.Items.Add(string.Format("{0} ({1}) [{2}]", d.name, d.id, d.group ?? "Default"));
+                    string fmtId = DeskIdentityService.Instance.FormatId(d.id);
+                    cboSavedFleet.Items.Add(string.Format("{0} ({1}) [{2}]", d.name, fmtId, d.group ?? "Default"));
                 }
             }
             cboSavedFleet.SelectedIndex = 0;
@@ -710,7 +711,7 @@ namespace JDroidXDesk.Native
                     int devIdx = cboSavedFleet.SelectedIndex - 1;
                     if (devIdx >= 0 && devIdx < db.Devices.Count)
                     {
-                        modernCardTargetBox.Text = db.Devices[devIdx].id;
+                        modernCardTargetBox.Text = DeskIdentityService.Instance.FormatId(db.Devices[devIdx].id);
                     }
                 }
             };
@@ -877,8 +878,10 @@ namespace JDroidXDesk.Native
                         p.Paint += (ps, pe) => {
                             ThemePalette.DrawFloatingCard(pe.Graphics, new Rectangle(0, 0, p.Width - 1, p.Height - 1), ThemePalette.ColorBgCardHeader, Color.FromArgb(16, 185, 129), ThemePalette.ColorShadow, 6);
                         };
+                        string devTag = string.IsNullOrEmpty(deskItem.deviceTypeLabel) ? "Desk" : deskItem.deviceTypeLabel;
+                        string locTag = string.IsNullOrEmpty(deskItem.locationTag) ? "LAN" : deskItem.locationTag;
                         Label ln = new Label {
-                            Text = "💻 " + (string.IsNullOrEmpty(deskItem.machineName) ? "Remote Desk" : deskItem.machineName),
+                            Text = "[" + devTag + "] " + (string.IsNullOrEmpty(deskItem.machineName) ? "Remote Desk" : deskItem.machineName),
                             Font = new Font("Segoe UI", 8.2f, FontStyle.Bold),
                             ForeColor = ThemePalette.ColorTextPrimary,
                             Location = new Point(6, 6),
@@ -894,7 +897,7 @@ namespace JDroidXDesk.Native
                             BackColor = Color.Transparent
                         };
                         Label lep = new Label {
-                            Text = (deskItem.ip ?? "") + ":" + deskItem.port + " ● LAN",
+                            Text = (deskItem.ip ?? "") + ":" + deskItem.port + " ● " + locTag,
                             Font = new Font("Segoe UI", 6.8f),
                             ForeColor = Color.FromArgb(16, 185, 129),
                             Location = new Point(6, 46),
@@ -1559,6 +1562,47 @@ namespace JDroidXDesk.Native
                     connectedTargetDesktop.Passcode = overridePasscode.Trim();
                 }
 
+                // Multi-Screen / Extended Desktop Connection Type Check (Per-Device Memory)
+                pendingOutgoingMonitorIndex = null;
+                if (db != null && db.Settings != null && db.Settings.display != null)
+                {
+                    bool rememberPerDev = db.Settings.display.rememberDeskTypePerDevice;
+                    DeskConnectionProfile remembered = rememberPerDev ? db.GetDeskConnectionProfile(targetId) : null;
+                    if (remembered != null && remembered.autoFollowNextTime)
+                    {
+                        pendingOutgoingMonitorIndex = remembered.monitorIndex;
+                        currentClientMonitorIdx = (remembered.monitorIndex == -1) ? 3 : remembered.monitorIndex;
+                        ShowToast("🖥️ Following remembered desk mode: " + (remembered.deskConnectionType ?? "primary").ToUpperInvariant());
+                    }
+                    else if (db.Settings.display.promptDeskTypeOnConnect)
+                    {
+                        IWin32Window dlgOwner = (miniDeskForm != null && !miniDeskForm.IsDisposed && miniDeskForm.Visible) ? (IWin32Window)miniDeskForm : this;
+                        using (DeskConnectionTypeDialog modeDlg = new DeskConnectionTypeDialog(targetId, db.Settings.display.defaultDeskConnectionType, rememberPerDev))
+                        {
+                            if (modeDlg.ShowDialog(dlgOwner) != DialogResult.OK)
+                            {
+                                return;
+                            }
+                            pendingOutgoingMonitorIndex = modeDlg.SelectedMonitorIndex;
+                            currentClientMonitorIdx = (modeDlg.SelectedMonitorIndex == -1) ? 3 : modeDlg.SelectedMonitorIndex;
+                            if (modeDlg.RememberForDevice)
+                            {
+                                db.SaveDeskConnectionProfile(targetId, null, new DeskConnectionProfile {
+                                    deskConnectionType = modeDlg.SelectedDeskType,
+                                    monitorIndex = modeDlg.SelectedMonitorIndex,
+                                    autoFollowNextTime = true
+                                });
+                            }
+                        }
+                    }
+                    else
+                    {
+                        int defIdx = DatabaseContext.MonitorIndexFromDeskType(db.Settings.display.defaultDeskConnectionType);
+                        pendingOutgoingMonitorIndex = defIdx;
+                        currentClientMonitorIdx = (defIdx == -1) ? 3 : defIdx;
+                    }
+                }
+
                 // Transition to CONNECTING state with Animated Heartbeat Progress Bar
                 currentConnectionState = SessionConnectionState.Connecting;
                 isSessionActive = true;
@@ -1756,15 +1800,7 @@ namespace JDroidXDesk.Native
                 ShowToast(string.Format("Session closed. Duration: {0}s", (int)duration.TotalSeconds));
             }
 
-            if (autoApplyPendingUpdateOnDisconnect && !AutoUpdateManager.IsUpdatingRestart &&
-                !string.IsNullOrEmpty(pendingUpdateFilePath) && File.Exists(pendingUpdateFilePath))
-            {
-                string applyPath = pendingUpdateFilePath;
-                autoApplyPendingUpdateOnDisconnect = false;
-                pendingUpdateFilePath = null;
-                try { if (nonBlockingUpdatePrompt != null && !nonBlockingUpdatePrompt.IsDisposed) nonBlockingUpdatePrompt.Close(); } catch { }
-                ApplyUpdateAndRestart(applyPath);
-            }
+            TryApplyDeferredUpdateIfIdle();
         }
 
         public bool DeleteSavedWorkstation(SimulatorDesktop target)

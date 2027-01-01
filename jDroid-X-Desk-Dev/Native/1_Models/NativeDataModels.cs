@@ -550,7 +550,7 @@ namespace JDroidXDesk.Native
             customDomain = "https://desk.jdroid-x.com";
             webRepoUrl = "https://github.com/jDroid-X/jDroid-X-Web";
             colabNotebookUrl = "https://colab.research.google.com/drive/1pQW73zTBEOWPpm0IffnrQrybB8khhLai";
-            githubBackendUrl = "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main";
+            githubBackendUrl = "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main/jDroid-X-Desk-Dev";
             localInstalledFolder = AppDomain.CurrentDomain.BaseDirectory;
             localRelayScriptPath = DependencySupervisor.Instance.ResolveGatewayFile("colab_relay_server.py")
                 ?? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "colab_relay_server.py");
@@ -635,6 +635,32 @@ namespace JDroidXDesk.Native
         }
     }
 
+    public class DeskConnectionProfile
+    {
+        public string deskId { get; set; }
+        public string deskConnectionType { get; set; } // "primary", "extended", "secondary"
+        public int monitorIndex { get; set; }          // 0 = Primary, -1 = Extended (All), 1 = Secondary
+        public bool allowInput { get; set; }
+        public bool allowClipboard { get; set; }
+        public bool allowFiles { get; set; }
+        public bool lockLocalInput { get; set; }
+        public bool autoFollowNextTime { get; set; }
+        public string updatedAt { get; set; }
+
+        public DeskConnectionProfile()
+        {
+            deskId = "";
+            deskConnectionType = "primary";
+            monitorIndex = 0;
+            allowInput = true;
+            allowClipboard = true;
+            allowFiles = true;
+            lockLocalInput = false;
+            autoFollowNextTime = true;
+            updatedAt = "";
+        }
+    }
+
     public class DisplaySettings
     {
         public string quality { get; set; }
@@ -650,8 +676,13 @@ namespace JDroidXDesk.Native
         public int touchMoveThresholdPx { get; set; }
         public double trackpadSensitivity { get; set; }
         public int touchMoveThrottleMs { get; set; }
+        public int mouseMoveThrottleMs { get; set; }
         public double pinchMaxZoom { get; set; }
         public bool autoHideNavInLandscapeStream { get; set; }
+        public string defaultDeskConnectionType { get; set; }
+        public bool promptDeskTypeOnConnect { get; set; }
+        public bool rememberDeskTypePerDevice { get; set; }
+        public Dictionary<string, DeskConnectionProfile> deviceDeskProfiles { get; set; }
         public Dictionary<string, object> groupProfiles { get; set; }
         public DisplaySettings()
         {
@@ -668,8 +699,13 @@ namespace JDroidXDesk.Native
             touchMoveThresholdPx = 10;
             trackpadSensitivity = 1.6;
             touchMoveThrottleMs = 25;
+            mouseMoveThrottleMs = 16;
             pinchMaxZoom = 3.0;
             autoHideNavInLandscapeStream = true;
+            defaultDeskConnectionType = "primary";
+            promptDeskTypeOnConnect = true;
+            rememberDeskTypePerDevice = true;
+            deviceDeskProfiles = new Dictionary<string, DeskConnectionProfile>(StringComparer.OrdinalIgnoreCase);
             groupProfiles = new Dictionary<string, object>();
         }
     }

@@ -24,6 +24,7 @@ const { registerAuthInvitesRoutes } = require('../routes/auth-invites-routes');
 const { registerRelayStreamRoutes } = require('../routes/relay-stream-routes');
 const { registerSystemHealthRoutes } = require('../routes/system-health-routes');
 const { registerLanZoneRoutes } = require('../routes/lan-zone-routes');
+const { registerUpdateDownloadRoutes } = require('../routes/update-download-routes');
 const { SecurityGuardService } = require('../services/security-guard-service');
 const securityGuard = new SecurityGuardService();
 
@@ -34,7 +35,7 @@ const relayFrames = new Map();     // targetId -> { b64, rawBytes, timestamp }
 const relayInputs = new Map();     // targetId -> Array of queued input events
 const lastSessionStartSignal = new Map(); // targetId -> timestamp of last session_start wake
 const relayDevices = new Map();    // targetId -> { id, name, ip, lastSeen, os }
-const wsRelayHub = new WsRelayHub({ relayFrames, relayInputs, relayDevices });
+const wsRelayHub = new WsRelayHub({ relayFrames, relayInputs, relayDevices, securityGuard, readDB: () => dbContext.readDB(), signalingService: anydeskSignalingOrchestrator });
 const relayClipboard = new Map();  // targetId -> { text, format, hash, timestamp, source }
 const relayMonitors = new Map();   // targetId -> activeMonitorIndex
 const relayCurtains = new Map();   // targetId -> boolean (privacy screen curtain)
@@ -1149,7 +1150,7 @@ class ServerController {
                     relayTransfers.delete(id);
                 }
             }
-            // 5. Purge stale devices (>120s) & start signals (>60s)
+            // 5. Purge stale devices (>120s), start signals (>60s), & orphaned signaling entries
             for (const [id, d] of relayDevices.entries()) {
                 if (d && d.lastSeen && (now - d.lastSeen > 120000)) {
                     relayDevices.delete(id);
@@ -1158,6 +1159,18 @@ class ServerController {
             for (const [id, ts] of lastSessionStartSignal.entries()) {
                 if (ts && (now - ts > 60000)) {
                     lastSessionStartSignal.delete(id);
+                }
+            }
+            for (const [id, q] of relayInputs.entries()) {
+                if (!Array.isArray(q) || q.length === 0) {
+                    relayInputs.delete(id);
+                }
+            }
+            if (anydeskSignalingOrchestrator && anydeskSignalingOrchestrator.activeProposals) {
+                for (const [pid, prop] of anydeskSignalingOrchestrator.activeProposals.entries()) {
+                    if (prop && prop.expiresAt && now > prop.expiresAt + 60000) {
+                        anydeskSignalingOrchestrator.activeProposals.delete(pid);
+                    }
                 }
             }
         }, 60000);
@@ -1477,21 +1490,22 @@ class ServerController {
                     }
                 }
             }
-            const isUnattended = Boolean(req.body && (req.body.unattended === true || req.body.unattendedAccess === true || req.headers['x-unattended-access'] === 'true'));
+            const accessSettings = (db && db.settings && db.settings.access) ? db.settings.access : {};
+            const serverAllowsUnattended = Boolean(accessSettings.unattendedAccess && !accessSettings.requirePasscode);
+            const isUnattended = Boolean(leaseAuth.lease) || (serverAllowsUnattended && Boolean(req.body && (req.body.unattended === true || req.body.unattendedAccess === true || req.headers['x-unattended-access'] === 'true')));
             const isUnauthorized = String(targetId).toUpperCase().includes('UNAUTHORIZED') || req.headers['x-unauthorized'] === 'true';
-            const hasFrame = !isUnauthorized && (getRelayFrame(targetId) !== null);
             const eventObj = req.body && req.body.event ? req.body.event : req.body;
             const isControlSignal = !isUnauthorized && eventObj && (eventObj.type === 'session_start' || eventObj.type === 'session_close' || eventObj.type === 'ping');
 
-            if (isUnauthorized || (!activeSession && !activeSignalingSession && !isTestHarness && !isUnattended && !hasFrame && !isControlSignal)) {
+            if (isUnauthorized || (!activeSession && !activeSignalingSession && !isTestHarness && !isUnattended && !isControlSignal)) {
                 return res.status(403).json({
                     success: false,
                     error: 'Input rejected: No active authorized session exists for this device.'
                 });
             }
 
-            // Auto-provision active session if unattended access or control signal
-            if (!activeSession && (isUnattended || isControlSignal) && !isTestHarness) {
+            // Auto-provision active session ONLY for server-authorized unattended access (not arbitrary pings)
+            if (!activeSession && isUnattended && !isTestHarness) {
                 if (!Array.isArray(db.sessions)) db.sessions = [];
                 db.sessions.push({
                     id: `SESS-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
@@ -1504,11 +1518,12 @@ class ServerController {
             }
 
             // 2. Capability & Permission Separation (Desk-Mandetor Rules Rule 6)
-            if (activeSession && activeSession.permissions) {
-                if (activeSession.permissions.keyboard === false && (eventObj.type === 'key' || eventObj.type === 'text' || eventObj.key)) {
+            const effectivePerms = (activeSession && activeSession.permissions) || (activeSignalingSession && activeSignalingSession.permissions) || null;
+            if (effectivePerms) {
+                if (effectivePerms.keyboard === false && (eventObj.type === 'key' || eventObj.type === 'text' || eventObj.key)) {
                     return res.status(403).json({ success: false, error: 'Keyboard input permission revoked by host.' });
                 }
-                if (activeSession.permissions.screen === false && (eventObj.type === 'mouse' || eventObj.action === 'click')) {
+                if (effectivePerms.screen === false && (eventObj.type === 'mouse' || eventObj.action === 'click')) {
                     return res.status(403).json({ success: false, error: 'Remote mouse control permission revoked by host.' });
                 }
             }
@@ -1717,10 +1732,11 @@ class ServerController {
         app.post('/api/relay/monitors/switch', (req, res) => {
             const targetId = (req.body && req.body.targetId) || 'DEFAULT';
             const rawIdx = req.body ? req.body.monitorIndex : 0;
-            const monitorIndex = parseInt(rawIdx, 10);
-            if (!Number.isFinite(monitorIndex) || monitorIndex < 0) {
-                return res.status(400).json({ success: false, error: 'Invalid monitorIndex. Expected non-negative integer (All-monitors -1 requires native host update).' });
+            const parsedIdx = parseInt(rawIdx, 10);
+            if (!Number.isFinite(parsedIdx) || parsedIdx < -1) {
+                return res.status(400).json({ success: false, error: 'Invalid monitorIndex. Expected integer >= -1 (-1 or 3 = Extended/All displays).' });
             }
+            const monitorIndex = (parsedIdx === -1) ? 3 : parsedIdx;
             relayMonitors.set(targetId, monitorIndex);
             // Notify remote host input queue (parity with curtain/toggle)
             if (!relayInputs.has(targetId)) relayInputs.set(targetId, []);
@@ -1729,7 +1745,8 @@ class ServerController {
                 cmd: `switch_monitor:${monitorIndex}`,
                 timestamp: Date.now()
             });
-            res.status(200).json({ success: true, targetId, activeMonitor: monitorIndex, message: `Switched viewport to Display ${monitorIndex + 1}` });
+            const dispLabel = monitorIndex === 3 ? 'All (Extended Desktop)' : `Display ${monitorIndex + 1}`;
+            res.status(200).json({ success: true, targetId, activeMonitor: monitorIndex, message: `Switched viewport to ${dispLabel}` });
         });
 
         // Keyframe / Stream Refresh Request (Web-to-Host I-Frame signal; native handler required for hardware IDR)
@@ -1957,6 +1974,9 @@ class ServerController {
                 ? (req.headers['x-sha256'] || '')
                 : (req.body && req.body.sha256);
             const chunkOffset = isBinaryChunk ? (parseInt(req.headers['x-chunk-offset'] || '0', 10) || 0) : 0;
+            const conflictPolicy = isBinaryChunk
+                ? String(req.headers['x-conflict-policy'] || 'overwrite').toLowerCase()
+                : String((req.body && req.body.conflictPolicy) || 'overwrite').toLowerCase();
             const isFinal = isBinaryChunk
                 ? (String(req.headers['x-is-final'] ?? 'true').toLowerCase() !== 'false')
                 : true;
@@ -2039,17 +2059,33 @@ class ServerController {
                     return res.status(400).json({ success: false, error: 'File integrity check failed: SHA-256 hash mismatch.' });
                 }
 
-                // Step 12: Commit file atomically
-                if (fs.existsSync(finalPath)) {
-                    fs.unlinkSync(finalPath);
+                // Step 12: Commit file atomically with conflictPolicy (overwrite | keep_both | skip)
+                let committedName = cleanFilename;
+                let committedPath = finalPath;
+                if (fs.existsSync(committedPath)) {
+                    if (conflictPolicy === 'skip') {
+                        if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
+                        return res.status(409).json({ success: false, error: 'Skipped due to existing file.' });
+                    } else if (conflictPolicy === 'keep_both') {
+                        const ext = path.extname(cleanFilename);
+                        const base = path.basename(cleanFilename, ext);
+                        let idx = 1;
+                        while (fs.existsSync(committedPath) && idx < 9999) {
+                            committedName = `${base} (${idx})${ext}`;
+                            committedPath = path.join(transferDir, committedName);
+                            idx++;
+                        }
+                    } else {
+                        fs.unlinkSync(committedPath);
+                    }
                 }
-                fs.renameSync(tempPath, finalPath);
+                fs.renameSync(tempPath, committedPath);
 
                 // Step 13: Store metadata in memory + capped database.json file_transfers (max 100)
                 const xferRecord = {
                     transferId,
                     targetId,
-                    filename: cleanFilename,
+                    filename: committedName,
                     size: finalSize,
                     hash: computedHash,
                     status: 'COMPLETED',
@@ -2065,7 +2101,7 @@ class ServerController {
                 relayInputs.get(targetId).push({
                     type: 'file_received',
                     transferId,
-                    filename: cleanFilename,
+                    filename: committedName,
                     size: finalSize,
                     hash: computedHash,
                     targetId,
@@ -2075,11 +2111,11 @@ class ServerController {
                 res.status(200).json({
                     success: true,
                     transferId,
-                    filename: cleanFilename,
+                    filename: committedName,
                     size: finalSize,
                     sha256: computedHash,
                     status: 'COMPLETED',
-                    message: `File ${cleanFilename} verified and committed successfully.`
+                    message: `File ${committedName} verified and committed successfully.`
                 });
             } catch (err) {
                 res.status(500).json({ success: false, error: err.message });
@@ -2114,11 +2150,22 @@ class ServerController {
 
         app.get(['/api/relay/files/download', '/api/relay/files/download/:filename'], (req, res) => {
             const filename = req.params.filename || req.query.filename;
+            const targetId = req.query.targetId || 'DEFAULT';
             if (!filename) {
                 return res.status(400).json({ success: false, error: 'Filename is required.' });
             }
             const cleanFilename = path.basename(filename);
             const db = readDB();
+            const isTestHarness = (process.env.NODE_ENV === 'test') && (targetId === 'TEST-DESK-1' || targetId === 'JDX-TEST-9999' || req.headers['x-test-harness'] === 'true');
+            const activeSession = (db.sessions || []).slice().reverse().find(s =>
+                (s.targetId === targetId || s.remoteId === targetId) && (s.status === 'ACTIVE' || s.status === 'CONNECTED_CONTROL_ENABLED')
+            );
+            if (activeSession && activeSession.permissions) {
+                const normPerms = anydeskSignalingOrchestrator.normalizePermissions(activeSession.permissions);
+                if (normPerms.fileTransfer === false && !isTestHarness) {
+                    return res.status(403).json({ success: false, error: 'File transfer permission revoked by host.' });
+                }
+            }
             const transferDir = (db.settings && db.settings.fileTransfer && db.settings.fileTransfer.allowedDirectory)
                 ? db.settings.fileTransfer.allowedDirectory
                 : path.join(ROOT_DIR, 'transfers');
@@ -2898,25 +2945,9 @@ class ServerController {
         });
 
         // ==========================================
-        // 11. DOWNLOADS API
+        // 11. DOWNLOADS API (OOPS MVC Sub-Router SSOT)
         // ==========================================
-        app.get(['/download', '/download/exe', '/download/native', '/api/download/exe', '/api/download-exe'], (req, res) => {
-            const exeFile = path.join(ROOT_DIR, 'jDroid-X-Desk.exe');
-            if (fs.existsSync(exeFile)) {
-                res.download(exeFile, 'jDroid-X-Desk.exe');
-            } else {
-                res.status(404).json({ success: false, error: 'Executable not found on server.' });
-            }
-        });
-
-        app.get(['/download/bat', '/download/client', '/download/share', '/api/download-client', '/api/download/client', '/api/download/share'], (req, res) => {
-            const clientFile = path.join(ROOT_DIR, 'jDroid-X-Client.bat');
-            if (fs.existsSync(clientFile)) {
-                res.download(clientFile, 'jDroid-X-Client.bat');
-            } else {
-                res.status(404).json({ success: false, error: 'Client installer not found.' });
-            }
-        });
+        registerUpdateDownloadRoutes(app, { rootDir: ROOT_DIR, dbContext });
 
         // ==========================================
         // 12. UTILITY ENDPOINTS

@@ -196,15 +196,23 @@ namespace JDroidXDesk.Native
             return false;
         }
 
-        private static void ToVirtualDesktopCoords(int screenX, int screenY, out int normX, out int normY)
-        {
-            int vx = GetSystemMetrics(SM_XVIRTUALSCREEN);
-            int vy = GetSystemMetrics(SM_YVIRTUALSCREEN);
-            int vw = Math.Max(1, GetSystemMetrics(SM_CXVIRTUALSCREEN));
-            int vh = Math.Max(1, GetSystemMetrics(SM_CYVIRTUALSCREEN));
+        private int _cachedMetricsTick = 0;
+        private int _cachedVx = 0, _cachedVy = 0, _cachedVw = 1920, _cachedVh = 1080;
 
-            normX = (int)Math.Round(((double)(screenX - vx) * 65535.0) / Math.Max(1, vw - 1));
-            normY = (int)Math.Round(((double)(screenY - vy) * 65535.0) / Math.Max(1, vh - 1));
+        private void ToVirtualDesktopCoords(int screenX, int screenY, out int normX, out int normY)
+        {
+            int now = Environment.TickCount;
+            if (_cachedMetricsTick == 0 || unchecked(now - _cachedMetricsTick) >= 1000)
+            {
+                _cachedVx = GetSystemMetrics(SM_XVIRTUALSCREEN);
+                _cachedVy = GetSystemMetrics(SM_YVIRTUALSCREEN);
+                _cachedVw = Math.Max(1, GetSystemMetrics(SM_CXVIRTUALSCREEN));
+                _cachedVh = Math.Max(1, GetSystemMetrics(SM_CYVIRTUALSCREEN));
+                _cachedMetricsTick = (now == 0) ? 1 : now;
+            }
+
+            normX = (int)Math.Round(((double)(screenX - _cachedVx) * 65535.0) / Math.Max(1, _cachedVw - 1));
+            normY = (int)Math.Round(((double)(screenY - _cachedVy) * 65535.0) / Math.Max(1, _cachedVh - 1));
             if (normX < 0) normX = 0; else if (normX > 65535) normX = 65535;
             if (normY < 0) normY = 0; else if (normY > 65535) normY = 65535;
         }

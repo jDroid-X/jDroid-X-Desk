@@ -28,7 +28,7 @@ namespace JDroidXDesk.Native
         private void ViewportCanvas_Paint(object sender, PaintEventArgs e)
         {
             Graphics g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.SmoothingMode = SmoothingMode.HighSpeed;
 
             int cw = viewportCanvas.Width;
             int ch = viewportCanvas.Height;
@@ -92,22 +92,9 @@ namespace JDroidXDesk.Native
                     return;
                 }
 
-                // 2. Live Remote Screen Stream via Colab Relay (Thread-Safe Clone & Draw)
-                Image frameToDraw = null;
-                lock (frameLock)
+                // 2. Live Remote Screen Stream via Colab Relay (Zero-Clone SSOT Renderer)
+                if (DrawLatestRemoteFrame(g, cw, ch))
                 {
-                    if (latestRemoteFrame != null)
-                    {
-                        try { frameToDraw = (Image)latestRemoteFrame.Clone(); } catch { }
-                    }
-                }
-
-                if (frameToDraw != null)
-                {
-                    using (frameToDraw)
-                    {
-                        DrawScaledImage(g, frameToDraw, cw, ch);
-                    }
                     PaintWhiteboardOverlay(g, cw, ch);
                     using (SolidBrush bBg = new SolidBrush(Color.FromArgb(170, 15, 23, 42)))
                     using (SolidBrush bGreen = new SolidBrush(Color.FromArgb(16, 185, 129)))
@@ -376,12 +363,6 @@ namespace JDroidXDesk.Native
                 g.DrawString("  2. Or open https://desk.jdroid-x.com on another monitor/device.", fSub, bMuted, cardX + 24, cardY + 162);
                 g.DrawString("Keyboard/mouse relay pipelines remain active. Click '✕ Disconnect' to return.", fCode, bAmber, cardX + 24, cardY + 196);
             }
-        }
-
-        private void DrawScaledImage(Graphics g, Image img, int cw, int ch)
-        {
-            Rectangle rect = GetDisplayedFrameRect(img.Width, img.Height, cw, ch, smartFitMode);
-            g.DrawImage(img, rect.X, rect.Y, rect.Width, rect.Height);
         }
 
         private void ViewportCanvas_MouseClick(object sender, MouseEventArgs e)

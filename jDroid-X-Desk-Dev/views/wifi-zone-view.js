@@ -136,6 +136,59 @@
             header.appendChild(idBadge);
             wrap.appendChild(header);
 
+            const locRow = document.createElement('div');
+            locRow.style.cssText = 'display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px;';
+            const locIn = document.createElement('input');
+            locIn.type = 'text';
+            locIn.value = this.zoneData.locationTag || '';
+            locIn.placeholder = 'Location Tag (e.g. Office-2F-Lab)';
+            locIn.style.cssText = 'padding:3px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;flex:1;min-width:150px;';
+            const trustSel = document.createElement('select');
+            trustSel.style.cssText = 'padding:3px 6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;background:#fff;';
+            for (const g of ['Personal', 'Team', 'Public-Hidden']) {
+                const opt = document.createElement('option');
+                opt.value = g;
+                opt.textContent = g;
+                if ((this.zoneData.trustGroup || 'Personal') === g) opt.selected = true;
+                trustSel.appendChild(opt);
+            }
+            const saveBtn = document.createElement('button');
+            saveBtn.type = 'button';
+            saveBtn.textContent = 'Save Zone';
+            saveBtn.style.cssText = 'padding:3px 10px;border:1px solid #0284c7;background:#0284c7;color:#fff;border-radius:6px;font-size:12px;cursor:pointer;';
+            saveBtn.addEventListener('click', () => {
+                saveBtn.disabled = true;
+                this.updateLocationTag(locIn.value, trustSel.value)
+                    .then(() => this.renderZonePanel(containerEl, onSelectDeskId))
+                    .finally(() => { saveBtn.disabled = false; });
+            });
+            locRow.appendChild(locIn);
+            locRow.appendChild(trustSel);
+            locRow.appendChild(saveBtn);
+            wrap.appendChild(locRow);
+
+            if (this.zoneData.deviceTypes) {
+                const filterBar = document.createElement('div');
+                filterBar.style.cssText = 'display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px;';
+                const addFilterBtn = (code, label) => {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    const active = this.activeFilterType === code;
+                    btn.style.cssText = `padding:2px 7px;border-radius:999px;font-size:11px;border:1px solid ${active ? '#0284c7' : '#cbd5e1'};background:${active ? '#e0f2fe' : '#fff'};color:${active ? '#0369a1' : '#334155'};cursor:pointer;`;
+                    btn.textContent = label;
+                    btn.addEventListener('click', () => {
+                        this.activeFilterType = code;
+                        this.refresh().then(() => this.renderZonePanel(containerEl, onSelectDeskId));
+                    });
+                    filterBar.appendChild(btn);
+                };
+                addFilterBtn('', 'All');
+                for (const [c, meta] of Object.entries(this.zoneData.deviceTypes)) {
+                    addFilterBtn(c, `${meta.icon} ${meta.label}`);
+                }
+                wrap.appendChild(filterBar);
+            }
+
             const peers = (this.peersData && Array.isArray(this.peersData.sameWifi)) ? this.peersData.sameWifi : [];
             const list = document.createElement('div');
             list.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;';
@@ -173,7 +226,16 @@
         document.addEventListener('DOMContentLoaded', () => {
             if (!global.wifiZoneView) {
                 global.wifiZoneView = new WifiZoneView();
-                global.wifiZoneView.registerBrowserClient().then(() => global.wifiZoneView.refresh());
+                const mountEl = document.getElementById('jdx-same-wifi-zone-mount');
+                const onSelect = (deskId) => {
+                    const pIn = document.getElementById('portal-target-id-input');
+                    const cIn = document.getElementById('target-id-input');
+                    if (pIn) { pIn.value = deskId; pIn.dispatchEvent(new Event('input', { bubbles: true })); }
+                    if (cIn) { cIn.value = deskId; cIn.dispatchEvent(new Event('input', { bubbles: true })); }
+                };
+                global.wifiZoneView.registerBrowserClient()
+                    .then(() => global.wifiZoneView.refresh())
+                    .then(() => { if (mountEl) global.wifiZoneView.renderZonePanel(mountEl, onSelect); });
             }
         });
     }

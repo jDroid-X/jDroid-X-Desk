@@ -736,6 +736,7 @@ namespace JDroidXDesk.Native
                         Dictionary<string, object> resp = new Dictionary<string, object>();
                         resp["success"] = true;
                         resp["devices"] = devs;
+                        resp["data"] = devs;
                         SendJsonResponse(stream, 200, serializer.Serialize(resp));
                         return;
                     }
@@ -909,6 +910,7 @@ namespace JDroidXDesk.Native
                         }
                         if (fData != null && fData.Length > 0)
                         {
+                            RecordViewerActivity(tid);
                             SendBinaryResponse(stream, 200, "image/jpeg", fData);
                         }
                         else
@@ -945,6 +947,7 @@ namespace JDroidXDesk.Native
                                 foreach (var kvp in _base64Frames) { b64 = kvp.Value; break; }
                             }
                         }
+                        if (!string.IsNullOrEmpty(b64)) RecordViewerActivity(tid);
                         Dictionary<string, object> resp = new Dictionary<string, object>();
                         resp["success"] = true;
                         resp["frame"] = b64;
@@ -975,6 +978,7 @@ namespace JDroidXDesk.Native
 
                         byte[] lastSentFrame = null;
                         Stopwatch pingSw = Stopwatch.StartNew();
+                        RecordViewerActivity(tid);
 
                         while (_isRunning && client.Connected)
                         {
@@ -1011,6 +1015,7 @@ namespace JDroidXDesk.Native
                                 stream.Write(pktHeader, 0, 8);
                                 stream.Write(currentFrame, 0, currentFrame.Length);
                                 stream.Flush();
+                                RecordViewerActivity(tid);
                                 pingSw.Restart();
                             }
                             else
@@ -1024,6 +1029,7 @@ namespace JDroidXDesk.Native
                                     pingPkt[3] = (byte)'G';
                                     stream.Write(pingPkt, 0, 8);
                                     stream.Flush();
+                                    RecordViewerActivity(tid);
                                     pingSw.Restart();
                                 }
                                 lock (_syncLock)
@@ -1278,6 +1284,7 @@ namespace JDroidXDesk.Native
                         string localExe = Application.ExecutablePath;
                         long sz = 0;
                         string buildTimeUtc = "";
+                        string exeSha256 = "";
                         try
                         {
                             if (File.Exists(localExe))
@@ -1285,6 +1292,7 @@ namespace JDroidXDesk.Native
                                 FileInfo fi = new FileInfo(localExe);
                                 sz = fi.Length;
                                 buildTimeUtc = fi.LastWriteTimeUtc.ToString("o");
+                                exeSha256 = AutoUpdateManager.ComputeFileSha256(localExe) ?? "";
                             }
                         }
                         catch { }
@@ -1296,6 +1304,7 @@ namespace JDroidXDesk.Native
                         vInfo["version"] = asmVer;
                         vInfo["exeSize"] = sz;
                         vInfo["exeSizeKb"] = sz / 1024;
+                        vInfo["sha256"] = exeSha256;
                         vInfo["buildTimeUtc"] = buildTimeUtc;
                         vInfo["downloadUrl"] = "/api/download-exe";
                         vInfo["timestamp"] = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalSeconds;
@@ -1766,7 +1775,7 @@ namespace JDroidXDesk.Native
                    "img.addEventListener('mousedown', function(e) { sendInput('down', e); e.preventDefault(); });\r\n" +
                    "img.addEventListener('mouseup', function(e) { sendInput('up', e); e.preventDefault(); });\r\n" +
                    "img.addEventListener('dblclick', function(e) { sendInput('dblclick', e); e.preventDefault(); });\r\n" +
-                   "img.addEventListener('mousemove', function(e) { var now = Date.now(); if (now - lastMoveTs >= 25) { lastMoveTs = now; sendInput('move', e); } });\r\n" +
+                   "img.addEventListener('mousemove', function(e) { var now = Date.now(); if (now - lastMoveTs >= 16) { lastMoveTs = now; sendInput('move', e); } });\r\n" +
                    "img.addEventListener('wheel', function(e) { sendInput('wheel', e); e.preventDefault(); }, { passive: false });\r\n" +
                    "var tStartX = 0, tStartY = 0, tLastX = 0, tLastY = 0, tMoved = false, lpTimer = null, twoFingerY = 0;\r\n" +
                    "img.addEventListener('touchstart', function(e) {\r\n" +
@@ -1794,7 +1803,7 @@ namespace JDroidXDesk.Native
                    "  if (e.touches.length !== 1) return;\r\n" +
                    "  var t = e.touches[0];\r\n" +
                    "  if (Math.hypot(t.clientX - tStartX, t.clientY - tStartY) > 10) { tMoved = true; clearTimeout(lpTimer); }\r\n" +
-                   "  var now = Date.now(); if (now - lastMoveTs < 25) return; lastMoveTs = now;\r\n" +
+                   "  var now = Date.now(); if (now - lastMoveTs < 16) return; lastMoveTs = now;\r\n" +
                    "  if (touchMode === 'trackpad') {\r\n" +
                    "    var fw = img.naturalWidth || 1280, fh = img.naturalHeight || 720;\r\n" +
                    "    cursorX = Math.max(0, Math.min(fw, Math.round(cursorX + (t.clientX - tLastX) * 1.6)));\r\n" +

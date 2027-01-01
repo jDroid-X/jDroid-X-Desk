@@ -410,15 +410,25 @@ class AppController {
         return { valid: true, formattedId, checksumWarning };
     }
 
+    _formatRecentDeskId(deskId) {
+        const raw = String(deskId || '').trim();
+        if (!raw) return '';
+        if (window.DeskIdentityCodec && typeof window.DeskIdentityCodec.formatDeskId === 'function') {
+            return window.DeskIdentityCodec.formatDeskId(raw);
+        }
+        return raw.toUpperCase();
+    }
+
     recordRecentDeskId(deskId) {
-        const clean = String(deskId || '').trim().toUpperCase();
+        const clean = this._formatRecentDeskId(deskId);
         if (!clean || this.validateTargetNotSelf(clean)) return;
+        const cleanDigits = clean.replace(/\D/g, '') || clean;
         let list = [];
         try {
             const parsed = JSON.parse(localStorage.getItem('jdx_recent_desk_ids') || '[]');
-            if (Array.isArray(parsed)) list = parsed;
+            if (Array.isArray(parsed)) list = parsed.map(x => this._formatRecentDeskId(x)).filter(Boolean);
         } catch (_) { list = []; }
-        list = [clean, ...list.filter(x => String(x || '').toUpperCase() !== clean)].slice(0, 15);
+        list = [clean, ...list.filter(x => (x.replace(/\D/g, '') || x) !== cleanDigits)].slice(0, 15);
         try {
             localStorage.setItem('jdx_recent_desk_ids', JSON.stringify(list));
             localStorage.setItem('jdx_last_connected_desk_id', clean);
@@ -446,7 +456,9 @@ class AppController {
             input.parentElement?.appendChild(dl);
         }
         dl.innerHTML = '';
-        list.forEach(id => {
+        list.forEach(rawId => {
+            const id = this._formatRecentDeskId(rawId);
+            if (!id) return;
             const opt = document.createElement('option');
             opt.value = id;
             dl.appendChild(opt);
@@ -471,10 +483,8 @@ class AppController {
         this.bindNavigation();
         this.bindModals();
         this.bindThemeToggle();
-        this.bindRemoteConnectLogic();
         this.bindSettingsEvents();
         this.bindLoginGate();
-        this.initAppParitySupervisor();
 
         // Fetch hardware ID for local host; generate unique persistent Desk ID for remote URL clients
         const isLocalHostBrowser = (typeof window !== 'undefined') &&
@@ -594,6 +604,8 @@ class AppController {
         const portalPassEl = document.getElementById('portal-local-one-time-pass');
         if (portalPassEl && this.systemModel.passcode) portalPassEl.textContent = this.systemModel.passcode;
 
+        this.bindRemoteConnectLogic();
+        this.initAppParitySupervisor();
         this.bindControlDockEvents();
 
         // Dynamic Gateway Route and Ingress Mapping (Replace Hardcoded Values per Directive 5)
@@ -1222,12 +1234,20 @@ class AppController {
                 this.updateLifecycleState('REJECTED', fromDesk);
             } else if (type === 'INCOMING_PROPOSAL') {
                 this.traceModel?.addLog('P2P', 'INCOMING_PROPOSAL', `Incoming proposal from ${msg.fromDeskId} (ID: ${msg.proposalId})`);
+                this.currentActiveInvite = {
+                    id: msg.proposalId,
+                    sourceId: msg.fromDeskId || 'Remote Operator',
+                    targetId: this.getLocalDeviceId() || this.systemModel?.deviceId,
+                    isSignalingProposal: true,
+                    permissions: msg.permissions || { screen: true, keyboard: true, clipboard: true }
+                };
                 const incomingModal = document.getElementById('anydesk-incoming-modal');
                 const portalIncomingCard = document.getElementById('portal-incoming-alert');
                 const portalIncomingSrc = document.getElementById('portal-incoming-source-id');
                 const srcLabel = document.getElementById('incoming-source-id');
                 if (portalIncomingSrc) portalIncomingSrc.textContent = msg.fromDeskId || 'Remote Operator';
                 if (srcLabel) srcLabel.textContent = msg.fromDeskId || 'Remote Operator';
+                this.syncIncomingDeskModeCheckboxes?.(msg.fromDeskId || '');
                 const isPortalMode = document.body.classList.contains('portal-mode') ||
                     (document.getElementById('landing-portal-wrapper') && document.getElementById('landing-portal-wrapper').style.display !== 'none');
                 if (isPortalMode && portalIncomingCard) {
@@ -1890,7 +1910,7 @@ class AppController {
                         startupMode: document.getElementById('ad-set-startup-mode')?.value || 'mini',
                         autoUpdate: document.getElementById('ad-set-auto-update')?.checked !== false,
                         updateChannel: document.getElementById('ad-set-update-channel')?.value || 'stable',
-                        githubDownloadUrl: document.getElementById('ad-conn-github-url')?.value.trim() || 'https://github.com/jDroid-X/jDroid-X-Desk/raw/main/jDroid-X-Desk.exe',
+                        githubDownloadUrl: document.getElementById('ad-conn-github-url')?.value.trim() || this.resolveExeDownloadUrl(),
                         nativeCompanionPort: parseInt(document.getElementById('ad-conn-relay-port')?.value || '8088', 10),
                         targetReleaseVersion: document.getElementById('ad-conn-release-ver')?.value.trim() || this.liveAppVersion || this.settingsModel?.general?.targetReleaseVersion || '2.5.5.22',
                         screenshotDefault: document.getElementById('ad-ss-default')?.checked !== false,
@@ -1914,7 +1934,7 @@ class AppController {
                         heartbeatIntervalMs: Math.max(1000, parseInt(document.getElementById('ad-conn-heartbeat-ms')?.value || '15000', 10)),
                         supervisorIntervalMs: Math.max(1000, parseInt(document.getElementById('ad-conn-supervisor-ms')?.value || '8000', 10)),
                         targetReleaseVersion: document.getElementById('ad-conn-release-ver')?.value.trim() || this.liveAppVersion || this.settingsModel?.connection?.targetReleaseVersion || '2.5.5.22',
-                        githubDownloadUrl: document.getElementById('ad-conn-github-url')?.value.trim() || 'https://github.com/jDroid-X/jDroid-X-Desk/raw/main/jDroid-X-Desk.exe',
+                        githubDownloadUrl: document.getElementById('ad-conn-github-url')?.value.trim() || this.resolveExeDownloadUrl(),
                         stunServers: (document.getElementById('ad-conn-stun-servers')?.value || '')
                             .split(',')
                             .map(s => s.trim())
@@ -2013,6 +2033,10 @@ class AppController {
                             touchMoveThrottleMs: scopeKey === 'global' ? editedProfile.touchMoveThrottleMs : (prevDisp.touchMoveThrottleMs || 25),
                             pinchMaxZoom: scopeKey === 'global' ? editedProfile.pinchMaxZoom : (prevDisp.pinchMaxZoom || 3.0),
                             autoHideNavInLandscapeStream: scopeKey === 'global' ? editedProfile.autoHideNavInLandscapeStream : (prevDisp.autoHideNavInLandscapeStream !== false),
+                            defaultDeskConnectionType: document.getElementById('ad-disp-desk-conn-type')?.value || prevDisp.defaultDeskConnectionType || 'primary',
+                            promptDeskTypeOnConnect: document.getElementById('ad-disp-prompt-desk-type') ? document.getElementById('ad-disp-prompt-desk-type').checked : (prevDisp.promptDeskTypeOnConnect !== false),
+                            rememberDeskTypePerDevice: document.getElementById('ad-disp-remember-desk-type') ? document.getElementById('ad-disp-remember-desk-type').checked : (prevDisp.rememberDeskTypePerDevice !== false),
+                            deviceDeskProfiles: prevDisp.deviceDeskProfiles || {},
                             groupProfiles: prevGroupProfiles
                         };
                     })(),
@@ -3602,6 +3626,24 @@ class AppController {
                                 // Start High-Speed Remote Stream & Input Engine (Canvas Fallback)
                                 this.startRemoteStreamLoop(formattedId);
                                 this.startChatSyncLoop(formattedId);
+
+                                // Apply remembered or default Multi-Screen / Extended Desktop mode for this device
+                                try {
+                                    const dispCfg = this.settingsModel?.display || {};
+                                    const peerKey = String(formattedId || '').replace(/\D/g, '') || formattedId;
+                                    const rememberedProf = (dispCfg.rememberDeskTypePerDevice !== false && dispCfg.deviceDeskProfiles) ? dispCfg.deviceDeskProfiles[peerKey] : null;
+                                    const targetDeskType = (rememberedProf && rememberedProf.autoFollowNextTime && rememberedProf.deskConnectionType)
+                                        ? rememberedProf.deskConnectionType
+                                        : (dispCfg.defaultDeskConnectionType || 'primary');
+                                    const targetMonIdx = targetDeskType === 'extended' ? 3 : (targetDeskType === 'secondary' ? 1 : 0);
+                                    if (targetMonIdx !== 0) {
+                                        apiFetch('/api/relay/monitors/switch', {
+                                            method: 'POST',
+                                            headers: { 'Content-Type': 'application/json' },
+                                            body: JSON.stringify({ targetId: formattedId, monitorIndex: targetMonIdx })
+                                        }).catch(() => {});
+                                    }
+                                } catch (_) {}
                             } else if (inv.status === 'REJECTED') {
                                 clearInterval(this.sessionInvitePollInterval);
                                 this.sessionInvitePollInterval = null;
@@ -3750,7 +3792,7 @@ class AppController {
                         apiFetch('/api/relay/disconnect', {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ targetId: activeId, reason: 'Viewer closed session' })
+                            body: JSON.stringify({ targetId: activeId, sourceId: this.getLocalDeviceId(), reason: 'Viewer closed session' })
                         }).catch(() => {});
                     } catch (_) {}
                 }
@@ -3995,6 +4037,7 @@ class AppController {
         const showIncomingPrompt = (invite) => {
             currentActiveInvite = invite;
             const srcId = invite.sourceId || 'Remote Operator';
+            this.syncIncomingDeskModeCheckboxes?.(srcId);
 
             const isPortalMode = document.body.classList.contains('portal-mode') || 
                 (document.getElementById('landing-portal-wrapper') && document.getElementById('landing-portal-wrapper').style.display !== 'none');
@@ -4147,6 +4190,42 @@ class AppController {
 
                     // Launch Host Screen Sharing (WebRTC + Canvas HTTP Relay)
                     this.startHostScreenCapture(callerId, grantedPerms);
+
+                    // Apply & optionally remember Multi-Screen / Extended Desktop connection type
+                    try {
+                        const deskType = document.getElementById('portal-incoming-desk-extended')?.checked
+                            ? 'extended'
+                            : (document.getElementById('portal-incoming-desk-secondary')?.checked ? 'secondary' : 'primary');
+                        const rememberDesk = document.getElementById('portal-incoming-desk-remember')?.checked !== false;
+                        const monIdx = deskType === 'extended' ? 3 : (deskType === 'secondary' ? 1 : 0);
+                        apiFetch('/api/relay/monitors/switch', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ targetId: callerId, monitorIndex: monIdx })
+                        }).catch(() => {});
+                        if (rememberDesk && callerId) {
+                            const peerKey = String(callerId).replace(/\D/g, '') || callerId;
+                            const prevDisp = this.settingsModel?.display || {};
+                            const nextProfiles = Object.assign({}, prevDisp.deviceDeskProfiles || {});
+                            nextProfiles[peerKey] = {
+                                deskId: peerKey,
+                                deskConnectionType: deskType,
+                                monitorIndex: deskType === 'extended' ? -1 : (deskType === 'secondary' ? 1 : 0),
+                                autoFollowNextTime: true,
+                                updatedAt: new Date().toISOString()
+                            };
+                            if (this.settingsModel && this.settingsModel.display) {
+                                this.settingsModel.display.deviceDeskProfiles = nextProfiles;
+                            }
+                            const profCountEl = document.getElementById('ad-disp-desk-profiles-count');
+                            if (profCountEl) profCountEl.textContent = String(Object.keys(nextProfiles).length);
+                            apiFetch('/api/settings', {
+                                method: 'PUT',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ display: { deviceDeskProfiles: nextProfiles } })
+                            }).catch(() => {});
+                        }
+                    } catch (_) {}
                 } else {
                     const errMsg = (data && data.error) ? data.error : 'Failed to accept invitation.';
                     this.view.showToast('error', 'Accept Failed', errMsg);
@@ -4292,6 +4371,14 @@ class AppController {
                 let lastData = null;
 
                 try {
+                    let fileSha256 = '';
+                    if (window.crypto && window.crypto.subtle && totalBytes <= 50 * 1024 * 1024) {
+                        try {
+                            const fullArr = await selectedFile.arrayBuffer();
+                            const digest = await window.crypto.subtle.digest('SHA-256', fullArr);
+                            fileSha256 = Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+                        } catch (_) {}
+                    }
                     do {
                         if (this._abortTransfer) return;
                         const end = Math.min(totalBytes, offset + CHUNK_SIZE);
@@ -4300,16 +4387,19 @@ class AppController {
                         if (this._abortTransfer) return;
                         const isFinal = end >= totalBytes;
 
+                        const chunkHeaders = {
+                            'Content-Type': 'application/octet-stream',
+                            'X-Transfer-Id': transferId,
+                            'X-Target-Id': targetId,
+                            'X-File-Name': encodeURIComponent(selectedFile.name),
+                            'X-Chunk-Offset': String(offset),
+                            'X-Is-Final': String(isFinal)
+                        };
+                        if (isFinal && fileSha256) chunkHeaders['X-Sha256'] = fileSha256;
+
                         const res = await apiFetch('/api/relay/files/upload', {
                             method: 'POST',
-                            headers: {
-                                'Content-Type': 'application/octet-stream',
-                                'X-Transfer-Id': transferId,
-                                'X-Target-Id': targetId,
-                                'X-File-Name': encodeURIComponent(selectedFile.name),
-                                'X-Chunk-Offset': String(offset),
-                                'X-Is-Final': String(isFinal)
-                            },
+                            headers: chunkHeaders,
                             body: buf
                         });
                         if (this._abortTransfer) return;
@@ -4514,6 +4604,16 @@ class AppController {
         this._lastFrameTimestamp = 0;
         const t0Initial = performance.now();
 
+        const drawToCanvas = (imgSource, w, h) => {
+            if (!canvas || !this._streamActive) return;
+            if (canvas.width !== w || canvas.height !== h) {
+                canvas.width = w;
+                canvas.height = h;
+            }
+            const ctx = canvas.getContext('2d');
+            if (ctx) ctx.drawImage(imgSource, 0, 0);
+        };
+
         const fetchFrame = async () => {
             if (!this._streamActive) return;
 
@@ -4546,13 +4646,10 @@ class AppController {
                         if (keyframeOverlay) keyframeOverlay.classList.add('hidden');
 
                         const imgBitmap = await createImageBitmap(blob);
-                        if (canvas && this._streamActive) {
-                            if (canvas.width !== imgBitmap.width || canvas.height !== imgBitmap.height) {
-                                canvas.width = imgBitmap.width;
-                                canvas.height = imgBitmap.height;
-                            }
-                            const ctx = canvas.getContext('2d');
-                            ctx.drawImage(imgBitmap, 0, 0);
+                        try {
+                            drawToCanvas(imgBitmap, imgBitmap.width, imgBitmap.height);
+                        } finally {
+                            try { imgBitmap.close(); } catch (_) {}
                         }
                     }
                 } else if (res.status === 304) {
@@ -4563,8 +4660,11 @@ class AppController {
                     const keyframeOverlay = document.getElementById('connecting-keyframe-overlay');
                     if (keyframeOverlay) keyframeOverlay.classList.add('hidden');
                 } else if (res.status === 204) {
-                    // Fallback to JSON base64 frame
-                    const jsonRes = await apiFetch(`/api/relay/frame?targetId=${encodeURIComponent(targetId)}${sinceParam}`);
+                    // Fallback to JSON base64 frame (forwarding session token & cache headers)
+                    const jsonRes = await apiFetch(`/api/relay/frame?targetId=${encodeURIComponent(targetId)}${sinceParam}`, {
+                        cache: 'no-store',
+                        headers: frameHeaders
+                    });
                     if (jsonRes.status === 304) {
                         gotFrame = true;
                         lastValidFrameTime = performance.now();
@@ -4582,16 +4682,7 @@ class AppController {
                             if (keyframeOverlay) keyframeOverlay.classList.add('hidden');
 
                             const img = new Image();
-                            img.onload = () => {
-                                if (canvas && this._streamActive) {
-                                    if (canvas.width !== img.naturalWidth || canvas.height !== img.naturalHeight) {
-                                        canvas.width = img.naturalWidth;
-                                        canvas.height = img.naturalHeight;
-                                    }
-                                    const ctx = canvas.getContext('2d');
-                                    ctx.drawImage(img, 0, 0);
-                                }
-                            };
+                            img.onload = () => drawToCanvas(img, img.naturalWidth, img.naturalHeight);
                             img.src = jsonData.frame.startsWith('data:') ? jsonData.frame : `data:image/jpeg;base64,${jsonData.frame}`;
                             frameCount++;
                         }
@@ -4663,7 +4754,7 @@ class AppController {
             }
 
             if (this._streamActive) {
-                this._streamTimer = setTimeout(fetchFrame, 33); // 30 FPS target
+                this._streamTimer = setTimeout(fetchFrame, gotFrame ? 16 : 33); // 60 FPS active / 30 FPS idle
             }
         };
 
@@ -5052,8 +5143,19 @@ class AppController {
         }
     }
 
+    resolveExeDownloadUrl() {
+        const rawUrl = (this.settingsModel?.connection?.githubDownloadUrl || this.settingsModel?.general?.githubDownloadUrl || '').trim();
+        const defaultDevUrl = 'https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main/jDroid-X-Desk-Dev/jDroid-X-Desk.exe';
+        if (!rawUrl ||
+            rawUrl === 'https://github.com/jDroid-X/jDroid-X-Desk/raw/main/jDroid-X-Desk.exe' ||
+            rawUrl === 'https://raw.githubusercontent.com/jDroid-X/jDroid-X-Desk/main/jDroid-X-Desk.exe') {
+            return defaultDevUrl;
+        }
+        return rawUrl;
+    }
+
     _triggerCompanionExeDownload() {
-        const GITHUB_EXE_DOWNLOAD_URL = this.settingsModel?.connection?.githubDownloadUrl || this.settingsModel?.general?.githubDownloadUrl || 'https://github.com/jDroid-X/jDroid-X-Desk/raw/main/jDroid-X-Desk.exe';
+        const GITHUB_EXE_DOWNLOAD_URL = this.resolveExeDownloadUrl();
         const a = document.createElement('a');
         a.href = GITHUB_EXE_DOWNLOAD_URL;
         a.target = '_blank';
@@ -5169,7 +5271,7 @@ class AppController {
         const modalCaller = document.getElementById('native-prompt-caller-id');
         if (modalCaller) modalCaller.textContent = callerId;
 
-        const GITHUB_EXE_DOWNLOAD_URL = this.settingsModel?.connection?.githubDownloadUrl || this.settingsModel?.general?.githubDownloadUrl || 'https://github.com/jDroid-X/jDroid-X-Desk/raw/main/jDroid-X-Desk.exe';
+        const GITHUB_EXE_DOWNLOAD_URL = this.resolveExeDownloadUrl();
         const dlHostEl = document.getElementById('native-download-source-host');
         if (dlHostEl) {
             dlHostEl.textContent = GITHUB_EXE_DOWNLOAD_URL;
@@ -5719,7 +5821,7 @@ class AppController {
         element.addEventListener('mousemove', (e) => {
             if (!this._streamActive || !this._streamTargetId || this._whiteboardEnabled) return;
             const now = performance.now();
-            if (now - lastMove < 25) return; // Throttle to 40 events/sec
+            if (now - lastMove < 16) return; // Throttle to 60 events/sec
             lastMove = now;
             const { x, y, frameW, frameH } = getCoords(e);
             this.sendRemoteInputEvent({ type: 'mouse', action: 'move', x, y, frameW, frameH });
@@ -6725,7 +6827,7 @@ class AppController {
                     const merged = [];
                     const seen = new Set();
                     for (const rawId of [...baseLocal, ...s.general.recentDeskIds]) {
-                        const clean = String(rawId || '').trim();
+                        const clean = this._formatRecentDeskId(rawId);
                         const norm = clean.replace(/\D/g, '') || clean.toUpperCase();
                         if (!clean || seen.has(norm)) continue;
                         seen.add(norm);
@@ -6772,6 +6874,62 @@ class AppController {
                 setVal('ad-disp-target-fps', String(s.display.targetFps || 60));
                 setVal('ad-disp-cloud-max-w', s.display.cloudMaxWidthPx || 1280);
                 setVal('ad-disp-cloud-quality', s.display.cloudJpegQuality || 45);
+                setVal('ad-disp-desk-conn-type', s.display.defaultDeskConnectionType || 'primary');
+                setCheck('ad-disp-prompt-desk-type', s.display.promptDeskTypeOnConnect !== false);
+                setCheck('ad-disp-remember-desk-type', s.display.rememberDeskTypePerDevice !== false);
+                const profCountEl = document.getElementById('ad-disp-desk-profiles-count');
+                if (profCountEl) {
+                    const profMap = s.display.deviceDeskProfiles || {};
+                    profCountEl.textContent = String(Object.keys(profMap).length);
+                }
+                const clearProfBtn = document.getElementById('btn-ad-disp-clear-desk-profiles');
+                if (clearProfBtn && !clearProfBtn._wired) {
+                    clearProfBtn._wired = true;
+                    clearProfBtn.addEventListener('click', async () => {
+                        try {
+                            await apiFetch('/api/settings', {
+                                method: 'PUT',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ display: { deviceDeskProfiles: {} } })
+                            });
+                            if (this.settingsModel?.display) this.settingsModel.display.deviceDeskProfiles = {};
+                            if (profCountEl) profCountEl.textContent = '0';
+                            this.view?.showToast('success', 'Settings Updated', 'Cleared all remembered per-device desk connection modes.');
+                        } catch (_) {}
+                    });
+                }
+                if (!this.syncIncomingDeskModeCheckboxes) {
+                    this.syncIncomingDeskModeCheckboxes = (peerId) => {
+                        const dispCfg = this.settingsModel?.display || {};
+                        const peerKey = String(peerId || '').replace(/\D/g, '') || String(peerId || '');
+                        const rem = (dispCfg.rememberDeskTypePerDevice !== false && dispCfg.deviceDeskProfiles) ? dispCfg.deviceDeskProfiles[peerKey] : null;
+                        const mode = (rem && rem.autoFollowNextTime && rem.deskConnectionType)
+                            ? rem.deskConnectionType
+                            : (dispCfg.defaultDeskConnectionType || 'primary');
+                        const p = document.getElementById('portal-incoming-desk-primary');
+                        const e = document.getElementById('portal-incoming-desk-extended');
+                        const sec = document.getElementById('portal-incoming-desk-secondary');
+                        const r = document.getElementById('portal-incoming-desk-remember');
+                        if (p) p.checked = (mode !== 'extended' && mode !== 'secondary');
+                        if (e) e.checked = (mode === 'extended');
+                        if (sec) sec.checked = (mode === 'secondary');
+                        if (r) r.checked = (dispCfg.rememberDeskTypePerDevice !== false);
+                    };
+                }
+                document.querySelectorAll('.portal-desk-mode-chk').forEach(chk => {
+                    if (chk._wired) return;
+                    chk._wired = true;
+                    chk.addEventListener('change', () => {
+                        if (chk.checked) {
+                            document.querySelectorAll('.portal-desk-mode-chk').forEach(other => {
+                                if (other !== chk) other.checked = false;
+                            });
+                        } else {
+                            const anyChecked = Array.from(document.querySelectorAll('.portal-desk-mode-chk')).some(c => c.checked);
+                            if (!anyChecked) chk.checked = true;
+                        }
+                    });
+                });
                 const applyDispScopeToInputs = (prof) => {
                     setVal('ad-disp-mobile-bp', prof.mobileBreakpointPx || 520);
                     setVal('ad-disp-tablet-bp', prof.tabletBreakpointPx || 768);
@@ -6866,7 +7024,7 @@ class AppController {
                 setVal('ad-conn-heartbeat-ms', conn.heartbeatIntervalMs || 15000);
                 setVal('ad-conn-supervisor-ms', conn.supervisorIntervalMs || 8000);
                 setVal('ad-conn-release-ver', liveVer);
-                setVal('ad-conn-github-url', conn.githubDownloadUrl || s.general?.githubDownloadUrl || 'https://github.com/jDroid-X/jDroid-X-Desk/raw/main/jDroid-X-Desk.exe');
+                setVal('ad-conn-github-url', this.resolveExeDownloadUrl());
                 if (conn.stunServers) {
                     const stunVal = Array.isArray(conn.stunServers) ? conn.stunServers.join(', ') : conn.stunServers;
                     setVal('ad-conn-stun-servers', stunVal);

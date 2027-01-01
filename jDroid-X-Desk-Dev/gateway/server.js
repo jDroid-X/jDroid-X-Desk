@@ -105,7 +105,12 @@ app.use((req, res, next) => {
             }
         }
     }
-    res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+    if (cleanPath === '/' || cleanPath === '/jdroid-x-desk' || cleanPath === '/jdroid-x-desk/' || /\.(html|webmanifest)$/i.test(cleanPath)) {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        res.setHeader('Pragma', 'no-cache');
+    } else {
+        res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+    }
     next();
 });
 
@@ -341,36 +346,8 @@ app.get('/api/gateway/routes', (req, res) => {
     res.status(404).json({ success: false, error: 'Gateway routes registry not found.' });
 });
 
-app.get('/api/version', (req, res) => {
-    const exeFile = path.join(DESK_ROOT, 'jDroid-X-Desk.exe');
-    let exeSize = 0;
-    if (fs.existsSync(exeFile)) {
-        try { exeSize = fs.statSync(exeFile).size; } catch (_) {}
-    }
-    const db = (dbContext && dbContext.readDB) ? dbContext.readDB() : {};
-    const generalSettings = (db.settings && db.settings.general) ? db.settings.general : {};
-    const connectionSettings = (db.settings && db.settings.connection) ? db.settings.connection : {};
-    const targetVersion = (dbContext && dbContext.getAppVersion) ? dbContext.getAppVersion(db) : (generalSettings.targetReleaseVersion || '0.0.0.0');
-    const githubUrl = generalSettings.githubDownloadUrl || 'https://github.com/jDroid-X/jDroid-X-Desk/raw/main/jDroid-X-Desk.exe';
-    const companionPort = connectionSettings.relayPort || generalSettings.nativeCompanionPort || 8088;
-
-    res.status(200).json({
-        success: true,
-        name: 'jDroid-X-Desk',
-        version: targetVersion,
-        targetReleaseVersion: targetVersion,
-        githubDownloadUrl: githubUrl,
-        nativeCompanionPort: companionPort,
-        author: 'jDroid-X',
-        license: 'MIT',
-        exeSize: exeSize,
-        exeSizeKb: Math.round(exeSize / 1024),
-        downloadUrl: '/api/download-exe',
-        portalUrl: connectionSettings.portalUrl || generalSettings.portalUrl || 'https://www.jdroid-x.com',
-        customDomain: connectionSettings.customDomain || 'https://desk.jdroid-x.com',
-        timestamp: new Date().toISOString()
-    });
-});
+const { registerUpdateDownloadRoutes } = require('./routes/update-download-routes');
+registerUpdateDownloadRoutes(app, { rootDir: DESK_ROOT, dbContext });
 
 let reqLogSeq = 1;
 

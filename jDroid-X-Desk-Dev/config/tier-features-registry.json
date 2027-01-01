@@ -187,6 +187,20 @@
     },
     {
       "group": "Display & Viewport",
+      "icon": "🖥️",
+      "name": "Extended Desktop & Multi-Screen Connection Mode (Per-Device Memory)",
+      "web": true,
+      "mini": true,
+      "desk": true,
+      "status": "verified",
+      "mitigation": "Prompt tick-box on connection (Primary / Extended Desktop / Secondary Display) with per-device pair persistence in database.json and Settings Studio controls.",
+      "webStatus": "verified",
+      "webNote": "Web portal incoming alert & outgoing connect support desk connection type tick-boxes and Settings Display configuration.",
+      "miniStatus": "verified",
+      "deskStatus": "verified"
+    },
+    {
+      "group": "Display & Viewport",
       "icon": "🛡️",
       "name": "Loopback / Anti-Recursion Mirror Shield",
       "web": false,

@@ -173,6 +173,10 @@ const DEFAULT_SETTINGS = {
         hardwareAcceleration: 'direct3d',
         use16BitRenderer: false,
         rememberPerDesk: true,
+        defaultDeskConnectionType: 'primary',
+        promptDeskTypeOnConnect: true,
+        rememberDeskTypePerDevice: true,
+        deviceDeskProfiles: {},
         mobileBreakpointPx: 520,
         tabletBreakpointPx: 768,
         defaultTouchMode: 'direct',
@@ -364,7 +368,9 @@ const DEFAULT_SCHEMA = {
 };
 
 const RETENTION_MS = 7 * 24 * 60 * 60 * 1000; // 7 Days in Milliseconds
-const MAX_LOGS_COUNT = 500; // Maximum log entries to prevent runaway JSON bloat
+const MAX_LOGS_COUNT = 150; // Ring-buffer cap to keep database.json lean
+const MAX_SESSIONS_COUNT = 150;
+const MAX_TRANSFERS_COUNT = 100;
 const BACKUP_DIR = path.join(ROOT_DIR, 'backups', 'database');
 const MAX_REGULATORY_BACKUPS = 3; // Keep maximum 3 historical snapshots
 
@@ -384,6 +390,17 @@ function purgeOldLogs(db) {
 }
 
 function writeDB(data) {
+    if (data && typeof data === 'object') {
+        if (Array.isArray(data.logs) && data.logs.length > MAX_LOGS_COUNT) {
+            data.logs = data.logs.slice(-MAX_LOGS_COUNT);
+        }
+        if (Array.isArray(data.sessions) && data.sessions.length > MAX_SESSIONS_COUNT) {
+            data.sessions = data.sessions.slice(-MAX_SESSIONS_COUNT);
+        }
+        if (Array.isArray(data.file_transfers) && data.file_transfers.length > MAX_TRANSFERS_COUNT) {
+            data.file_transfers = data.file_transfers.slice(0, MAX_TRANSFERS_COUNT);
+        }
+    }
     const tmpPath = DB_PATH + '.tmp_' + process.pid + '_' + Date.now();
     try {
         const jsonStr = JSON.stringify(data, null, 2);

@@ -1052,10 +1052,11 @@ namespace JDroidXDesk.Native
                 TextColor = Color.White,
                 Font = new Font("Segoe UI", 8.2f, FontStyle.Bold)
             };
-            toolTip.SetToolTip(btnOpenWeb, "Open Local Web Connection Portal");
+            toolTip.SetToolTip(btnOpenWeb, "Open Web Console (desk.jdroid-x.com)");
             btnOpenWeb.Click += (s, e) => {
-                string webUrl = mainForm != null ? mainForm.GetWebConsoleUrl() : "http://localhost:7700/jdroid-x-desk/index.html#remote-console";
-                DependencySupervisor.Instance.OpenLocalWebUrlWhenReady(webUrl, 7700);
+                string webUrl = mainForm != null ? mainForm.GetWebConsoleUrl() : "https://desk.jdroid-x.com";
+                int gwPort = mainForm != null ? mainForm.GetConfiguredLocalGatewayPort() : 7700;
+                DependencySupervisor.Instance.OpenLocalWebUrlWhenReady(webUrl, gwPort);
             };
 
             lblMyPassBadge = new Label
@@ -1456,42 +1457,15 @@ namespace JDroidXDesk.Native
                 return;
             }
 
-            Image frame = mainForm.GetLatestRemoteFrameClone();
-            if (frame == null)
+            if (!mainForm.DrawLatestRemoteFrame(e.Graphics, cw, ch))
             {
                 mainForm.RenderMiniConnectingSplash(e.Graphics, cw, ch, targetName);
                 return;
             }
-
-            try
-            {
-                Rectangle rect = MainForm.GetDisplayedFrameRect(frame.Width, frame.Height, cw, ch, mainForm.SmartFitMode);
-                e.Graphics.CompositingMode = CompositingMode.SourceCopy;
-                e.Graphics.CompositingQuality = CompositingQuality.HighSpeed;
-                e.Graphics.InterpolationMode = InterpolationMode.Low;
-                e.Graphics.PixelOffsetMode = PixelOffsetMode.HighSpeed;
-                e.Graphics.DrawImage(frame, rect.X, rect.Y, rect.Width, rect.Height);
-                e.Graphics.CompositingMode = CompositingMode.SourceOver;
-                mainForm.PaintWhiteboardOverlay(e.Graphics, cw, ch);
-            }
-            catch { }
-            finally
-            {
-                frame.Dispose();
-            }
+            mainForm.PaintWhiteboardOverlay(e.Graphics, cw, ch);
         }
 
         // --- Input Translation & Forwarding (OOPS MVC Call-by-Reference to MainForm Background Logic) ---
-        private bool MapClientToRemote(int clientX, int clientY, out int remoteX, out int remoteY)
-        {
-            if (mainForm != null && remoteCanvas != null)
-            {
-                return mainForm.MapCanvasToRemote(clientX, clientY, remoteCanvas.Width, remoteCanvas.Height, out remoteX, out remoteY);
-            }
-            remoteX = 0;
-            remoteY = 0;
-            return false;
-        }
 
         private void RemoteCanvas_MouseDown(object sender, MouseEventArgs e)
         {

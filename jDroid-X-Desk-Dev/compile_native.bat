@@ -47,9 +47,11 @@ echo [1/3] Generating C# compiler arguments file...
     )
 ) > native_compile.rsp
 
-for /R "Native" %%F in (*.cs) do (
-    echo %%F >> native_compile.rsp
-)
+(
+    for /R "Native" %%F in (*.cs) do (
+        echo %%F
+    )
+) >> native_compile.rsp
 
 echo [2/3] Compiling jDroid-X-Desk Modular Native Solution...
 "%CSC%" @native_compile.rsp

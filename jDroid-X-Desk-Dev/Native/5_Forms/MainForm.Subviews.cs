@@ -105,7 +105,7 @@ namespace JDroidXDesk.Native
             btnLocalMore.FlatAppearance.BorderSize = 0;
             btnLocalMore.Click += (s, e) => { if (localHasMore) PopulateLocalFiles(true); };
 
-            lbLocalFiles = new ListBox { Dock = DockStyle.Fill, BackColor = ThemePalette.ColorBgInput, ForeColor = ThemePalette.ColorTextPrimary, Font = new Font("Consolas", 8.5f), BorderStyle = BorderStyle.None };
+            lbLocalFiles = new ListBox { Dock = DockStyle.Fill, SelectionMode = SelectionMode.MultiExtended, BackColor = ThemePalette.ColorBgInput, ForeColor = ThemePalette.ColorTextPrimary, Font = new Font("Consolas", 8.5f), BorderStyle = BorderStyle.None };
             lbLocalFiles.DoubleClick += (s, e) => {
                 if (lbLocalFiles.SelectedItem == null) return;
                 string item = lbLocalFiles.SelectedItem.ToString();
@@ -210,7 +210,7 @@ namespace JDroidXDesk.Native
             btnRemoteMore.FlatAppearance.BorderSize = 0;
             btnRemoteMore.Click += (s, e) => { if (remoteHasMore) PopulateRemoteFilesAsync(true); };
 
-            lbRemoteFiles = new ListBox { Dock = DockStyle.Fill, BackColor = ThemePalette.ColorBgInput, ForeColor = ThemePalette.ColorTextPrimary, Font = new Font("Consolas", 8.5f), BorderStyle = BorderStyle.None };
+            lbRemoteFiles = new ListBox { Dock = DockStyle.Fill, SelectionMode = SelectionMode.MultiExtended, BackColor = ThemePalette.ColorBgInput, ForeColor = ThemePalette.ColorTextPrimary, Font = new Font("Consolas", 8.5f), BorderStyle = BorderStyle.None };
             lbRemoteFiles.DoubleClick += (s, e) => {
                 if (lbRemoteFiles.SelectedItem == null) return;
                 string item = lbRemoteFiles.SelectedItem.ToString();
@@ -513,33 +513,41 @@ namespace JDroidXDesk.Native
         private void StartUploadSelectedLocalFile()
         {
             if (isFileTransferBusy) { ShowToast("A file transfer is already in progress."); return; }
-            if (lbLocalFiles == null || lbLocalFiles.SelectedItem == null) { ShowToast("Select a local file to upload."); return; }
-            string fname = ExtractFileNameFromListLine(lbLocalFiles.SelectedItem.ToString());
-            if (string.IsNullOrEmpty(fname)) { ShowToast("Select a file (folder upload not supported in single-click)."); return; }
-            string localPath = Path.Combine(currentLocalDirectory, fname);
-            if (!File.Exists(localPath)) { ShowToast("Local file not found."); return; }
+            if (lbLocalFiles == null || lbLocalFiles.SelectedItems.Count == 0) { ShowToast("Select one or more local files to upload."); return; }
+
+            List<string> filesToUpload = new List<string>();
+            foreach (object sel in lbLocalFiles.SelectedItems)
+            {
+                string fn = ExtractFileNameFromListLine(Convert.ToString(sel));
+                if (!string.IsNullOrEmpty(fn) && File.Exists(Path.Combine(currentLocalDirectory, fn))) filesToUpload.Add(fn);
+            }
+            if (filesToUpload.Count == 0) { ShowToast("Select file(s) to upload (folders skipped)."); return; }
 
             string targetId = GetActiveFileTransferTargetId();
             if (string.IsNullOrEmpty(targetId)) { ShowToast("Connect to a Remote Desk before uploading."); return; }
 
             string conflictPolicy = "overwrite";
-            bool existsRemote = false;
+            bool anyExistsRemote = false;
             if (lbRemoteFiles != null)
             {
-                foreach (object itemObj in lbRemoteFiles.Items)
+                foreach (string fn in filesToUpload)
                 {
-                    string existingName = ExtractFileNameFromListLine(Convert.ToString(itemObj));
-                    if (!string.IsNullOrEmpty(existingName) && string.Equals(existingName, fname, StringComparison.OrdinalIgnoreCase))
+                    foreach (object itemObj in lbRemoteFiles.Items)
                     {
-                        existsRemote = true;
-                        break;
+                        string existingName = ExtractFileNameFromListLine(Convert.ToString(itemObj));
+                        if (!string.IsNullOrEmpty(existingName) && string.Equals(existingName, fn, StringComparison.OrdinalIgnoreCase))
+                        {
+                            anyExistsRemote = true;
+                            break;
+                        }
                     }
+                    if (anyExistsRemote) break;
                 }
             }
-            if (existsRemote)
+            if (anyExistsRemote)
             {
                 DialogResult dr = MessageBox.Show(
-                    "'" + fname + "' already exists on Remote Desk.\nYes = Overwrite | No = Keep Both | Cancel = Skip",
+                    "One or more selected files already exist on Remote Desk.\nYes = Overwrite | No = Keep Both | Cancel = Skip",
                     "Remote File Conflict", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
                 if (dr == DialogResult.Cancel) return;
                 conflictPolicy = (dr == DialogResult.Yes) ? "overwrite" : "keep_both";
@@ -552,60 +560,69 @@ namespace JDroidXDesk.Native
             ThreadPool.QueueUserWorkItem(delegate {
                 try
                 {
-                    FileInfo fi = new FileInfo(localPath);
-                    string sha256 = FileTransferService.ComputeFileSha256(localPath);
-                    string transferId = "XFER-" + DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                    long total = fi.Length;
-                    long offset = 0;
-                    byte[] buf = new byte[FileTransferService.DefaultChunkSizeBytes];
-
-                    using (FileStream fs = new FileStream(localPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                    int idx = 0;
+                    foreach (string fname in filesToUpload)
                     {
-                        do
+                        idx++;
+                        string localPath = Path.Combine(currentLocalDirectory, fname);
+                        FileInfo fi = new FileInfo(localPath);
+                        string sha256 = FileTransferService.ComputeFileSha256(localPath);
+                        string transferId = "XFER-" + DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + "-" + idx;
+                        long total = fi.Length;
+                        long offset = 0;
+                        byte[] buf = new byte[FileTransferService.DefaultChunkSizeBytes];
+                        DateTime startUtc = DateTime.UtcNow;
+
+                        using (FileStream fs = new FileStream(localPath, FileMode.Open, FileAccess.Read, FileShare.Read))
                         {
-                            if (cancelFileTransferRequested)
+                            do
                             {
-                                Dictionary<string, object> abortReq = new Dictionary<string, object>();
-                                abortReq["action"] = "abort";
-                                abortReq["transferId"] = transferId;
-                                abortReq["path"] = currentRemoteDirectory;
-                                try { SendRemoteFsRequestSync(targetId, abortReq, 3000); } catch { }
-                                UpdateTransferProgressUi(0, "Cancelled", false);
-                                return;
-                            }
-                            int read = fs.Read(buf, 0, buf.Length);
-                            byte[] slice = (read == buf.Length) ? buf : new byte[read];
-                            if (read < buf.Length && read > 0) Buffer.BlockCopy(buf, 0, slice, 0, read);
-                            bool isFinal = (offset + read) >= total;
+                                if (cancelFileTransferRequested)
+                                {
+                                    Dictionary<string, object> abortReq = new Dictionary<string, object>();
+                                    abortReq["action"] = "abort";
+                                    abortReq["transferId"] = transferId;
+                                    abortReq["path"] = currentRemoteDirectory;
+                                    try { SendRemoteFsRequestSync(targetId, abortReq, 3000); } catch { }
+                                    UpdateTransferProgressUi(0, "Cancelled", false);
+                                    return;
+                                }
+                                int read = fs.Read(buf, 0, buf.Length);
+                                byte[] slice = (read == buf.Length) ? buf : new byte[read];
+                                if (read < buf.Length && read > 0) Buffer.BlockCopy(buf, 0, slice, 0, read);
+                                bool isFinal = (offset + read) >= total;
 
-                            Dictionary<string, object> req = new Dictionary<string, object>();
-                            req["action"] = "chunk_put";
-                            req["path"] = currentRemoteDirectory;
-                            req["transferId"] = transferId;
-                            req["fileName"] = fname;
-                            req["offset"] = offset;
-                            req["isFinal"] = isFinal;
-                            req["sha256"] = isFinal ? sha256 : "";
-                            req["conflictPolicy"] = conflictPolicy;
-                            req["chunkBase64"] = Convert.ToBase64String(slice);
+                                Dictionary<string, object> req = new Dictionary<string, object>();
+                                req["action"] = "chunk_put";
+                                req["path"] = currentRemoteDirectory;
+                                req["transferId"] = transferId;
+                                req["fileName"] = fname;
+                                req["offset"] = offset;
+                                req["isFinal"] = isFinal;
+                                req["sha256"] = isFinal ? sha256 : "";
+                                req["conflictPolicy"] = conflictPolicy;
+                                req["chunkBase64"] = Convert.ToBase64String(slice);
 
-                            Dictionary<string, object> res = SendRemoteFsRequestSync(targetId, req, 10000);
-                            if (res == null || !res.ContainsKey("success") || !Convert.ToBoolean(res["success"]))
-                            {
-                                string err = (res != null && res.ContainsKey("error")) ? Convert.ToString(res["error"]) : "Upload failed";
-                                UpdateTransferProgressUi(0, "Failed", false);
-                                this.BeginInvoke(new Action(() => ShowToast("Upload failed: " + err)));
-                                return;
-                            }
-                            offset += read;
-                            int pct = total > 0 ? (int)((offset * 100L) / total) : 100;
-                            UpdateTransferProgressUi(pct, string.Format("{0}% ({1} KB)", pct, offset / 1024), true);
-                        } while (offset < total);
+                                Dictionary<string, object> res = SendRemoteFsRequestSync(targetId, req, 10000);
+                                if (res == null || !res.ContainsKey("success") || !Convert.ToBoolean(res["success"]))
+                                {
+                                    string err = (res != null && res.ContainsKey("error")) ? Convert.ToString(res["error"]) : "Upload failed";
+                                    UpdateTransferProgressUi(0, "Failed", false);
+                                    this.BeginInvoke(new Action(() => ShowToast("Upload failed: " + err)));
+                                    return;
+                                }
+                                offset += read;
+                                double secs = Math.Max(0.05, (DateTime.UtcNow - startUtc).TotalSeconds);
+                                double kbps = (offset / 1024.0) / secs;
+                                int pct = total > 0 ? (int)((offset * 100L) / total) : 100;
+                                UpdateTransferProgressUi(pct, string.Format("[{0}/{1}] {2}%\n{3:F0} KB/s", idx, filesToUpload.Count, pct, kbps), true);
+                            } while (offset < total);
+                        }
                     }
 
                     UpdateTransferProgressUi(100, "Verified OK", false);
                     this.BeginInvoke(new Action(() => {
-                        ShowToast("Uploaded & SHA-256 verified: " + fname);
+                        ShowToast(string.Format("Uploaded & SHA-256 verified ({0} file(s)).", filesToUpload.Count));
                         PopulateRemoteFilesAsync(false);
                     }));
                 }
@@ -624,17 +641,29 @@ namespace JDroidXDesk.Native
         private void StartDownloadSelectedRemoteFile()
         {
             if (isFileTransferBusy) { ShowToast("A file transfer is already in progress."); return; }
-            if (lbRemoteFiles == null || lbRemoteFiles.SelectedItem == null) { ShowToast("Select a remote file to download."); return; }
-            string fname = ExtractFileNameFromListLine(lbRemoteFiles.SelectedItem.ToString());
-            if (string.IsNullOrEmpty(fname)) { ShowToast("Select a remote file."); return; }
+            if (lbRemoteFiles == null || lbRemoteFiles.SelectedItems.Count == 0) { ShowToast("Select one or more remote files to download."); return; }
+
+            List<string> filesToDownload = new List<string>();
+            foreach (object sel in lbRemoteFiles.SelectedItems)
+            {
+                string fn = ExtractFileNameFromListLine(Convert.ToString(sel));
+                if (!string.IsNullOrEmpty(fn)) filesToDownload.Add(fn);
+            }
+            if (filesToDownload.Count == 0) { ShowToast("Select remote file(s) to download."); return; }
+
             string targetId = GetActiveFileTransferTargetId();
             if (string.IsNullOrEmpty(targetId)) { ShowToast("Connect to a Remote Desk first."); return; }
 
             string conflictPolicy = "overwrite";
-            if (File.Exists(Path.Combine(currentLocalDirectory, fname)))
+            bool anyExistsLocal = false;
+            foreach (string fn in filesToDownload)
+            {
+                if (File.Exists(Path.Combine(currentLocalDirectory, fn))) { anyExistsLocal = true; break; }
+            }
+            if (anyExistsLocal)
             {
                 DialogResult dr = MessageBox.Show(
-                    "'" + fname + "' already exists locally.\nYes = Overwrite | No = Keep Both | Cancel = Skip",
+                    "One or more selected files already exist locally.\nYes = Overwrite | No = Keep Both | Cancel = Skip",
                     "File Conflict", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
                 if (dr == DialogResult.Cancel) return;
                 conflictPolicy = (dr == DialogResult.Yes) ? "overwrite" : "keep_both";
@@ -643,62 +672,71 @@ namespace JDroidXDesk.Native
             isFileTransferBusy = true;
             cancelFileTransferRequested = false;
             UpdateTransferProgressUi(0, "Starting...", true);
-            string remoteFilePath = string.IsNullOrEmpty(currentRemoteDirectory) ? fname : Path.Combine(currentRemoteDirectory, fname);
 
             ThreadPool.QueueUserWorkItem(delegate {
-                string transferId = "DL-" + DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
                 try
                 {
-                    long offset = 0;
-                    bool isFinal = false;
-                    while (!isFinal)
+                    int idx = 0;
+                    foreach (string fname in filesToDownload)
                     {
-                        if (cancelFileTransferRequested)
-                        {
-                            string tp = Path.Combine(currentLocalDirectory, "temp_" + transferId + ".part");
-                            try { if (File.Exists(tp)) File.Delete(tp); } catch { }
-                            UpdateTransferProgressUi(0, "Cancelled", false);
-                            return;
-                        }
-                        Dictionary<string, object> req = new Dictionary<string, object>();
-                        req["action"] = "chunk_get";
-                        req["path"] = remoteFilePath;
-                        req["offset"] = offset;
-                        req["chunkSize"] = FileTransferService.DefaultChunkSizeBytes;
+                        idx++;
+                        string transferId = "DL-" + DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + "-" + idx;
+                        string remoteFilePath = string.IsNullOrEmpty(currentRemoteDirectory) ? fname : Path.Combine(currentRemoteDirectory, fname);
+                        long offset = 0;
+                        bool isFinal = false;
+                        DateTime startUtc = DateTime.UtcNow;
 
-                        Dictionary<string, object> res = SendRemoteFsRequestSync(targetId, req, 10000);
-                        if (res == null || !res.ContainsKey("success") || !Convert.ToBoolean(res["success"]))
+                        while (!isFinal)
                         {
-                            string err = (res != null && res.ContainsKey("error")) ? Convert.ToString(res["error"]) : "Download failed";
-                            UpdateTransferProgressUi(0, "Failed", false);
-                            this.BeginInvoke(new Action(() => ShowToast("Download failed: " + err)));
-                            return;
-                        }
+                            if (cancelFileTransferRequested)
+                            {
+                                string tp = Path.Combine(currentLocalDirectory, "temp_" + transferId + ".part");
+                                try { if (File.Exists(tp)) File.Delete(tp); } catch { }
+                                UpdateTransferProgressUi(0, "Cancelled", false);
+                                return;
+                            }
+                            Dictionary<string, object> req = new Dictionary<string, object>();
+                            req["action"] = "chunk_get";
+                            req["path"] = remoteFilePath;
+                            req["offset"] = offset;
+                            req["chunkSize"] = FileTransferService.DefaultChunkSizeBytes;
 
-                        string b64 = res.ContainsKey("chunkBase64") ? Convert.ToString(res["chunkBase64"]) : "";
-                        byte[] chunkBytes = string.IsNullOrEmpty(b64) ? new byte[0] : Convert.FromBase64String(b64);
-                        long totalSize = res.ContainsKey("totalSize") ? Convert.ToInt64(res["totalSize"]) : chunkBytes.Length;
-                        isFinal = !res.ContainsKey("isFinal") || Convert.ToBoolean(res["isFinal"]);
-                        string expectedSha = (isFinal && res.ContainsKey("sha256")) ? Convert.ToString(res["sha256"]) : "";
+                            Dictionary<string, object> res = SendRemoteFsRequestSync(targetId, req, 10000);
+                            if (res == null || !res.ContainsKey("success") || !Convert.ToBoolean(res["success"]))
+                            {
+                                string err = (res != null && res.ContainsKey("error")) ? Convert.ToString(res["error"]) : "Download failed";
+                                UpdateTransferProgressUi(0, "Failed", false);
+                                this.BeginInvoke(new Action(() => ShowToast("Download failed: " + err)));
+                                return;
+                            }
 
-                        string finalPath, computedSha, writeErr;
-                        bool ok = FileTransferService.WriteChunkAndMaybeCommit(
-                            currentLocalDirectory, transferId, fname, offset, chunkBytes, isFinal, expectedSha, conflictPolicy,
-                            out finalPath, out computedSha, out writeErr);
-                        if (!ok)
-                        {
-                            UpdateTransferProgressUi(0, "Verify Fail", false);
-                            this.BeginInvoke(new Action(() => ShowToast("Download error: " + writeErr)));
-                            return;
+                            string b64 = res.ContainsKey("chunkBase64") ? Convert.ToString(res["chunkBase64"]) : "";
+                            byte[] chunkBytes = string.IsNullOrEmpty(b64) ? new byte[0] : Convert.FromBase64String(b64);
+                            long totalSize = res.ContainsKey("totalSize") ? Convert.ToInt64(res["totalSize"]) : chunkBytes.Length;
+                            isFinal = !res.ContainsKey("isFinal") || Convert.ToBoolean(res["isFinal"]);
+                            string expectedSha = (isFinal && res.ContainsKey("sha256")) ? Convert.ToString(res["sha256"]) : "";
+
+                            string finalPath, computedSha, writeErr;
+                            bool ok = FileTransferService.WriteChunkAndMaybeCommit(
+                                currentLocalDirectory, transferId, fname, offset, chunkBytes, isFinal, expectedSha, conflictPolicy,
+                                out finalPath, out computedSha, out writeErr);
+                            if (!ok)
+                            {
+                                UpdateTransferProgressUi(0, "Verify Fail", false);
+                                this.BeginInvoke(new Action(() => ShowToast("Download error: " + writeErr)));
+                                return;
+                            }
+                            offset += chunkBytes.Length;
+                            double secs = Math.Max(0.05, (DateTime.UtcNow - startUtc).TotalSeconds);
+                            double kbps = (offset / 1024.0) / secs;
+                            int pct = totalSize > 0 ? (int)((offset * 100L) / totalSize) : 100;
+                            UpdateTransferProgressUi(pct, string.Format("[{0}/{1}] {2}%\n{3:F0} KB/s", idx, filesToDownload.Count, pct, kbps), true);
                         }
-                        offset += chunkBytes.Length;
-                        int pct = totalSize > 0 ? (int)((offset * 100L) / totalSize) : 100;
-                        UpdateTransferProgressUi(pct, string.Format("{0}% ({1} KB)", pct, offset / 1024), !isFinal);
                     }
 
                     UpdateTransferProgressUi(100, "Verified OK", false);
                     this.BeginInvoke(new Action(() => {
-                        ShowToast("Downloaded & SHA-256 verified: " + fname);
+                        ShowToast(string.Format("Downloaded & SHA-256 verified ({0} file(s)).", filesToDownload.Count));
                         PopulateLocalFiles(false);
                     }));
                 }
@@ -1168,6 +1206,9 @@ namespace JDroidXDesk.Native
                         db.Settings.display.viewMode = "stretch";
                         db.Settings.display.cloudMaxWidthPx = 1280;
                         db.Settings.display.cloudJpegQuality = 45;
+                        db.Settings.display.defaultDeskConnectionType = "primary";
+                        db.Settings.display.promptDeskTypeOnConnect = true;
+                        db.Settings.display.rememberDeskTypePerDevice = true;
                         smartFitMode = "Stretch";
                     }
                     db.Save();
@@ -1438,6 +1479,43 @@ namespace JDroidXDesk.Native
 
                 ModernSwitch swHw = addSw("Enable Hardware Acceleration (DirectX/GPU)", db.Settings.display.hardwareAcceleration);
                 swHw.CheckedChanged += (s, e) => db.Settings.display.hardwareAcceleration = swHw.Checked;
+
+                y += 8;
+                addH("Multi-Screen & Extended Desktop Connection");
+                Label lblDeskConn = new Label { Text = "Default Desk Connection Type", Font = new Font("Segoe UI", 8f, FontStyle.Bold), ForeColor = Color.FromArgb(148, 163, 184), Location = new Point(14, y), AutoSize = true };
+                settingsSubContentPanel.Controls.Add(lblDeskConn);
+                y += 20;
+
+                ComboBox cboDeskConn = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Segoe UI", 9f), BackColor = Color.FromArgb(10, 16, 26), ForeColor = Color.White, Location = new Point(14, y), Size = new Size(340, 26) };
+                cboDeskConn.Items.Add("Primary Screen Only (Display 1)");
+                cboDeskConn.Items.Add("Extended Desktop (All Screens Combined)");
+                cboDeskConn.Items.Add("Secondary Display Only (Display 2)");
+                string curDeskType = (db.Settings.display.defaultDeskConnectionType ?? "primary").ToLowerInvariant();
+                if (curDeskType == "extended") cboDeskConn.SelectedIndex = 1;
+                else if (curDeskType == "secondary") cboDeskConn.SelectedIndex = 2;
+                else cboDeskConn.SelectedIndex = 0;
+                cboDeskConn.SelectedIndexChanged += (s, e) => {
+                    if (cboDeskConn.SelectedIndex == 1) db.Settings.display.defaultDeskConnectionType = "extended";
+                    else if (cboDeskConn.SelectedIndex == 2) db.Settings.display.defaultDeskConnectionType = "secondary";
+                    else db.Settings.display.defaultDeskConnectionType = "primary";
+                    settingsFormDirty = true;
+                };
+                settingsSubContentPanel.Controls.Add(cboDeskConn);
+                y += 32;
+
+                ModernSwitch swPromptDesk = addSw("Prompt for Desk Connection Type (tick-box) on new connections", db.Settings.display.promptDeskTypeOnConnect);
+                swPromptDesk.CheckedChanged += (s, e) => db.Settings.display.promptDeskTypeOnConnect = swPromptDesk.Checked;
+
+                ModernSwitch swRememberDesk = addSw("Remember Desk Connection Type per device (auto-follow next time)", db.Settings.display.rememberDeskTypePerDevice);
+                swRememberDesk.CheckedChanged += (s, e) => db.Settings.display.rememberDeskTypePerDevice = swRememberDesk.Checked;
+
+                int profCount = (db.Settings.display.deviceDeskProfiles != null) ? db.Settings.display.deviceDeskProfiles.Count : 0;
+                addBtn(string.Format("🗑️ Reset Remembered Device Desk Modes ({0} saved)", profCount), () => {
+                    db.ClearAllDeskConnectionProfiles();
+                    ShowToast("Cleared all remembered per-device desk connection profiles.");
+                    RenderSettingsSubPanel("Display");
+                });
+
                 addSaveBtn("💾 Save & Apply Display Settings", () => {
                     if (db.Settings.display.cloudMaxWidthPx < 640 || db.Settings.display.cloudMaxWidthPx > 3840)
                     {
@@ -1568,8 +1646,8 @@ namespace JDroidXDesk.Native
                         else ShowToast("README.md not found in " + AppDomain.CurrentDomain.BaseDirectory);
                     } catch (Exception ex) { ShowToast("Could not open file: " + ex.Message); }
                 });
-                addBtn("🌐 Open Web Console (localhost:" + dynGwPort + ")", () => {
-                    try { Process.Start("http://localhost:" + dynGwPort + "/jdroid-x-desk/index.html#system-settings"); } catch {}
+                addBtn("🌐 Open Web Console (" + GetWebConsoleUrl().Replace("https://", "").Replace("http://", "") + ")", () => {
+                    try { Process.Start(GetWebConsoleUrl()); } catch {}
                 });
                 addBtn("📁 Open App Installation Folder", () => {
                     try { Process.Start("explorer.exe", AppDomain.CurrentDomain.BaseDirectory); } catch {}
@@ -1603,7 +1681,7 @@ namespace JDroidXDesk.Native
                 });
                 addBtn("🌐 Open Online Help & RCA Guide", () => {
                     try {
-                        Process.Start("http://localhost:" + dynGwPort + "/jdroid-x-desk/index.html#system-settings");
+                        Process.Start(GetWebConsoleUrl());
                     } catch {}
                 });
             }

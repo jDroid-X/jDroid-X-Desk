@@ -139,6 +139,8 @@ namespace JDroidXDesk.Native
                     if (Settings.display.targetFps <= 0) Settings.display.targetFps = 60;
                     if (Settings.display.cloudMaxWidthPx <= 0) Settings.display.cloudMaxWidthPx = 1280;
                     if (Settings.display.cloudJpegQuality <= 0) Settings.display.cloudJpegQuality = 45;
+                    if (string.IsNullOrEmpty(Settings.display.defaultDeskConnectionType)) Settings.display.defaultDeskConnectionType = "primary";
+                    if (Settings.display.deviceDeskProfiles == null) Settings.display.deviceDeskProfiles = new Dictionary<string, DeskConnectionProfile>(StringComparer.OrdinalIgnoreCase);
                     if (Settings.account == null) Settings.account = new AccountSettings();
                     string curBase = AppDomain.CurrentDomain.BaseDirectory;
                     if (Settings.connection.localInstalledFolder != curBase)
@@ -265,6 +267,14 @@ namespace JDroidXDesk.Native
                 _dirty = false;
                 try
                 {
+                    if (Sessions != null && Sessions.Count > 150)
+                    {
+                        Sessions = Sessions.GetRange(Sessions.Count - 150, 150);
+                    }
+                    if (Logs != null && Logs.Count > 150)
+                    {
+                        Logs = Logs.GetRange(Logs.Count - 150, 150);
+                    }
                     Dictionary<string, object> root = new Dictionary<string, object>();
                     root["settings"] = Settings;
                     root["serverConfig"] = ServerConfig;
@@ -440,7 +450,7 @@ namespace JDroidXDesk.Native
         public void RecordRecentDeskId(string deskId)
         {
             if (string.IsNullOrEmpty(deskId)) return;
-            string formatted = DeskSessionToolbarBuilder.FormatDeskIdIfNineDigits(deskId.Trim());
+            string formatted = DeskIdentityService.Instance.FormatId(deskId.Trim());
             if (string.IsNullOrEmpty(formatted)) return;
 
             if (Settings == null) Settings = new AppSettings();
@@ -464,28 +474,109 @@ namespace JDroidXDesk.Native
         public List<string> GetRecentDeskIds()
         {
             List<string> result = new List<string>();
+            HashSet<string> seenDigits = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            Action<string> addNormalized = delegate(string raw) {
+                if (string.IsNullOrWhiteSpace(raw)) return;
+                if (string.Equals(raw.Trim(), "Unknown", StringComparison.OrdinalIgnoreCase)) return;
+                string fmt = DeskIdentityService.Instance.FormatId(raw.Trim());
+                if (string.IsNullOrEmpty(fmt)) return;
+                string digits = Regex.Replace(fmt, @"\D", "");
+                string dedupKey = (digits.Length == 9 || digits.Length == 12) ? digits : fmt.ToUpperInvariant();
+                if (seenDigits.Add(dedupKey))
+                {
+                    result.Add(fmt);
+                }
+            };
+
             if (Settings != null && Settings.general != null && Settings.general.recentDeskIds != null)
             {
                 foreach (string id in Settings.general.recentDeskIds)
                 {
-                    if (!string.IsNullOrEmpty(id) && !result.Exists(x => string.Equals(x, id, StringComparison.OrdinalIgnoreCase)))
-                        result.Add(id);
+                    addNormalized(id);
+                    if (result.Count >= MaxRecentDeskIds) break;
                 }
             }
-            if (result.Count == 0 && Sessions != null)
+            if (result.Count < MaxRecentDeskIds && Sessions != null)
             {
                 for (int i = Sessions.Count - 1; i >= 0 && result.Count < MaxRecentDeskIds; i--)
                 {
                     string tid = Sessions[i] != null ? Sessions[i].targetId : "";
-                    if (!string.IsNullOrEmpty(tid) && !string.Equals(tid, "Unknown", StringComparison.OrdinalIgnoreCase))
-                    {
-                        string fmt = DeskSessionToolbarBuilder.FormatDeskIdIfNineDigits(tid.Trim());
-                        if (!result.Exists(x => string.Equals(x, fmt, StringComparison.OrdinalIgnoreCase)))
-                            result.Add(fmt);
-                    }
+                    addNormalized(tid);
                 }
             }
             return result;
+        }
+
+        public static int MonitorIndexFromDeskType(string deskType)
+        {
+            if (string.Equals(deskType, "extended", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(deskType, "all", StringComparison.OrdinalIgnoreCase))
+                return -1;
+            if (string.Equals(deskType, "secondary", StringComparison.OrdinalIgnoreCase))
+                return 1;
+            return 0;
+        }
+
+        public static string DeskTypeFromMonitorIndex(int monitorIndex)
+        {
+            if (monitorIndex == -1 || monitorIndex == 3) return "extended";
+            if (monitorIndex == 1) return "secondary";
+            return "primary";
+        }
+
+        public static string NormalizePeerProfileKey(string peerIdOrIp)
+        {
+            if (string.IsNullOrWhiteSpace(peerIdOrIp)) return "";
+            string trimmed = peerIdOrIp.Trim();
+            string digits = Regex.Replace(trimmed, @"\D", "");
+            if (digits.Length == 9 || digits.Length == 12) return digits;
+            return trimmed.ToUpperInvariant();
+        }
+
+        public DeskConnectionProfile GetDeskConnectionProfile(string peerId, string fallbackIp = null)
+        {
+            if (Settings == null || Settings.display == null || Settings.display.deviceDeskProfiles == null)
+                return null;
+            string k1 = NormalizePeerProfileKey(peerId);
+            if (!string.IsNullOrEmpty(k1) && Settings.display.deviceDeskProfiles.ContainsKey(k1))
+                return Settings.display.deviceDeskProfiles[k1];
+            string k2 = NormalizePeerProfileKey(fallbackIp);
+            if (!string.IsNullOrEmpty(k2) && Settings.display.deviceDeskProfiles.ContainsKey(k2))
+                return Settings.display.deviceDeskProfiles[k2];
+            return null;
+        }
+
+        public void SaveDeskConnectionProfile(string peerId, string fallbackIp, DeskConnectionProfile profile)
+        {
+            if (profile == null) return;
+            if (Settings == null) Settings = new AppSettings();
+            if (Settings.display == null) Settings.display = new DisplaySettings();
+            if (Settings.display.deviceDeskProfiles == null)
+                Settings.display.deviceDeskProfiles = new Dictionary<string, DeskConnectionProfile>(StringComparer.OrdinalIgnoreCase);
+
+            profile.updatedAt = DateTime.UtcNow.ToString("o");
+            string k1 = NormalizePeerProfileKey(peerId);
+            if (!string.IsNullOrEmpty(k1))
+            {
+                profile.deskId = k1;
+                Settings.display.deviceDeskProfiles[k1] = profile;
+            }
+            string k2 = NormalizePeerProfileKey(fallbackIp);
+            if (!string.IsNullOrEmpty(k2) && k2 != k1)
+            {
+                Settings.display.deviceDeskProfiles[k2] = profile;
+            }
+            Save();
+        }
+
+        public void ClearAllDeskConnectionProfiles()
+        {
+            if (Settings != null && Settings.display != null && Settings.display.deviceDeskProfiles != null)
+            {
+                Settings.display.deviceDeskProfiles.Clear();
+                Save();
+            }
         }
 
         public void RestoreDeletedWorkstationId(string remoteIdOrKey)

@@ -1265,9 +1265,10 @@ namespace JDroidXDesk.Native
 
         public string GetWebConsoleUrl()
         {
-            int webPort = (db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.tunnelPort > 0)
-                ? db.Settings.connection.tunnelPort : 7700;
-            return "http://localhost:" + webPort + "/jdroid-x-desk/index.html#remote-console";
+            string domain = (db != null && db.Settings != null && db.Settings.connection != null && !string.IsNullOrEmpty(db.Settings.connection.customDomain))
+                ? db.Settings.connection.customDomain.Trim().TrimEnd('/')
+                : "https://desk.jdroid-x.com";
+            return domain;
         }
 
         public string GetDownloadExeUrl()
@@ -1304,12 +1305,35 @@ namespace JDroidXDesk.Native
             return false;
         }
 
-        public Image GetLatestRemoteFrameClone()
+        /// <summary>
+        /// Zero-Clone SSOT Remote Frame Renderer shared by MainForm and MiniDeskForm.
+        /// Eliminates 3.7 MB LOH Bitmap.Clone() allocations on every UI paint event.
+        /// </summary>
+        public bool DrawLatestRemoteFrame(Graphics g, int cw, int ch)
         {
+            if (g == null || cw <= 0 || ch <= 0) return false;
             lock (frameLock)
             {
-                if (latestRemoteFrame == null) return null;
-                try { return (Image)latestRemoteFrame.Clone(); } catch { return null; }
+                if (latestRemoteFrame == null) return false;
+                try
+                {
+                    Rectangle rect = GetDisplayedFrameRect(latestRemoteFrame.Width, latestRemoteFrame.Height, cw, ch, smartFitMode);
+                    var prevComp = g.CompositingMode;
+                    var prevQual = g.CompositingQuality;
+                    var prevInterp = g.InterpolationMode;
+                    var prevOffset = g.PixelOffsetMode;
+                    g.CompositingMode = CompositingMode.SourceCopy;
+                    g.CompositingQuality = CompositingQuality.HighSpeed;
+                    g.InterpolationMode = InterpolationMode.Bilinear;
+                    g.PixelOffsetMode = PixelOffsetMode.HighSpeed;
+                    g.DrawImage(latestRemoteFrame, rect.X, rect.Y, rect.Width, rect.Height);
+                    g.CompositingMode = prevComp;
+                    g.CompositingQuality = prevQual;
+                    g.InterpolationMode = prevInterp;
+                    g.PixelOffsetMode = prevOffset;
+                    return true;
+                }
+                catch { return false; }
             }
         }
 
@@ -1395,6 +1419,7 @@ namespace JDroidXDesk.Native
         private const int RECORDING_MIN_INTERVAL_MS = 250;
         private int currentClientMonitorIdx = 0;
         public int CurrentClientMonitorIdx { get { return currentClientMonitorIdx; } set { currentClientMonitorIdx = value; } }
+        private int? pendingOutgoingMonitorIndex = null;
 
         public bool ShouldShowLoopbackShield(string targetId = null)
         {
@@ -1571,7 +1596,7 @@ namespace JDroidXDesk.Native
         public string GetLastConnectedDeskId()
         {
             if (db != null && db.Settings != null && db.Settings.general != null && !string.IsNullOrEmpty(db.Settings.general.lastConnectedDeskId))
-                return db.Settings.general.lastConnectedDeskId;
+                return DeskIdentityService.Instance.FormatId(db.Settings.general.lastConnectedDeskId);
             List<string> recent = GetRecentDeskIds();
             return recent.Count > 0 ? recent[0] : "";
         }
@@ -1595,6 +1620,18 @@ namespace JDroidXDesk.Native
                 DatabaseContext dbCtx = db ?? new DatabaseContext();
                 bool autoTrusted = false;
                 bool defaultAutoAccept = true;
+                string defaultDeskType = "primary";
+                bool defaultRememberDesk = true;
+                DeskConnectionProfile rememberedProfile = dbCtx.GetDeskConnectionProfile(srcId, clientIp);
+                if (dbCtx.Settings != null && dbCtx.Settings.display != null)
+                {
+                    defaultDeskType = string.IsNullOrEmpty(dbCtx.Settings.display.defaultDeskConnectionType) ? "primary" : dbCtx.Settings.display.defaultDeskConnectionType;
+                    defaultRememberDesk = dbCtx.Settings.display.rememberDeskTypePerDevice;
+                    if (rememberedProfile != null && rememberedProfile.autoFollowNextTime && defaultRememberDesk)
+                    {
+                        defaultDeskType = rememberedProfile.deskConnectionType ?? defaultDeskType;
+                    }
+                }
                 if (dbCtx.Settings != null && dbCtx.Settings.access != null)
                 {
                     defaultAutoAccept = dbCtx.Settings.access.autoAcceptTrustedPeers;
@@ -1605,6 +1642,7 @@ namespace JDroidXDesk.Native
                 }
                 if (autoTrusted)
                 {
+                    ApplyRememberedHostProfile(dbCtx, srcId, clientIp, defaultDeskType, defaultRememberDesk);
                     EmbeddedRelayServer.Instance.AuthorizeViewer(clientIp);
                     EmbeddedRelayServer.Instance.AuthorizeViewer(ep);
                     if (!string.IsNullOrEmpty(srcId)) EmbeddedRelayServer.Instance.AuthorizeViewer(srcId);
@@ -1622,20 +1660,8 @@ namespace JDroidXDesk.Native
                     }
                     _sharedIncomingDialog = new JDroidXIncomingSessionDialog(
                         string.IsNullOrEmpty(srcId) ? ep : (srcId + " (" + clientIp + ")"),
-                        (allowInput, allowClip, allowFiles, lockHost, autoAcceptNext) => {
-                            EmbeddedRelayServer.Instance.AuthorizeViewer(clientIp);
-                            EmbeddedRelayServer.Instance.AuthorizeViewer(ep);
-                            if (!string.IsNullOrEmpty(srcId)) EmbeddedRelayServer.Instance.AuthorizeViewer(srcId);
-                            if (autoAcceptNext && dbCtx.Settings != null && dbCtx.Settings.access != null)
-                            {
-                                if (dbCtx.Settings.access.trustedViewerIds == null) dbCtx.Settings.access.trustedViewerIds = new List<string>();
-                                if (!string.IsNullOrEmpty(clientIp) && !dbCtx.Settings.access.trustedViewerIds.Contains(clientIp))
-                                    dbCtx.Settings.access.trustedViewerIds.Add(clientIp);
-                                if (!string.IsNullOrEmpty(srcId) && !dbCtx.Settings.access.trustedViewerIds.Contains(srcId))
-                                    dbCtx.Settings.access.trustedViewerIds.Add(srcId);
-                                dbCtx.Settings.access.autoAcceptTrustedPeers = true;
-                                dbCtx.Save();
-                            }
+                        (sel) => {
+                            ApplyIncomingDeskSelection(dbCtx, ep, srcId, clientIp, sel);
                             if (onAccepted != null) onAccepted();
                         },
                         () => {
@@ -1645,12 +1671,90 @@ namespace JDroidXDesk.Native
                             EmbeddedRelayServer.Instance.DisconnectAllViewers();
                             if (onRejected != null) onRejected();
                             else if (wasHiddenBeforePrompt) { try { ownerForm.Hide(); } catch { } }
-                        }, defaultAutoAccept);
+                        }, defaultAutoAccept, defaultDeskType, defaultRememberDesk);
                     _sharedIncomingDialog.TopMost = true;
                     _sharedIncomingDialog.Show(ownerForm);
                 }));
             }
             catch { }
+        }
+
+        private void ApplyRememberedHostProfile(DatabaseContext dbCtx, string srcId, string clientIp, string fallbackDeskType, bool allowRemembered)
+        {
+            DeskConnectionProfile remembered = (dbCtx != null && allowRemembered) ? dbCtx.GetDeskConnectionProfile(srcId, clientIp) : null;
+            if (remembered != null && remembered.autoFollowNextTime)
+            {
+                SetActiveHostMonitorIndex(remembered.monitorIndex);
+                hostPermissionAllowInput = remembered.allowInput;
+                hostPermissionAllowClipboard = remembered.allowClipboard;
+                hostPermissionAllowFiles = remembered.allowFiles;
+                isLocalInputBlockedByRemote = remembered.lockLocalInput;
+            }
+            else
+            {
+                SetActiveHostMonitorIndex(DatabaseContext.MonitorIndexFromDeskType(fallbackDeskType));
+            }
+        }
+
+        private void ApplyIncomingDeskSelection(DatabaseContext dbCtx, string ep, string srcId, string clientIp, DeskConnectionSelection sel)
+        {
+            if (sel == null) return;
+            approvedViewerIps.Add(clientIp);
+            rejectedViewerIps.Remove(clientIp);
+            EmbeddedRelayServer.Instance.AuthorizeViewer(clientIp);
+            EmbeddedRelayServer.Instance.AuthorizeViewer(ep);
+            if (!string.IsNullOrEmpty(srcId)) EmbeddedRelayServer.Instance.AuthorizeViewer(srcId);
+
+            SetActiveHostMonitorIndex(sel.MonitorIndex);
+            try { if (hostWakeEvent != null) hostWakeEvent.Set(); } catch { }
+
+            if (dbCtx != null && dbCtx.Settings != null && dbCtx.Settings.access != null)
+            {
+                if (dbCtx.Settings.access.trustedViewerIds == null) dbCtx.Settings.access.trustedViewerIds = new List<string>();
+                if (sel.AutoAcceptNextTime)
+                {
+                    if (!string.IsNullOrEmpty(clientIp) && !dbCtx.Settings.access.trustedViewerIds.Contains(clientIp))
+                        dbCtx.Settings.access.trustedViewerIds.Add(clientIp);
+                    if (!string.IsNullOrEmpty(srcId) && !dbCtx.Settings.access.trustedViewerIds.Contains(srcId))
+                        dbCtx.Settings.access.trustedViewerIds.Add(srcId);
+                    dbCtx.Settings.access.autoAcceptTrustedPeers = true;
+                }
+                else
+                {
+                    dbCtx.Settings.access.trustedViewerIds.Remove(clientIp);
+                    if (!string.IsNullOrEmpty(srcId)) dbCtx.Settings.access.trustedViewerIds.Remove(srcId);
+                }
+
+                if (sel.RememberDeskTypeForDevice)
+                {
+                    dbCtx.SaveDeskConnectionProfile(srcId, clientIp, new DeskConnectionProfile {
+                        deskConnectionType = sel.DeskConnectionType,
+                        monitorIndex = sel.MonitorIndex,
+                        allowInput = sel.AllowInput,
+                        allowClipboard = sel.AllowClipboard,
+                        allowFiles = sel.AllowFiles,
+                        lockLocalInput = sel.LockLocalInput,
+                        autoFollowNextTime = true
+                    });
+                }
+                else
+                {
+                    dbCtx.Save();
+                }
+            }
+
+            lastApprovedViewerEndpoint = ep;
+            lastRejectedViewerEndpoint = "";
+            hostPermissionAllowInput = sel.AllowInput;
+            hostPermissionAllowClipboard = sel.AllowClipboard;
+            hostPermissionAllowFiles = sel.AllowFiles;
+            isLocalInputBlockedByRemote = sel.LockLocalInput;
+            try { BlockInput(sel.LockLocalInput); } catch { }
+            if (chkPermInput != null) chkPermInput.Checked = sel.AllowInput;
+            if (chkPermClip != null) chkPermClip.Checked = sel.AllowClipboard;
+            if (chkPermFiles != null) chkPermFiles.Checked = sel.AllowFiles;
+            if (chkPermBlockLocal != null) chkPermBlockLocal.Checked = sel.LockLocalInput;
+            if (btnHostAcceptViewer != null) btnHostAcceptViewer.Visible = false;
         }
 
         public void TogglePrivacyMode()
@@ -2070,7 +2174,9 @@ namespace JDroidXDesk.Native
             DispatchToUi(() => {
                 if (AutoUpdateManager.IsUpdatingRestart) return;
                 pendingUpdateFilePath = updateFilePath;
-                if (!isSessionActive && currentConnectionState == SessionConnectionState.Disconnected)
+                bool isHostBusy = isHostServingRemoteClient || EmbeddedRelayServer.Instance.HasActiveViewers();
+                bool isViewerBusy = isSessionActive || currentConnectionState != SessionConnectionState.Disconnected;
+                if (!isViewerBusy && !isHostBusy)
                 {
                     ShowToast("Updating Application", string.Format("Applying update ({0}) and restarting...", sourceLabel), "info");
                     ApplyUpdateAndRestart(updateFilePath);
@@ -2081,6 +2187,23 @@ namespace JDroidXDesk.Native
                     ShowNonBlockingUpdatePrompt(updateFilePath, sourceLabel);
                 }
             });
+        }
+
+        internal void TryApplyDeferredUpdateIfIdle()
+        {
+            if (autoApplyPendingUpdateOnDisconnect && !AutoUpdateManager.IsUpdatingRestart &&
+                !string.IsNullOrEmpty(pendingUpdateFilePath) && File.Exists(pendingUpdateFilePath))
+            {
+                bool isHostBusy = isHostServingRemoteClient || EmbeddedRelayServer.Instance.HasActiveViewers();
+                bool isViewerBusy = isSessionActive || currentConnectionState != SessionConnectionState.Disconnected;
+                if (isViewerBusy || isHostBusy) return;
+
+                string applyPath = pendingUpdateFilePath;
+                autoApplyPendingUpdateOnDisconnect = false;
+                pendingUpdateFilePath = null;
+                try { if (nonBlockingUpdatePrompt != null && !nonBlockingUpdatePrompt.IsDisposed) nonBlockingUpdatePrompt.Close(); } catch { }
+                ApplyUpdateAndRestart(applyPath);
+            }
         }
 
         private void ShowNonBlockingUpdatePrompt(string updateFilePath, string sourceLabel)
@@ -2364,6 +2487,10 @@ namespace JDroidXDesk.Native
                     {
                         if (!approvedViewerIps.Contains(clientIp))
                         {
+                            string defDeskType = (db != null && db.Settings != null && db.Settings.display != null && !string.IsNullOrEmpty(db.Settings.display.defaultDeskConnectionType))
+                                ? db.Settings.display.defaultDeskConnectionType : "primary";
+                            bool allowRem = (db != null && db.Settings != null && db.Settings.display != null) ? db.Settings.display.rememberDeskTypePerDevice : true;
+                            ApplyRememberedHostProfile(db, srcId, clientIp, defDeskType, allowRem);
                             approvedViewerIps.Add(clientIp);
                             EmbeddedRelayServer.Instance.AuthorizeViewer(clientIp);
                             EmbeddedRelayServer.Instance.AuthorizeViewer(ep);
@@ -2408,45 +2535,18 @@ namespace JDroidXDesk.Native
                             else if (activeIncomingDialog == null || activeIncomingDialog.IsDisposed)
                             {
                                 bool defaultAutoAccept = (db != null && db.Settings != null && db.Settings.access != null) ? db.Settings.access.autoAcceptTrustedPeers : true;
+                                string defaultDeskType = (db != null && db.Settings != null && db.Settings.display != null && !string.IsNullOrEmpty(db.Settings.display.defaultDeskConnectionType))
+                                    ? db.Settings.display.defaultDeskConnectionType : "primary";
+                                bool defaultRememberDesk = (db != null && db.Settings != null && db.Settings.display != null) ? db.Settings.display.rememberDeskTypePerDevice : true;
+                                DeskConnectionProfile remembered = (db != null) ? db.GetDeskConnectionProfile(srcId, clientIp) : null;
+                                if (remembered != null && remembered.autoFollowNextTime && defaultRememberDesk)
+                                {
+                                    defaultDeskType = remembered.deskConnectionType ?? defaultDeskType;
+                                }
                                 activeIncomingDialog = new JDroidXIncomingSessionDialog(string.IsNullOrEmpty(srcId) ? ep : (srcId + " (" + clientIp + ")"),
-                                    (allowInput, allowClip, allowFiles, lockHost, autoAcceptNext) => {
-                                        approvedViewerIps.Add(clientIp);
-                                        rejectedViewerIps.Remove(clientIp);
-                                        EmbeddedRelayServer.Instance.AuthorizeViewer(clientIp);
-                                        EmbeddedRelayServer.Instance.AuthorizeViewer(ep);
-                                        if (!string.IsNullOrEmpty(srcId)) EmbeddedRelayServer.Instance.AuthorizeViewer(srcId);
-                                        if (db != null && db.Settings != null && db.Settings.access != null)
-                                        {
-                                            if (db.Settings.access.trustedViewerIds == null) db.Settings.access.trustedViewerIds = new List<string>();
-                                            if (autoAcceptNext)
-                                            {
-                                                if (!string.IsNullOrEmpty(clientIp) && !db.Settings.access.trustedViewerIds.Contains(clientIp))
-                                                    db.Settings.access.trustedViewerIds.Add(clientIp);
-                                                if (!string.IsNullOrEmpty(srcId) && !db.Settings.access.trustedViewerIds.Contains(srcId))
-                                                    db.Settings.access.trustedViewerIds.Add(srcId);
-                                                db.Settings.access.autoAcceptTrustedPeers = true;
-                                                db.Save();
-                                            }
-                                            else
-                                            {
-                                                db.Settings.access.trustedViewerIds.Remove(clientIp);
-                                                if (!string.IsNullOrEmpty(srcId)) db.Settings.access.trustedViewerIds.Remove(srcId);
-                                                db.Save();
-                                            }
-                                        }
-                                        lastApprovedViewerEndpoint = ep;
-                                        lastRejectedViewerEndpoint = "";
-                                        hostPermissionAllowInput = allowInput;
-                                        hostPermissionAllowClipboard = allowClip;
-                                        hostPermissionAllowFiles = allowFiles;
-                                        isLocalInputBlockedByRemote = lockHost;
-                                        try { BlockInput(lockHost); } catch { }
-                                        if (chkPermInput != null) chkPermInput.Checked = allowInput;
-                                        if (chkPermClip != null) chkPermClip.Checked = allowClip;
-                                        if (chkPermFiles != null) chkPermFiles.Checked = allowFiles;
-                                        if (chkPermBlockLocal != null) chkPermBlockLocal.Checked = lockHost;
-                                        if (btnHostAcceptViewer != null) btnHostAcceptViewer.Visible = false;
-                                        ShowToast(autoAcceptNext ? "✅ Accepted & saved as Auto-Accept trusted desk: " + clientIp : "✅ jDroid-X session accepted for " + clientIp);
+                                    (sel) => {
+                                        ApplyIncomingDeskSelection(db, ep, srcId, clientIp, sel);
+                                        ShowToast(string.Format("✅ Accepted ({0} mode) for {1}", (sel.DeskConnectionType ?? "primary").ToUpperInvariant(), clientIp));
                                         if (!isSessionActive && !autoMinimizedForHostSession)
                                         {
                                             autoMinimizedForHostSession = true;
@@ -2465,7 +2565,7 @@ namespace JDroidXDesk.Native
                                         EmbeddedRelayServer.Instance.DisconnectAllViewers();
                                         pnlHostViewerAlert.Visible = false;
                                         ShowToast("🛑 Incoming jDroid-X session rejected for " + clientIp);
-                                    }, defaultAutoAccept);
+                                    }, defaultAutoAccept, defaultDeskType, defaultRememberDesk);
                                 activeIncomingDialog.TopMost = true;
                                 activeIncomingDialog.Show();
                             }
@@ -2834,20 +2934,26 @@ namespace JDroidXDesk.Native
         {
             if (m.Msg == WM_CLIPBOARDUPDATE)
             {
-                try
+                bool autoSync = (db != null && db.Settings != null && db.Settings.access != null) ? db.Settings.access.autoClipboardSync : true;
+                if (autoSync && hostPermissionAllowClipboard && (isSessionActive || isHostServingRemoteClient))
                 {
-                    bool autoSync = (db != null && db.Settings != null && db.Settings.access != null) ? db.Settings.access.autoClipboardSync : true;
-                    if (autoSync && hostPermissionAllowClipboard && (isSessionActive || isHostServingRemoteClient) && Clipboard.ContainsText())
-                    {
-                        string text = Clipboard.GetText();
-                        if (!string.IsNullOrEmpty(text) && text != _lastBroadcastClipboardText)
+                    // Defer clipboard read out of WndProc so Explorer/Office clipboard locks never freeze the UI message pump
+                    BeginInvoke((MethodInvoker)delegate {
+                        try
                         {
-                            _lastBroadcastClipboardText = text;
-                            EmbeddedRelayServer.Instance.UpdateHostClipboard(text);
+                            if (Clipboard.ContainsText())
+                            {
+                                string text = Clipboard.GetText();
+                                if (!string.IsNullOrEmpty(text) && text != _lastBroadcastClipboardText)
+                                {
+                                    _lastBroadcastClipboardText = text;
+                                    EmbeddedRelayServer.Instance.UpdateHostClipboard(text);
+                                }
+                            }
                         }
-                    }
+                        catch { }
+                    });
                 }
-                catch { }
             }
             base.WndProc(ref m);
         }
@@ -2995,14 +3101,15 @@ namespace JDroidXDesk.Native
             // Center: Multi-Engine Switcher & Real-Time Telemetry in Top Header
             FlowLayoutPanel centerColabTelemetry = new FlowLayoutPanel
             {
-                Size = new Size(770, 36),
-                Location = new Point(Math.Max(leftBrand.Right + 8, (topHeaderBar.Width - 770) / 2), 4),
+                Size = new Size(780, 36),
+                Location = new Point(Math.Max(leftBrand.Right + 8, (topHeaderBar.Width - 780) / 2), 4),
                 FlowDirection = FlowDirection.LeftToRight,
                 WrapContents = false,
                 BackColor = Color.Transparent,
                 Anchor = AnchorStyles.Top
             };
 
+            PopulateLocalHardwareTelemetryFallback();
             panelMetaEngine = CreateEngineSelectorBox();
             panelMetaRam = CreateTelemetryBox("System RAM", colabRamText, out lblMetaRamTitle, out lblMetaRamVal, 0.10f);
             panelMetaGpu = CreateTelemetryBox("GPU RAM", colabGpuText, out lblMetaGpuTitle, out lblMetaGpuVal, 0.00f);
@@ -3023,7 +3130,7 @@ namespace JDroidXDesk.Native
                 int leftEdge = leftBrand.Right + 8;
                 int rightEdge = rightLayoutControls.Left - 8;
                 int avail = Math.Max(0, rightEdge - leftEdge);
-                centerColabTelemetry.Width = Math.Min(770, avail);
+                centerColabTelemetry.Width = Math.Min(780, avail);
                 centerColabTelemetry.Location = new Point(leftEdge + Math.Max(0, (avail - centerColabTelemetry.Width) / 2), 4);
                 rightLayoutControls.BringToFront();
             };
@@ -3133,7 +3240,7 @@ namespace JDroidXDesk.Native
 
         private Panel CreateEngineSelectorBox()
         {
-            Panel box = new Panel { Size = new Size(235, 34), Margin = new Padding(2, 0, 3, 0), BackColor = Color.Transparent };
+            Panel box = new Panel { Size = new Size(245, 34), Margin = new Padding(2, 0, 3, 0), BackColor = Color.Transparent };
             lblMetaEngineTitle = new Label { Text = "⚡ jDroid-Engine", Font = new Font("Segoe UI", 6.8f, FontStyle.Bold), ForeColor = Color.FromArgb(56, 189, 248), Location = new Point(4, 1), AutoSize = true };
 
             lblHeaderEngineStatus = new Label {
@@ -3154,7 +3261,7 @@ namespace JDroidXDesk.Native
 
             cbHeaderEngineSelector = new ComboBox {
                 Location = new Point(4, 13),
-                Size = new Size(150, 20),
+                Size = new Size(180, 20),
                 DropDownStyle = ComboBoxStyle.DropDownList,
                 FlatStyle = FlatStyle.Flat,
                 BackColor = ThemePalette.ColorBgInput,
@@ -4845,9 +4952,16 @@ namespace JDroidXDesk.Native
                     this.BeginInvoke(new Action(() => {
                         bool stateChanged = (isColabConnected != connected);
                         isColabConnected = connected;
-                        colabRamText = connected ? ram : "--- / ---";
-                        colabGpuText = connected ? gpu : "-- / --";
-                        colabDiskText = connected ? disk : "-- / --";
+                        if (connected)
+                        {
+                            colabRamText = ram;
+                            colabGpuText = gpu;
+                            colabDiskText = disk;
+                        }
+                        else
+                        {
+                            PopulateLocalHardwareTelemetryFallback();
+                        }
                         if (connected && rtt > 0) lastMeasuredRttMs = rtt;
                         if (connected)
                         {
@@ -4865,8 +4979,67 @@ namespace JDroidXDesk.Native
 
         private void UpdateColabTelemetryUI()
         {
+            if (!isColabConnected && (string.IsNullOrEmpty(colabRamText) || colabRamText.Contains("--")))
+            {
+                PopulateLocalHardwareTelemetryFallback();
+            }
             string actEng = (db != null && db.ServerConfig != null && !string.IsNullOrEmpty(db.ServerConfig.activeEngine)) ? db.ServerConfig.activeEngine : "sunshine";
             UpdateHeaderEngineTelemetryUI(actEng);
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
+        private class MEMORYSTATUSEX
+        {
+            public uint dwLength = (uint)Marshal.SizeOf(typeof(MEMORYSTATUSEX));
+            public uint dwMemoryLoad;
+            public ulong ullTotalPhys;
+            public ulong ullAvailPhys;
+            public ulong ullTotalPageFile;
+            public ulong ullAvailPageFile;
+            public ulong ullTotalVirtual;
+            public ulong ullAvailVirtual;
+            public ulong ullAvailExtendedVirtual;
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GlobalMemoryStatusEx([In, Out] MEMORYSTATUSEX lpBuffer);
+
+        private void PopulateLocalHardwareTelemetryFallback()
+        {
+            try
+            {
+                MEMORYSTATUSEX mem = new MEMORYSTATUSEX();
+                if (GlobalMemoryStatusEx(mem))
+                {
+                    double totalGb = mem.ullTotalPhys / (1024.0 * 1024.0 * 1024.0);
+                    double usedGb = (mem.ullTotalPhys - mem.ullAvailPhys) / (1024.0 * 1024.0 * 1024.0);
+                    colabRamText = string.Format("{0:F1}/{1:F0} GB", usedGb, totalGb);
+                }
+            }
+            catch { }
+
+            try
+            {
+                long vramMb = GpuAccelerationService.Instance.VramMb;
+                colabGpuText = GpuAccelerationService.Instance.IsHardwareActive
+                    ? (vramMb > 0 ? string.Format("{0} MB ({1})", vramMb, GpuAccelerationService.Instance.AdapterTier) : GpuAccelerationService.Instance.AdapterTier + " Active")
+                    : "CPU Fallback";
+            }
+            catch { }
+
+            try
+            {
+                string sysRoot = Path.GetPathRoot(Environment.SystemDirectory);
+                DriveInfo drv = new DriveInfo(sysRoot);
+                if (drv.IsReady)
+                {
+                    long freeGb = drv.AvailableFreeSpace / (1024L * 1024L * 1024L);
+                    long totGb = drv.TotalSize / (1024L * 1024L * 1024L);
+                    colabDiskText = string.Format("{0}/{1} GB Free", freeGb, totGb);
+                }
+            }
+            catch { }
         }
 
         private Button CreateLayoutIconBtn(string icon, string tooltip, EventHandler onClick, bool isActive)

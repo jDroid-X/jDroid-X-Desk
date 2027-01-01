@@ -32,8 +32,11 @@ namespace JDroidXDesk.Native
         private volatile int lastStreamedFrameWidth = 1280;
         private volatile int lastStreamedFrameHeight = 720;
         private int lastCloudInputPollTick = 0;
+        private int lastLocalInputPollTick = 0;
         private int lastFpsCalcTick = 0;
         private volatile bool isCloudInputPolling = false;
+        private volatile bool isLocalInputPolling = false;
+        private int _isPaintPending = 0;
         private int inputPollConsecutiveErrors = 0;
         private Bitmap _reusableScaledBmp = null;
         private bool IsRelayInCooldown(string url)
@@ -61,7 +64,6 @@ namespace JDroidXDesk.Native
         private bool isInputSenderRunning = false;
         private int lastPushedFrameTick = 0;
         private int hostFramePushCounter = 0;
-        private int cloudInputPollCounter = 0;
         private volatile bool isUdpInputHandlerBound = false;
         private volatile bool isLanUdpVerified = false;
         private volatile string verifiedUdpHostIp = null;
@@ -146,6 +148,7 @@ namespace JDroidXDesk.Native
                     List<string> regErrors = new List<string>();
                     foreach (string rUrl in candidateUrls)
                     {
+                        if (IsLocalRelayUrl(rUrl) || IsRelayInCooldown(rUrl)) continue;
                         try {
                             if (relayEnabled)
                             {
@@ -229,8 +232,10 @@ namespace JDroidXDesk.Native
             try { SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED | ES_AWAYMODE_REQUIRED); } catch { }
             try { WasapiAudioCaptureService.Instance.Start(); } catch { }
             StartHostDaemon();
+            screenStreamerThread = new Thread(new ThreadStart(ScreenStreamerWorker)) { IsBackground = true };
+            screenStreamerThread.Start();
             try { if (hostWakeEvent != null) hostWakeEvent.Set(); } catch { }
-            RuntimeLogger.LogInfo("STREAM", "Single SSOT host capture loop activated via HostDaemonWorker (duplicate ScreenStreamerWorker retired).");
+            RuntimeLogger.LogInfo("STREAM", "Dedicated producer ScreenStreamerWorker activated (decoupled from 12ms HostDaemonWorker input loop).");
         }
 
         private void StopScreenStreamer()
@@ -246,16 +251,34 @@ namespace JDroidXDesk.Native
             screenStreamerThread = null;
         }
 
-        // Legacy ScreenStreamerWorker retained for reference only; capture/encode/push is now unified inside
-        // HostDaemonWorker -> PushLocalHostFrame() to eliminate duplicate CPU/Wi-Fi saturation and GC churn.
         private void ScreenStreamerWorker()
         {
-            try { SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED | ES_AWAYMODE_REQUIRED); } catch { }
-            try { WasapiAudioCaptureService.Instance.Start(); } catch { }
-            while (isScreenStreamingActive)
+            while (isScreenStreamingActive && isHostDaemonRunning)
             {
-                try { PushLocalHostFrame(); } catch { }
-                Thread.Sleep(500);
+                int frameIntervalMs = 33;
+                try
+                {
+                    int targetFps = (db != null && db.Settings != null && db.Settings.display != null && db.Settings.display.targetFps >= 10 && db.Settings.display.targetFps <= 120)
+                        ? db.Settings.display.targetFps
+                        : 30;
+                    frameIntervalMs = Math.Max(16, Math.Min(100, 1000 / targetFps));
+                }
+                catch { }
+
+                int startTk = Environment.TickCount;
+                try
+                {
+                    string hostDeskKey = currentHostDesktop != null ? currentHostDesktop.RemoteId : null;
+                    if (isHostServingRemoteClient || EmbeddedRelayServer.Instance.HasActiveViewers(hostDeskKey))
+                    {
+                        PushLocalHostFrame();
+                    }
+                }
+                catch { }
+
+                int elapsed = unchecked(Environment.TickCount - startTk);
+                int sleepMs = Math.Max(2, frameIntervalMs - elapsed);
+                Thread.Sleep(sleepMs);
             }
         }
 
@@ -340,8 +363,9 @@ namespace JDroidXDesk.Native
             while (isHostDaemonRunning)
             {
                 // Decouple input draining from local screen encoding so one-way viewing doesn't waste CPU/Wi-Fi
-                bool isInputActive = isSessionActive || isHostServingRemoteClient || EmbeddedRelayServer.Instance.HasActiveViewers();
-                bool shouldPushLocalFrames = isHostServingRemoteClient || EmbeddedRelayServer.Instance.HasActiveViewers();
+                string hostDeskKey = currentHostDesktop != null ? currentHostDesktop.RemoteId : null;
+                bool isInputActive = isSessionActive || isHostServingRemoteClient || EmbeddedRelayServer.Instance.HasActiveViewers(hostDeskKey);
+                bool shouldPushLocalFrames = isHostServingRemoteClient || EmbeddedRelayServer.Instance.HasActiveViewers(hostDeskKey);
 
                 try
                 {
@@ -358,120 +382,63 @@ namespace JDroidXDesk.Native
                         }
                     }
 
-                    // 2. Always poll local gateway :7700 when available (even if activeHostLanRelayUrl is set)
-                    //    so WAN-relayed inputs are never stranded if a LAN route drops mid-session.
+                    // 2. Poll Local/LAN and WAN relays on independent non-blocking channels
+                    //    so a slow/timing-out WAN poll NEVER freezes 12ms local/LAN input!
                     if (db != null && currentHostDesktop != null)
                     {
                         int nowPollTick = Environment.TickCount;
                         bool hasLocalGateway = DependencySupervisor.Instance.ResolveGatewayFile("server.js") != null;
                         bool useLocalGateway = hasLocalGateway && (inputPollConsecutiveErrors < 3 || inputPollConsecutiveErrors % 30 == 0);
                         int baseIdlePoll = inputPollConsecutiveErrors > 0 ? Math.Min(5000, 1000 * inputPollConsecutiveErrors) : 500;
-                        int pollIntervalMs = isInputActive ? ((!string.IsNullOrEmpty(activeHostLanRelayUrl) || useLocalGateway) ? 12 : 35) : baseIdlePoll;
-                        if (unchecked(nowPollTick - lastCloudInputPollTick) >= pollIntervalMs && !isCloudInputPolling)
+                        int localPollIntervalMs = isInputActive ? 12 : baseIdlePoll;
+                        int cloudPollIntervalMs = isInputActive ? 35 : baseIdlePoll;
+
+                        string myIdForPoll = currentHostDesktop.RemoteId;
+                        int gwPort = (db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.localPort > 0) ? db.Settings.connection.localPort : 7700;
+                        string cfgDomain = (db != null && db.Settings != null && db.Settings.connection != null && !string.IsNullOrEmpty(db.Settings.connection.customDomain)) ? db.Settings.connection.customDomain.TrimEnd('/') : "https://desk.jdroid-x.com";
+
+                        Action<string> onWsInput = delegate(string wsJson) {
+                            try
+                            {
+                                JavaScriptSerializer wsSer = new JavaScriptSerializer();
+                                Dictionary<string, object> wsDict = wsSer.Deserialize<Dictionary<string, object>>(wsJson);
+                                if (wsDict != null && wsDict.ContainsKey("type") && Convert.ToString(wsDict["type"]) == "input" && wsDict.ContainsKey("event"))
+                                {
+                                    Dictionary<string, object> ev = wsDict["event"] as Dictionary<string, object>;
+                                    if (ev != null) ExecuteRemoteInputEvent(ev);
+                                }
+                            }
+                            catch { }
+                        };
+
+                        // 2a. Local/LAN channel (12ms cadence, never blocked by WAN)
+                        string localPollUrl = !string.IsNullOrEmpty(activeHostLanRelayUrl)
+                            ? activeHostLanRelayUrl
+                            : (useLocalGateway ? ("http://127.0.0.1:" + gwPort) : null);
+                        if (!string.IsNullOrEmpty(localPollUrl))
                         {
-                            lastCloudInputPollTick = nowPollTick;
-                            isCloudInputPolling = true;
-                            string myIdForPoll = currentHostDesktop.RemoteId;
-                            int gwPort = (db != null && db.Settings != null && db.Settings.connection != null && db.Settings.connection.localPort > 0) ? db.Settings.connection.localPort : 7700;
-                            string cfgDomain = (db != null && db.Settings != null && db.Settings.connection != null && !string.IsNullOrEmpty(db.Settings.connection.customDomain)) ? db.Settings.connection.customDomain.TrimEnd('/') : "https://desk.jdroid-x.com";
-                            List<string> pollTargets = new List<string>();
-                            if (!string.IsNullOrEmpty(activeHostLanRelayUrl))
+                            RelayWebSocketClient.EnsureHostChannel(localPollUrl, myIdForPoll, onWsInput);
+                            if (isLocalInputPolling && unchecked(nowPollTick - lastLocalInputPollTick) >= 2500) isLocalInputPolling = false;
+                            if (unchecked(nowPollTick - lastLocalInputPollTick) >= localPollIntervalMs && !isLocalInputPolling)
                             {
-                                pollTargets.Add(activeHostLanRelayUrl);
+                                lastLocalInputPollTick = nowPollTick;
+                                isLocalInputPolling = true;
+                                PollRelayInputsOnce(localPollUrl, myIdForPoll, true, delegate { isLocalInputPolling = false; });
                             }
-                            if (useLocalGateway)
-                            {
-                                string gwPollUrl = "http://127.0.0.1:" + gwPort;
-                                if (!pollTargets.Contains(gwPollUrl)) pollTargets.Add(gwPollUrl);
-                            }
-                            // Include public Cloudflare domain when an input session is active (or when no local gateway is healthy)
-                            // so WAN-relayed mouse/keyboard inputs on desk.jdroid-x.com are never stranded by local :7700!
-                            int pollSeq = Interlocked.Increment(ref cloudInputPollCounter);
-                            if (!string.IsNullOrEmpty(cfgDomain) && (pollTargets.Count == 0 || (isInputActive && (pollSeq % 4 == 0))))
-                            {
-                                if (!pollTargets.Contains(cfgDomain)) pollTargets.Add(cfgDomain);
-                            }
-                            string pollBaseUrl = pollTargets.Count > 0
-                                ? pollTargets[(pollSeq & 0x7FFFFFFF) % pollTargets.Count]
-                                : cfgDomain;
-                            Action<string> onWsInput = delegate(string wsJson) {
-                                try
-                                {
-                                    JavaScriptSerializer wsSer = new JavaScriptSerializer();
-                                    Dictionary<string, object> wsDict = wsSer.Deserialize<Dictionary<string, object>>(wsJson);
-                                    if (wsDict != null && wsDict.ContainsKey("type") && Convert.ToString(wsDict["type"]) == "input" && wsDict.ContainsKey("event"))
-                                    {
-                                        Dictionary<string, object> ev = wsDict["event"] as Dictionary<string, object>;
-                                        if (ev != null) ExecuteRemoteInputEvent(ev);
-                                    }
-                                }
-                                catch { }
-                            };
-                            RelayWebSocketClient.EnsureHostChannel(pollBaseUrl, myIdForPoll, onWsInput);
-                            if (isInputActive && !string.IsNullOrEmpty(cfgDomain) && !string.Equals(pollBaseUrl, cfgDomain, StringComparison.OrdinalIgnoreCase))
-                            {
-                                RelayWebSocketClient.EnsureHostChannel(cfgDomain, myIdForPoll, onWsInput);
-                            }
-                            ThreadPool.QueueUserWorkItem(delegate {
-                                try
-                                {
-                                    HttpWebRequest req = (HttpWebRequest)WebRequest.Create(pollBaseUrl + "/api/relay/pull_input/" + myIdForPoll);
-                                    req.Method = "GET";
-                                    req.KeepAlive = true;
-                                    bool isLocalPollUrl = pollBaseUrl.StartsWith("http://127.0.0.1", StringComparison.OrdinalIgnoreCase) ||
-                                                          pollBaseUrl.StartsWith("http://localhost", StringComparison.OrdinalIgnoreCase) ||
-                                                          pollBaseUrl.StartsWith("http://192.168.", StringComparison.OrdinalIgnoreCase) ||
-                                                          pollBaseUrl.StartsWith("http://10.", StringComparison.OrdinalIgnoreCase) ||
-                                                          pollBaseUrl.StartsWith("http://172.", StringComparison.OrdinalIgnoreCase);
-                                    req.Timeout = isLocalPollUrl ? 600 : 3500;
-                                    req.Proxy = null;
-                                    using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
-                                    using (StreamReader reader = new StreamReader(resp.GetResponseStream()))
-                                    {
-                                        inputPollConsecutiveErrors = 0;
-                                        string jsonStr = reader.ReadToEnd();
-                                        JavaScriptSerializer ser = new JavaScriptSerializer();
-                                        ser.MaxJsonLength = 16 * 1024 * 1024;
-                                        Dictionary<string, object> dict = ser.Deserialize<Dictionary<string, object>>(jsonStr);
-                                        if (dict != null && dict.ContainsKey("success") && Convert.ToBoolean(dict["success"]))
-                                        {
-                                            object rawList = dict.ContainsKey("inputs") ? dict["inputs"] : (dict.ContainsKey("events") ? dict["events"] : null);
-                                            System.Collections.IEnumerable list = rawList as System.Collections.IEnumerable;
-                                            if (list != null)
-                                            {
-                                                foreach (object item in list)
-                                                {
-                                                    Dictionary<string, object> evDict = item as Dictionary<string, object>;
-                                                    if (evDict != null)
-                                                    {
-                                                        ExecuteRemoteInputEvent(evDict);
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                                catch (Exception exPoll)
-                                {
-                                    inputPollConsecutiveErrors = Math.Min(100, inputPollConsecutiveErrors + 1);
-                                    if (!string.IsNullOrEmpty(activeHostLanRelayUrl) && string.Equals(pollBaseUrl, activeHostLanRelayUrl, StringComparison.OrdinalIgnoreCase) && inputPollConsecutiveErrors >= 3)
-                                    {
-                                        RuntimeLogger.LogWarn("INPUT_POLL", "Clearing dead LAN relay URL after 3 failures: " + activeHostLanRelayUrl);
-                                        activeHostLanRelayUrl = null;
-                                    }
-                                    if (inputPollConsecutiveErrors == 1 || inputPollConsecutiveErrors == 10 || inputPollConsecutiveErrors == 50)
-                                    {
-                                        RuntimeLogger.LogWarn("INPUT_POLL", "Input poll error (" + inputPollConsecutiveErrors + "x on " + pollBaseUrl + "): " + exPoll.Message);
-                                    }
-                                }
-                                finally { isCloudInputPolling = false; }
-                            });
                         }
-                    }
-                    // 3. Continuous screen frame push throttled independently (~30 FPS) ONLY when hosting a viewer
-                    if (shouldPushLocalFrames && unchecked(Environment.TickCount - lastPushedFrameTick) >= 33)
-                    {
-                        PushLocalHostFrame();
+
+                        // 2b. WAN Cloud channel (35ms cadence when active, independent of local channel)
+                        if (!string.IsNullOrEmpty(cfgDomain) && (isInputActive || string.IsNullOrEmpty(localPollUrl)))
+                        {
+                            RelayWebSocketClient.EnsureHostChannel(cfgDomain, myIdForPoll, onWsInput);
+                            if (isCloudInputPolling && unchecked(nowPollTick - lastCloudInputPollTick) >= 5000) isCloudInputPolling = false;
+                            if (unchecked(nowPollTick - lastCloudInputPollTick) >= cloudPollIntervalMs && !isCloudInputPolling)
+                            {
+                                lastCloudInputPollTick = nowPollTick;
+                                isCloudInputPolling = true;
+                                PollRelayInputsOnce(cfgDomain, myIdForPoll, false, delegate { isCloudInputPolling = false; });
+                            }
+                        }
                     }
                 }
                 catch { }
@@ -488,11 +455,68 @@ namespace JDroidXDesk.Native
             }
         }
 
+        private void PollRelayInputsOnce(string pollBaseUrl, string myIdForPoll, bool isLocalChannel, Action onComplete)
+        {
+            ThreadPool.QueueUserWorkItem(delegate {
+                try
+                {
+                    HttpWebRequest req = (HttpWebRequest)WebRequest.Create(pollBaseUrl + "/api/relay/pull_input/" + myIdForPoll);
+                    req.Method = "GET";
+                    req.KeepAlive = true;
+                    req.ServicePoint.UseNagleAlgorithm = false;
+                    req.Timeout = isLocalChannel ? 500 : 3000;
+                    req.Proxy = null;
+                    using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                    using (StreamReader reader = new StreamReader(resp.GetResponseStream()))
+                    {
+                        inputPollConsecutiveErrors = 0;
+                        string jsonStr = reader.ReadToEnd();
+                        JavaScriptSerializer ser = new JavaScriptSerializer();
+                        ser.MaxJsonLength = 16 * 1024 * 1024;
+                        Dictionary<string, object> dict = ser.Deserialize<Dictionary<string, object>>(jsonStr);
+                        if (dict != null && dict.ContainsKey("success") && Convert.ToBoolean(dict["success"]))
+                        {
+                            object rawList = dict.ContainsKey("inputs") ? dict["inputs"] : (dict.ContainsKey("events") ? dict["events"] : null);
+                            System.Collections.IEnumerable list = rawList as System.Collections.IEnumerable;
+                            if (list != null)
+                            {
+                                foreach (object item in list)
+                                {
+                                    Dictionary<string, object> evDict = item as Dictionary<string, object>;
+                                    if (evDict != null)
+                                    {
+                                        ExecuteRemoteInputEvent(evDict);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                catch (Exception exPoll)
+                {
+                    inputPollConsecutiveErrors = Math.Min(100, inputPollConsecutiveErrors + 1);
+                    if (isLocalChannel && !string.IsNullOrEmpty(activeHostLanRelayUrl) && string.Equals(pollBaseUrl, activeHostLanRelayUrl, StringComparison.OrdinalIgnoreCase) && inputPollConsecutiveErrors >= 3)
+                    {
+                        RuntimeLogger.LogWarn("INPUT_POLL", "Clearing dead LAN relay URL after 3 failures: " + activeHostLanRelayUrl);
+                        activeHostLanRelayUrl = null;
+                    }
+                    if (inputPollConsecutiveErrors == 1 || inputPollConsecutiveErrors == 10 || inputPollConsecutiveErrors == 50)
+                    {
+                        RuntimeLogger.LogWarn("INPUT_POLL", "Input poll error (" + inputPollConsecutiveErrors + "x on " + pollBaseUrl + "): " + exPoll.Message);
+                    }
+                }
+                finally { if (onComplete != null) onComplete(); }
+            });
+        }
+
         private void PushLocalHostFrame()
         {
             try
             {
                 if (db == null || db.Settings == null || db.Settings.connection == null || currentHostDesktop == null)
+                    return;
+                bool hasLocalEmbeddedViewers = EmbeddedRelayServer.Instance.HasActiveViewers(currentHostDesktop.RemoteId);
+                if (isCloudFramePushing && !hasLocalEmbeddedViewers)
                     return;
 
                 List<string> candidateUrls = GetRelayCandidateUrls(null, true);
@@ -515,7 +539,7 @@ namespace JDroidXDesk.Native
                 } catch { }
 
                 byte[] rawBytes = null;
-                using (Bitmap fullBmp = DxgiCaptureService.Instance.CaptureScreen(screenRect))
+                DxgiCaptureService.Instance.CaptureScreenInto(screenRect, delegate(Bitmap fullBmp)
                 {
                     using (Graphics g = Graphics.FromImage(fullBmp))
                     {
@@ -579,14 +603,9 @@ namespace JDroidXDesk.Native
                             }
                             rawBytes = ms.ToArray();
                             EmbeddedRelayServer.Instance.StoreLocalBinaryFrame(currentHostDesktop.RemoteId, rawBytes);
-                            // Only send small single-MTU UDP frames after static-frame check to avoid Wi-Fi fragmentation storms
-                            if (P2PUdpEngine.Instance.IsRunning && rawBytes != null && rawBytes.Length > 0 && rawBytes.Length <= 1400)
-                            {
-                                P2PUdpEngine.Instance.SendPacket(rawBytes);
-                            }
                         }
                     }
-                }
+                });
 
                 if (rawBytes != null && rawBytes.Length > 0 && !isCloudFramePushing)
                 {
@@ -757,6 +776,7 @@ namespace JDroidXDesk.Native
                         {
                             miniDeskForm.NotifyHostSessionClosed();
                         }
+                        DispatchToUi(() => { TryApplyDeferredUpdateIfIdle(); });
                     }
                     return;
                 }
@@ -1478,7 +1498,7 @@ namespace JDroidXDesk.Native
                     {
                         if (!targetIsLoopback && IsLocalRelayUrl(rUrl)) continue;
                         if (candidateUrls.Count > 1 && IsRelayInCooldown(rUrl)) continue;
-                        if (RelayWebSocketClient.TrySendInputJson(rUrl, srcId, activeReceiverTargetId, json))
+                        if (RelayWebSocketClient.TrySendInputJson(rUrl, srcId, activeReceiverTargetId, json, activeSessionToken))
                         {
                             ClearRelayCooldown(rUrl);
                             break;
@@ -1573,7 +1593,10 @@ namespace JDroidXDesk.Native
         {
             if (isSessionActive || currentConnectionState == SessionConnectionState.Connected)
             {
-                if ((DateTime.Now - lastMouseMoveSent).TotalMilliseconds < 33) return;
+                int moveThrottleMs = (db != null && db.Settings != null && db.Settings.display != null && db.Settings.display.mouseMoveThrottleMs > 0)
+                    ? db.Settings.display.mouseMoveThrottleMs
+                    : 16;
+                if ((DateTime.Now - lastMouseMoveSent).TotalMilliseconds < moveThrottleMs) return;
                 lastMouseMoveSent = DateTime.Now;
 
                 int w = (cw > 0) ? cw : (viewportCanvas != null ? viewportCanvas.Width : 0);
@@ -1703,8 +1726,6 @@ namespace JDroidXDesk.Native
                     Dictionary<string, object> payload = new Dictionary<string, object>();
                     payload["targetId"] = targetDeskId;
                     payload["sourceId"] = currentHostDesktop != null ? currentHostDesktop.RemoteId : "Remote Desk";
-                    payload["unattended"] = true;
-                    payload["unattendedAccess"] = true;
                     payload["event"] = ev;
 
                     JavaScriptSerializer ser = new JavaScriptSerializer();
@@ -1748,12 +1769,15 @@ namespace JDroidXDesk.Native
                     Dictionary<string, object> payload = new Dictionary<string, object>();
                     payload["targetId"] = targetId;
                     payload["reason"] = reason;
-                    payload["sender"] = currentHostDesktop != null ? currentHostDesktop.RemoteId : "Remote Desk";
+                    string mySenderId = currentHostDesktop != null ? currentHostDesktop.RemoteId : "Remote Desk";
+                    payload["sender"] = mySenderId;
+                    payload["sourceId"] = mySenderId;
 
                     Dictionary<string, object> ev = new Dictionary<string, object>();
                     ev["type"] = "session_close";
                     ev["reason"] = reason;
-                    ev["sender"] = payload["sender"];
+                    ev["sender"] = mySenderId;
+                    ev["sourceId"] = mySenderId;
                     payload["event"] = ev;
 
                     JavaScriptSerializer ser = new JavaScriptSerializer();
@@ -1762,6 +1786,7 @@ namespace JDroidXDesk.Native
 
                     foreach (string rUrl in candidateUrls)
                     {
+                        if (IsLocalRelayUrl(rUrl) || IsRelayInCooldown(rUrl)) continue;
                         try
                         {
                             // 1. Send session_close input event
@@ -1813,6 +1838,7 @@ namespace JDroidXDesk.Native
                     List<string> candidateUrls = GetRelayCandidateUrls(targetDeskId);
                     foreach (string rUrl in candidateUrls)
                     {
+                        if (IsLocalRelayUrl(rUrl) || IsRelayInCooldown(rUrl)) continue;
                         try
                         {
                             HttpWebRequest req = (HttpWebRequest)WebRequest.Create(rUrl + "/api/version");
@@ -1831,34 +1857,12 @@ namespace JDroidXDesk.Native
                                     string remoteVerStr = (dict.ContainsKey("version") && dict["version"] != null) ? dict["version"].ToString().Trim() : "";
                                     string localVerStr = AutoUpdateManager.GetCurrentVersionString();
                                     string remoteBuildStr = (dict.ContainsKey("buildTimeUtc") && dict["buildTimeUtc"] != null) ? dict["buildTimeUtc"].ToString().Trim() : "";
+                                    string remoteSha = (dict.ContainsKey("sha256") && dict["sha256"] != null) ? dict["sha256"].ToString().Trim() : null;
 
-                                    bool shouldUpdate = false;
-                                    Version remVer = null;
-                                    Version locVer = null;
-                                    try { if (!string.IsNullOrEmpty(remoteVerStr)) remVer = new Version(remoteVerStr); } catch { }
-                                    try { if (!string.IsNullOrEmpty(localVerStr)) locVer = new Version(localVerStr); } catch { }
-
-                                    if (remVer != null && locVer != null)
-                                    {
-                                        if (remVer > locVer)
-                                        {
-                                            shouldUpdate = true;
-                                        }
-                                        else if (remVer == locVer && remoteExeSize > 50000 && Math.Abs(remoteExeSize - localExeSize) >= 1024)
-                                        {
-                                            // Same version: only update if remote explicitly reports a strictly newer build timestamp (>60s)
-                                            DateTime remoteBuildUtc;
-                                            if (!string.IsNullOrEmpty(remoteBuildStr) && DateTime.TryParse(remoteBuildStr, null, System.Globalization.DateTimeStyles.RoundtripKind, out remoteBuildUtc))
-                                            {
-                                                shouldUpdate = (remoteBuildUtc.ToUniversalTime() > localBuildUtc.AddSeconds(60));
-                                            }
-                                            else
-                                            {
-                                                // Legacy peer missing buildTimeUtc: never downgrade same version
-                                                shouldUpdate = false;
-                                            }
-                                        }
-                                    }
+                                    bool shouldUpdate = AutoUpdateManager.IsRemoteBuildNewer(
+                                        localVerStr, localExeSize, localBuildUtc, localExePath,
+                                        remoteVerStr, remoteExeSize, remoteBuildStr, remoteSha,
+                                        false, true);
 
                                     if (shouldUpdate)
                                     {
@@ -1870,7 +1874,7 @@ namespace JDroidXDesk.Native
                                         string updateFilePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "jDroid-X-Desk.exe.update");
                                         string dlUrl = rUrl + "/api/download-exe";
                                         string dlErr;
-                                        if (AutoUpdateManager.DownloadUpdatePackage(dlUrl, updateFilePath, remoteExeSize, null, out dlErr))
+                                        if (AutoUpdateManager.DownloadUpdatePackage(dlUrl, updateFilePath, remoteExeSize, remoteSha, out dlErr))
                                         {
                                             HandleDownloadedUpdateReady(updateFilePath, "Peer Desk Sync " + verLabel.Trim());
                                         }
@@ -1896,6 +1900,14 @@ namespace JDroidXDesk.Native
                 bool isTrayOnly = (trayIcon != null && trayIcon.Visible && !this.Visible && (miniDeskForm == null || !miniDeskForm.Visible));
                 bool isMiniVisible = (miniDeskForm != null && !miniDeskForm.IsDisposed && miniDeskForm.Visible);
                 string launchModeArg = AutoUpdateManager.GetCurrentLaunchModeArg(MainForm.IsHeadlessMode, isTrayOnly, isMiniVisible);
+                StopHostDaemon();
+                StopScreenStreamer();
+                StopFrameReceiver();
+                StopLocalPythonRelay();
+                EmbeddedRelayServer.Instance.Stop();
+                LanDiscoveryEngine.Instance.Stop();
+                try { CloudflareTunnelEngine.StopTunnel(); } catch { }
+                try { if (db != null) db.FlushIfDirty(); } catch { }
                 AutoUpdateManager.ApplyUpdateAndRestart(Application.ExecutablePath, updateFilePath, launchModeArg);
             }
             catch (Exception ex)
@@ -2167,14 +2179,11 @@ namespace JDroidXDesk.Native
                     try { recordCopy = (Bitmap)independentBmp.Clone(); } catch { }
                 }
 
+                Image oldFrame = null;
                 lock (frameLock)
                 {
-                    Image oldFrame = latestRemoteFrame;
+                    oldFrame = latestRemoteFrame;
                     latestRemoteFrame = independentBmp;
-                    if (oldFrame != null)
-                    {
-                        try { oldFrame.Dispose(); } catch { }
-                    }
                     framesReceivedCount++;
                     bytesTransferred += imgBytes.Length;
                     lastMeasuredRttMs = Math.Max(1, rttMs);
@@ -2202,6 +2211,11 @@ namespace JDroidXDesk.Native
                     }
                 }
 
+                if (oldFrame != null)
+                {
+                    try { oldFrame.Dispose(); } catch { }
+                }
+
                 if (recordCopy != null)
                 {
                     try { RecordFrameIfActive(recordCopy); }
@@ -2217,6 +2231,14 @@ namespace JDroidXDesk.Native
                 {
                     sessionStartTime = DateTime.Now;
                     currentConnectionState = SessionConnectionState.Connected;
+                    if (pendingOutgoingMonitorIndex.HasValue)
+                    {
+                        int mIdx = pendingOutgoingMonitorIndex.Value;
+                        pendingOutgoingMonitorIndex = null;
+                        int wireIdx = (mIdx == -1) ? 3 : mIdx;
+                        currentClientMonitorIdx = wireIdx;
+                        ForwardRemoteAdminCommand("switch_monitor:" + wireIdx);
+                    }
                     DispatchToUi(() => {
                         if (connectingAnimationTimer != null) connectingAnimationTimer.Stop();
                         sessionStartTime = DateTime.Now;
@@ -2249,7 +2271,13 @@ namespace JDroidXDesk.Native
 
                 if (viewportCanvas != null && viewportCanvas.IsHandleCreated && !viewportCanvas.IsDisposed)
                 {
-                    viewportCanvas.BeginInvoke(new Action(() => viewportCanvas.Invalidate()));
+                    if (Interlocked.CompareExchange(ref _isPaintPending, 1, 0) == 0)
+                    {
+                        viewportCanvas.BeginInvoke(new Action(() => {
+                            Interlocked.Exchange(ref _isPaintPending, 0);
+                            if (viewportCanvas != null && !viewportCanvas.IsDisposed) viewportCanvas.Invalidate();
+                        }));
+                    }
                 }
 
                 if (miniDeskForm != null && !miniDeskForm.IsDisposed && miniDeskForm.Visible)
@@ -2300,14 +2328,27 @@ namespace JDroidXDesk.Native
                         {
                             if (candidateUrls.Count > 1 && IsRelayInCooldown(rUrl)) continue;
                             try {
+                                Stopwatch swWs = Stopwatch.StartNew();
+                                string viewerSelfId = currentHostDesktop != null ? currentHostDesktop.RemoteId : "";
+                                RelayWebSocketClient.EnsureViewerChannel(rUrl, viewerSelfId, activeReceiverTargetId, activeSessionToken);
+                                byte[] wsBytes = RelayWebSocketClient.TryConsumeViewerFrame(rUrl, activeReceiverTargetId);
+                                if (wsBytes != null && wsBytes.Length > 0)
+                                {
+                                    swWs.Stop();
+                                    cachedWinningRelayUrl = rUrl;
+                                    ProcessAndRenderFrame(wsBytes, (int)swWs.ElapsedMilliseconds);
+                                    successFrame = true;
+                                    break;
+                                }
+
                                 // 0. Try High-Speed Persistent Asynchronous Binary Stream (Zero RTT / 60 FPS Engine)
                                 try {
                                     HttpWebRequest reqStream = (HttpWebRequest)WebRequest.Create(rUrl + "/api/relay/stream_bin/" + activeReceiverTargetId);
                                     reqStream.Method = "GET";
                                     reqStream.Proxy = null;
                                     bool isLanUrl = rUrl.StartsWith("http://192.168.") || rUrl.StartsWith("http://10.") || rUrl.StartsWith("http://172.") || rUrl.StartsWith("http://127.0.0.1");
-                                    reqStream.Timeout = isLanUrl ? 1200 : 6000;
-                                    reqStream.ReadWriteTimeout = 15000;
+                                    reqStream.Timeout = isLanUrl ? 1200 : 4000;
+                                    reqStream.ReadWriteTimeout = 4500;
                                     if (currentHostDesktop != null && !string.IsNullOrEmpty(currentHostDesktop.RemoteId))
                                     {
                                         reqStream.Headers["X-Source-Id"] = currentHostDesktop.RemoteId;
@@ -2437,10 +2478,7 @@ namespace JDroidXDesk.Native
                                 if (successFrame) break;
 
                                 Stopwatch sw = Stopwatch.StartNew();
-                                byte[] imgBytes = null;
-                                string viewerSelfId = currentHostDesktop != null ? currentHostDesktop.RemoteId : "";
-                                RelayWebSocketClient.EnsureViewerChannel(rUrl, viewerSelfId, activeReceiverTargetId);
-                                imgBytes = RelayWebSocketClient.TryConsumeViewerFrame(rUrl, activeReceiverTargetId);
+                                byte[] imgBytes = RelayWebSocketClient.TryConsumeViewerFrame(rUrl, activeReceiverTargetId);
 
                                 // 1. Try High-Speed RAW Binary Stream Pull (0 Base64, 0 JSON overhead - 60 FPS)
                                 if (imgBytes == null || imgBytes.Length == 0) try {
@@ -2603,7 +2641,7 @@ namespace JDroidXDesk.Native
                 try {
                     if (db == null || db.Settings == null || db.Settings.connection == null) return;
                     string ghUrl = db.Settings.connection.githubBackendUrl.TrimEnd('/');
-                    if (string.IsNullOrEmpty(ghUrl)) ghUrl = "https://raw.githubusercontent.com/jDroid-X/jDroid-X-Web/main";
+                    if (string.IsNullOrEmpty(ghUrl)) ghUrl = UpdateSourceResolver.GITHUB_RAW_DEV;
 
                     // AnyDesk/UltraViewer Parity: Append cache-buster timestamp to defeat Fastly 5-min CDN lag
                     long cacheBuster = DateTime.UtcNow.Ticks;
