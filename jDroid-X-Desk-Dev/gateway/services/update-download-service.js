@@ -39,7 +39,7 @@ class UpdateDownloadService {
         const manifestPath = this.resolveArtifactPath('version.json');
         if (!fs.existsSync(manifestPath)) return {};
         try {
-            return JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+            return JSON.parse(fs.readFileSync(manifestPath, 'utf8').replace(/^\uFEFF/, ''));
         } catch (_) {
             return {};
         }

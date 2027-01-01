@@ -34,7 +34,7 @@ function getDynamicAppVersion() {
     try {
         const verPath = path.join(ROOT_DIR, 'version.json');
         if (fs.existsSync(verPath)) {
-            const vData = JSON.parse(fs.readFileSync(verPath, 'utf8'));
+            const vData = JSON.parse(fs.readFileSync(verPath, 'utf8').replace(/^\uFEFF/, ''));
             if (vData && vData.version) return String(vData.version).trim();
         }
     } catch (_) {}
